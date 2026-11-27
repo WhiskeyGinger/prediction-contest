@@ -197,7 +197,17 @@ def main():
         if tok:
             api=Discord(tok); gl=api('GET','/users/@me/guilds'); print('bot is in servers:',[g.get('name') for g in gl])
             for g in gl: print('text channels:',[c.get('name') for c in api('GET','/guilds/%s/channels'%g['id']) if c.get('type')==0])
-            print('channel id:',find_channel(api))
+            cid=find_channel(api); print('channel id:',cid)
+            if cid:
+                ch=api('GET','/channels/%s'%cid); me=api('GET','/users/@me'); gid=ch['guild_id']
+                roles={r['id']:(r['name'],int(r['permissions'])) for r in api('GET','/guilds/%s/roles'%gid)}
+                mem=api('GET','/guilds/%s/members/%s'%(gid,me['id'])); names={'1024':'VIEW','2048':'SEND','16384':'EMBED','65536':'HISTORY','562949953421312':'POLLS'}
+                bits=lambda v:[n for b,n in names.items() if int(v)&int(b)]
+                print('bot user',me['id'],'roles',[(roles.get(r,('?',0))[0],bits(roles.get(r,('?',0))[1])) for r in mem.get('roles',[])],'@everyone',bits(roles[gid][1]))
+                print('category',ch.get('parent_id'))
+                for o in ch.get('permission_overwrites',[]):
+                    who=roles.get(o['id'],(None,))[0] or ('bot user' if o['id']==me['id'] else 'member '+o['id'])
+                    print('overwrite',who,'type',o['type'],'allow',bits(o['allow']),'deny',bits(o['deny']))
         return
     tok=os.environ.get('DISCORD_BOT_TOKEN')
     if not tok: sys.exit('DISCORD_BOT_TOKEN is not set (Settings → Secrets and variables → Actions)')
