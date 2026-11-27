@@ -1,0 +1,33 @@
+"""Read-only snapshot of the server's setup (channels, permissions, roles, onboarding) for a review. Changes nothing."""
+import json, os
+from contest import Discord
+
+NAMES={0:'VIEW_AUDIT',10:'VIEW',11:'SEND',14:'EMBED',15:'ATTACH',16:'HISTORY',17:'MENTION_EVERYONE',6:'ADD_REACTIONS',0x0:'CREATE_INVITE',3:'ADMIN',5:'MANAGE_GUILD',4:'MANAGE_CHANNELS',28:'MANAGE_ROLES',13:'MANAGE_MESSAGES',49:'POLLS',40:'TIMEOUT',29:'MANAGE_WEBHOOKS',22:'SPEAK'}
+NAMES={1<<b:n for b,n in NAMES.items() if n!='VIEW_AUDIT'}; NAMES[1]='CREATE_INVITE'
+def bits(v): v=int(v); return [n for b,n in NAMES.items() if v&b]
+TYPES={0:'text',2:'voice',4:'category',5:'announcement',13:'stage',15:'forum'}
+
+def main():
+    api=Discord(os.environ['DISCORD_BOT_TOKEN'])
+    g=api('GET','/users/@me/guilds')[0]; gid=g['id']
+    guild=api('GET','/guilds/%s?with_counts=true'%gid)
+    out={'guild':{k:guild.get(k) for k in ('name','description','approximate_member_count','approximate_presence_count','verification_level','explicit_content_filter',
+                   'default_message_notifications','mfa_level','premium_tier','premium_subscription_count','features','vanity_url_code','preferred_locale')},
+         'has_icon':bool(guild.get('icon')),'has_banner':bool(guild.get('banner')),'has_splash':bool(guild.get('splash')),
+         'system_channel':guild.get('system_channel_id'),'rules_channel':guild.get('rules_channel_id')}
+    roles={r['id']:r for r in api('GET','/guilds/%s/roles'%gid)}
+    out['roles']=[{'name':r['name'],'pos':r['position'],'managed':r.get('managed'),'perms':bits(r['permissions']),'color':r.get('color'),'hoist':r.get('hoist')} for r in sorted(roles.values(),key=lambda r:-r['position'])]
+    chans=api('GET','/guilds/%s/channels'%gid); byid={c['id']:c for c in chans}
+    def who(i): return roles[i]['name'] if i in roles else 'member:'+i
+    out['channels']=[]
+    for c in sorted(chans,key=lambda c:(byid.get(c.get('parent_id'),{}).get('position',c['position'] if c['type']==4 else -1),c['type']!=4,c['position'])):
+        out['channels'].append({'name':c['name'],'type':TYPES.get(c['type'],c['type']),'id':c['id'],'category':byid.get(c.get('parent_id'),{}).get('name'),
+            'topic':c.get('topic'),'slowmode':c.get('rate_limit_per_user'),'nsfw':c.get('nsfw'),
+            'overwrites':[{'who':who(o['id']),'allow':bits(o['allow']),'deny':bits(o['deny'])} for o in c.get('permission_overwrites',[])]})
+    for path,key in (('/guilds/%s/onboarding','onboarding'),('/guilds/%s/welcome-screen','welcome_screen')):
+        try: out[key]=api('GET',path%gid)
+        except Exception as e: out[key]='unavailable: %s'%str(e)[:120]
+    try: out['invites']=[{'channel':i.get('channel',{}).get('name'),'uses':i.get('uses'),'max_age':i.get('max_age'),'inviter':(i.get('inviter') or {}).get('username')} for i in api('GET','/guilds/%s/invites'%gid)]
+    except Exception as e: out['invites']='unavailable: %s'%str(e)[:120]
+    print('AUDIT_JSON '+json.dumps(out,ensure_ascii=False))
+if __name__=='__main__': main()

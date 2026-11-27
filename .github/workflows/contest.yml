@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: run, or probe (shows games and the channel, posts nothing)
+        description: run, probe (shows games and the channel, posts nothing), or audit (read-only server review)
         default: run
 concurrency:
   group: contest
@@ -29,7 +29,7 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           MODE: ${{ inputs.mode || 'run' }}
-        run: python contest.py
+        run: if [ "$MODE" = audit ]; then python audit.py; else python contest.py; fi
       - uses: actions/cache/save@v4
         if: always()
         with:
