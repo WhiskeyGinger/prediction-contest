@@ -83,7 +83,7 @@ def find_channel(api, name=CHANNEL_NAME):
 # --- posting ---------------------------------------------------------------------------------------------------------------------
 INTRO=('🏆 **Weekly Pick\'em is live!**\n'
        'Every week I post polls for the most interesting NFL games. **Vote for who you think wins**: one point per correct pick.\n'
-       '• Polls close at kickoff, so vote early.\n• Results and the season leaderboard are posted after the last game of the week.\n'
+       '• Polls close just before kickoff, so vote early. When a poll closes, Discord shows the most-voted team as "winning": that is just the vote, not the game result.\n• Results and the season leaderboard are posted after the last game of the week.\n'
        '• Just for fun: no money, no betting.')
 
 def poll_payload(g, week_label, now):
@@ -104,7 +104,7 @@ def post_week(api, s, board, now):
     label='Playoffs' if stype==3 else 'Week %s'%wk
     ch=s['channel']
     if not s['intro']: api('POST','/channels/%s/messages'%ch,{'content':INTRO,'allowed_mentions':{'parse':[]}}); s['intro']=True
-    api('POST','/channels/%s/messages'%ch,{'content':'📋 **%s Pick\'em**: %d games this week. Vote below! 👇'%(label,len(chosen)),'allowed_mentions':{'parse':[]}})
+    api('POST','/channels/%s/messages'%ch,{'content':'📋 **%s Pick\'em**: %d games this week. Vote below! 👇\n_Polls close just before kickoff. Discord then labels the most-voted team as the "winner", but that is only the vote. Real results and points are posted after the games._'%(label,len(chosen)),'allowed_mentions':{'parse':[]}})
     for g in chosen:
         m=api('POST','/channels/%s/messages'%ch,poll_payload(g,label,now))
         s['polls'][m['id']]={'week':key,'label':label,'event':g['id'],'answers':{'1':g['away']['abbr'],'2':g['home']['abbr']},
