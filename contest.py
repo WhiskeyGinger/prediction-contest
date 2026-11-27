@@ -31,7 +31,9 @@ class Discord:
                     except ValueError: wait=1.0
                     self.sleep(min(wait,30)); continue
                 if e.code>=500 and a<attempts-1: self.sleep(2**a); continue
-                raise
+                try: detail=e.read().decode()[:300]
+                except Exception: detail=''
+                raise RuntimeError('Discord %d on %s %s: %s'%(e.code,method,path.split('?')[0],detail)) from None
         raise RuntimeError('discord: too many retries for '+path)
 
 def espn(path, opener=urllib.request.urlopen):
