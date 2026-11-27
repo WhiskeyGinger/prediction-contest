@@ -75,7 +75,7 @@ def save_state(s, path=STATE_PATH):
 def find_channel(api, name=CHANNEL_NAME):
     for g in api('GET','/users/@me/guilds'):
         for c in api('GET','/guilds/%s/channels'%g['id']):
-            if c.get('name')==name and c.get('type')==0: return c['id']
+            if c.get('type')==0 and (c.get('name')==name or name in (c.get('name') or '')): return c['id']
     return None
 
 # --- posting ---------------------------------------------------------------------------------------------------------------------
@@ -192,7 +192,10 @@ def main():
         b=espn('scoreboard'); gs=games(b); now=dt.datetime.now(dt.timezone.utc)
         print('week',b.get('week'),'season',b.get('season')); print('games',len(gs)); print('would post:',[(g['away']['abbr'],g['home']['abbr'],g['spread'],g['kickoff']) for g in pick_games(gs,now)])
         tok=os.environ.get('DISCORD_BOT_TOKEN')
-        if tok: print('channel id:',find_channel(Discord(tok)))
+        if tok:
+            api=Discord(tok); gl=api('GET','/users/@me/guilds'); print('bot is in servers:',[g.get('name') for g in gl])
+            for g in gl: print('text channels:',[c.get('name') for c in api('GET','/guilds/%s/channels'%g['id']) if c.get('type')==0])
+            print('channel id:',find_channel(api))
         return
     tok=os.environ.get('DISCORD_BOT_TOKEN')
     if not tok: sys.exit('DISCORD_BOT_TOKEN is not set (Settings → Secrets and variables → Actions)')
