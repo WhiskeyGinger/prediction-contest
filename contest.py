@@ -12,6 +12,12 @@ STATE_PATH=Path(os.environ.get('STATE_PATH','.state/contest.json'))
 CHANNEL_NAME=os.environ.get('CONTEST_CHANNEL','prediction-contest')
 MAX_POLLS=int(os.environ.get('MAX_POLLS','6') or 6)
 MIN_LEAD_H=3          # don't open a poll for a game starting within 3 hours
+PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()   # 🔔 Pick'em role from onboarding
+
+def ping(msg):
+    if not PING_ROLE_ID.isdigit(): return msg
+    return dict(msg,content='<@&%s> '%PING_ROLE_ID+msg.get('content',''),allowed_mentions={'parse':[],'roles':[PING_ROLE_ID]})
+
 UA='DiscordBot (https://github.com/WhiskeyGinger/prediction-contest, 1.0)'
 
 # --- HTTP ---------------------------------------------------------------------------------------------------------------------
@@ -114,7 +120,7 @@ def post_week(api, s, board, now):
     label='Playoffs' if stype==3 else 'Week %s'%wk
     ch=s['channel']
     if not s['intro']: api('POST','/channels/%s/messages'%ch,{'content':INTRO,'allowed_mentions':{'parse':[]}}); s['intro']=True
-    api('POST','/channels/%s/messages'%ch,{'content':'📋 **%s Pick\'em**: %d games this week. The polls will appear here within the next hour. 👇\n_Polls close a few minutes before kickoff. Discord then labels the most-voted team as the "winner", but that is only the vote. Real results and points are posted after the games._'%(label,len(chosen)),'allowed_mentions':{'parse':[]}})
+    api('POST','/channels/%s/messages'%ch,ping({'content':'📋 **%s Pick\'em**: %d games this week. The polls will appear here within the next hour. 👇\n_Polls close a few minutes before kickoff. Discord then labels the most-voted team as the "winner", but that is only the vote. Real results and points are posted after the games._'%(label,len(chosen)),'allowed_mentions':{'parse':[]}}))
     s['weeks'][key]={'label':label,'posted':now.isoformat(),'leaderboard':False,'pending':chosen}
     return 1
 
@@ -194,7 +200,7 @@ def post_leaderboards(api, s):
     for key,w in s['weeks'].items():
         polls=[p for p in s['polls'].values() if p['week']==key]
         if w['leaderboard'] or w.get('pending') or not polls or not all(p['scored'] for p in polls): continue
-        api('POST','/channels/%s/messages'%s['channel'],leaderboard(s,key)); w['leaderboard']=True; n+=1
+        api('POST','/channels/%s/messages'%s['channel'],ping(leaderboard(s,key))); w['leaderboard']=True; n+=1
     return n
 
 def run(api, now, get_board, get_summary, state_path=STATE_PATH):

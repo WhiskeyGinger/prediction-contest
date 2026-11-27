@@ -28,6 +28,7 @@ jobs:
       - name: Run contest
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '1575983415701016780' }}
           MODE: ${{ inputs.mode || 'run' }}
         run: if [ "$MODE" = audit ]; then python audit.py; else python contest.py; fi
       - uses: actions/cache/save@v4
