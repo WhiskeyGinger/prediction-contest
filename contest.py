@@ -77,7 +77,7 @@ def save_state(s, path=STATE_PATH):
 def find_channel(api, name=CHANNEL_NAME):
     for g in api('GET','/users/@me/guilds'):
         for c in api('GET','/guilds/%s/channels'%g['id']):
-            if c.get('type')==0 and (c.get('name')==name or name in (c.get('name') or '')): return c['id']
+            if c.get('type')==0 and (c.get('name')==name or name in (c.get('name') or '') or 'contest' in (c.get('name') or '')): return c['id']
     return None
 
 # --- posting ---------------------------------------------------------------------------------------------------------------------
