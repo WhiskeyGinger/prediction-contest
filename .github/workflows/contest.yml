@@ -1,7 +1,7 @@
 name: Prediction contest
 on:
   schedule:
-    - cron: "29 */3 * * *"   # every 3 hours: post the week's polls once, score finished games, post leaderboards
+    - cron: "4,19,34,49 * * * *"   # every 15 min: polls go out so they close 5-20 min before kickoff; scoring; leaderboards
   workflow_dispatch:
     inputs:
       mode:

@@ -94,7 +94,17 @@ def poll_payload(g, week_label, now):
     return {'poll':{'question':{'text':q[:300]},'answers':[{'poll_media':{'text':(a['full'] or a['name'])[:55]}},{'poll_media':{'text':(h['full'] or h['name'])[:55]}}],
                     'duration':min(hrs,768),'allow_multiselect':False,'layout_type':1},'allowed_mentions':{'parse':[]}}
 
+CLOSE_EARLY=(5,20)   # minutes before kickoff a poll should close (Discord poll lengths are whole hours)
+
+def due(g, now):
+    """'now' when posting this minute makes the whole-hour poll close 5-20 min before kickoff; 'wait' or 'missed' otherwise."""
+    lead=(kickoff(g)-now).total_seconds()/60
+    if lead<65: return 'missed'                      # a 1-hour poll would still be open at kickoff
+    if CLOSE_EARLY[0]<=lead%60<CLOSE_EARLY[1]: return 'now'
+    return 'now' if lead<125 else 'wait'             # last chance: post anyway rather than skip the game
+
 def post_week(api, s, board, now):
+    """Start a new week: pick its games and post the announcement. Polls themselves go out via post_due()."""
     wk=board.get('week',{}).get('number'); season=board.get('season',{}).get('year'); stype=board.get('season',{}).get('type')
     if wk is None: return 0
     key='%s-%s-%s'%(season,stype,wk)
@@ -104,13 +114,24 @@ def post_week(api, s, board, now):
     label='Playoffs' if stype==3 else 'Week %s'%wk
     ch=s['channel']
     if not s['intro']: api('POST','/channels/%s/messages'%ch,{'content':INTRO,'allowed_mentions':{'parse':[]}}); s['intro']=True
-    api('POST','/channels/%s/messages'%ch,{'content':'📋 **%s Pick\'em**: %d games this week. Vote below! 👇\n_Polls close just before kickoff. Discord then labels the most-voted team as the "winner", but that is only the vote. Real results and points are posted after the games._'%(label,len(chosen)),'allowed_mentions':{'parse':[]}})
-    for g in chosen:
-        m=api('POST','/channels/%s/messages'%ch,poll_payload(g,label,now))
-        s['polls'][m['id']]={'week':key,'label':label,'event':g['id'],'answers':{'1':g['away']['abbr'],'2':g['home']['abbr']},
-                             'title':'%s @ %s'%(g['away']['name'],g['home']['name']),'kickoff':g['kickoff'],'scored':False,'winner':None}
-    s['weeks'][key]={'label':label,'posted':now.isoformat(),'leaderboard':False}
-    return len(chosen)
+    api('POST','/channels/%s/messages'%ch,{'content':'📋 **%s Pick\'em**: %d games this week. The polls will appear here within the next hour. 👇\n_Polls close a few minutes before kickoff. Discord then labels the most-voted team as the "winner", but that is only the vote. Real results and points are posted after the games._'%(label,len(chosen)),'allowed_mentions':{'parse':[]}})
+    s['weeks'][key]={'label':label,'posted':now.isoformat(),'leaderboard':False,'pending':chosen}
+    return 1
+
+def post_due(api, s, now):
+    """Post each pending game's poll at a moment when its whole-hour length ends just before kickoff."""
+    n=0
+    for key,w in s['weeks'].items():
+        for g in list(w.get('pending',[])):
+            d=due(g,now)
+            if d=='wait': continue
+            if d=='now':
+                m=api('POST','/channels/%s/messages'%s['channel'],poll_payload(g,w['label'],now))
+                s['polls'][m['id']]={'week':key,'label':w['label'],'event':g['id'],'answers':{'1':g['away']['abbr'],'2':g['home']['abbr']},
+                                     'title':'%s @ %s'%(g['away']['name'],g['home']['name']),'kickoff':g['kickoff'],'scored':False,'winner':None}
+                n+=1
+            w['pending'].remove(g)           # removed right away, so a later failure can't double-post it
+    return n
 
 # --- scoring ----------------------------------------------------------------------------------------------------------------------
 def voters(api, ch, msg, answer):
@@ -172,18 +193,19 @@ def post_leaderboards(api, s):
     n=0
     for key,w in s['weeks'].items():
         polls=[p for p in s['polls'].values() if p['week']==key]
-        if w['leaderboard'] or not polls or not all(p['scored'] for p in polls): continue
+        if w['leaderboard'] or w.get('pending') or not polls or not all(p['scored'] for p in polls): continue
         api('POST','/channels/%s/messages'%s['channel'],leaderboard(s,key)); w['leaderboard']=True; n+=1
     return n
 
 def run(api, now, get_board, get_summary, state_path=STATE_PATH):
-    s=load_state(state_path); rep={'posted_polls':0,'scored':0,'leaderboards':0,'errors':[]}
+    s=load_state(state_path); rep={'new_week':0,'posted_polls':0,'scored':0,'leaderboards':0,'errors':[]}
     try:
         if not s['channel']: s['channel']=find_channel(api)
         if not s['channel']: rep['errors'].append('channel #%s not found (is the bot in the server and allowed to see it?)'%CHANNEL_NAME); return rep
         rep['scored']=score(api,s,results_for(s,get_summary,now))
         rep['leaderboards']=post_leaderboards(api,s)
-        rep['posted_polls']=post_week(api,s,get_board(),now)
+        rep['new_week']=post_week(api,s,get_board(),now)
+        rep['posted_polls']=post_due(api,s,now)
     except Exception as e: rep['errors'].append('%s: %s'%(type(e).__name__,e))
     finally: save_state(s,state_path)
     return rep
