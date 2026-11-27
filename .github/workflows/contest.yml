@@ -1,0 +1,37 @@
+name: Prediction contest
+on:
+  schedule:
+    - cron: "29 */3 * * *"   # every 3 hours: post the week's polls once, score finished games, post leaderboards
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run, or probe (shows games and the channel, posts nothing)
+        default: run
+concurrency:
+  group: contest
+  cancel-in-progress: false
+jobs:
+  contest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: contest-state-${{ github.run_id }}
+          restore-keys: contest-state-
+      - name: Run contest
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python contest.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .state
+          key: contest-state-${{ github.run_id }}
