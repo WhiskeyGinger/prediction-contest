@@ -94,7 +94,10 @@ def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
     for a in range(3):
         try:
             req=urllib.request.Request(url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json','User-Agent':'CrunchTimeAlerts/1.0'},method='POST')
-            with opener(req,timeout=20) as r: return 200<=r.status<300
+            with opener(req,timeout=20) as r:
+                if not 200<=r.status<300: return False
+                try: return json.loads(r.read() or b'{}') or True
+                except ValueError: return True
         except urllib.error.HTTPError as e:
             if e.code==429: sleep(2); continue
             if e.code<500: return False
@@ -105,14 +108,24 @@ def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
 def load_state(path=STATE_PATH):
     try: s=json.loads(Path(path).read_text())
     except (OSError,ValueError): s={}
-    s.setdefault('sent',{}); s.setdefault('spreads',{}); return s
+    s.setdefault('sent',{}); s.setdefault('spreads',{}); s.setdefault('threads',{}); return s
 
 def save_state(s, now, path=STATE_PATH):
     cut=(now-dt.timedelta(days=4)).isoformat()
     s['sent']={k:v for k,v in s['sent'].items() if v>=cut}; s['spreads']={k:v for k,v in s['spreads'].items() if v.get('at','')>=cut}
+    s['threads']={k:v for k,v in s.get('threads',{}).items() if v.get('at','')>=cut}
     Path(path).parent.mkdir(parents=True,exist_ok=True); Path(path).write_text(json.dumps(s,indent=1,sort_keys=True))
 
-def tick(s, now, get, send, hook):
+def open_thread(bot, msg, g):
+    """Start a live-chat thread under an alert. Archives after an hour without messages."""
+    if not bot or not isinstance(msg,dict) or not msg.get('id') or not msg.get('channel_id'): return None
+    name='%s @ %s: live chat'%(g['away']['name'],g['home']['name'])
+    try:
+        t=bot('POST','/channels/%s/messages/%s/threads'%(msg['channel_id'],msg['id']),{'name':name[:100],'auto_archive_duration':60})
+        return t.get('id')
+    except Exception as e: print('thread not created:',str(e)[:200]); return None
+
+def tick(s, now, get, send, hook, bot=None):
     """One poll of every league. Returns (number of alerts sent, whether anything is live or starting soon)."""
     sent=0; busy=False
     for lg in LEAGUES:
@@ -128,12 +141,21 @@ def tick(s, now, get, send, hook):
                 except ValueError: pass
             new=[k for k in checks(g,rules,s['spreads']) if '%s:%s'%(g['id'],k) not in s['sent']]
             for k in new:
-                if send(hook,payload([message(g,k,s['spreads'])])):
+                r=send(hook,payload([message(g,k,s['spreads'])]))
+                if r:
                     s['sent']['%s:%s'%(g['id'],k)]=now.isoformat(); sent+=1
+                    if g['id'] not in s['threads']:
+                        tid=open_thread(bot,r,g)
+                        if tid: s['threads'][g['id']]={'id':tid,'at':now.isoformat()}
                     if k=='ot': s['sent']['%s:crunch'%g['id']]=now.isoformat()   # OT implies crunch; never alert crunch after OT
             alerted=any(key.startswith(g['id']+':') and not key.endswith(':final') for key in s['sent'])
             if g['final'] and alerted and '%s:final'%g['id'] not in s['sent']:
-                if send(hook,payload([final_message(g)],ping=False)): s['sent']['%s:final'%g['id']]=now.isoformat(); sent+=1
+                if send(hook,payload([final_message(g)],ping=False)):
+                    s['sent']['%s:final'%g['id']]=now.isoformat(); sent+=1
+                    th=s['threads'].get(g['id'])
+                    if th and bot:   # final score inside the thread too
+                        try: bot('POST','/channels/%s/messages'%th['id'],{'embeds':[final_message(g)],'allowed_mentions':{'parse':[]}})
+                        except Exception as e: print('thread final not posted:',str(e)[:120])
     return sent,busy
 
 def main():
@@ -148,11 +170,19 @@ def main():
     if mode=='sample':
         g={'id':'0','league':'nfl','state':'in','period':4,'clock':'3:12','secs':192,'away':{'id':'1','name':'Bears','score':20},'home':{'id':'2','name':'Lions','score':23},'tv':'FOX','poss':'1','down':'2nd & 6 at DET 41'}
         p=payload([message(g,'crunch',{})]); p['content']=(p.get('content','')+' 🧪 **Sample alert** with a made-up game.').strip()
-        sys.exit(0 if deliver(hook,p) else 1)
+        r=deliver(hook,p); tok=os.environ.get('DISCORD_BOT_TOKEN','').strip()
+        if r and tok:
+            from contest import Discord
+            print('thread:',open_thread(Discord(tok),r,g))
+        sys.exit(0 if r else 1)
     s=load_state(); start=time.time(); total=0
+    tok=os.environ.get('DISCORD_BOT_TOKEN','').strip(); bot=None
+    if tok:
+        from contest import Discord
+        bot=Discord(tok)
     try:
         while True:
-            now=dt.datetime.now(dt.timezone.utc); n,busy=tick(s,now,fetch,deliver,hook); total+=n
+            now=dt.datetime.now(dt.timezone.utc); n,busy=tick(s,now,fetch,deliver,hook,bot); total+=n
             if not busy: print('nothing live or starting soon; exiting'); break
             if (time.time()-start)/60>=MAX_MINUTES: print('time limit; the next scheduled run continues'); break
             save_state(s,now); time.sleep(POLL_SECONDS)

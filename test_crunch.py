@@ -56,6 +56,17 @@ class Crunch(unittest.TestCase):
         self.assertEqual(C.checks(g,C.RULES['nba'],{}),['crunch'])
         self.assertEqual(C.message(g,'crunch',{})['description'],'🏀 NBA · 4th quarter · 2:30 left\n📺 FOX')
         g2=C.parse({'events':[ev('9','in',4,'2:30','LAL',96,'BOS',104)]},'nba')[0]; self.assertEqual(C.checks(g2,C.RULES['nba'],{}),[])
+    def test_thread_opened_once_and_final_posted_inside(self):
+        calls=[]
+        def bot(m,path,body=None):
+            calls.append((m,path,body)); return {'id':'T1'} if path.endswith('/threads') else {}
+        self.send=lambda h,p: self.sent.append(p) or {'id':'M1','channel_id':'C1'}
+        s=C.load_state(self.p); C.tick(s,NOW,lambda u:{'events':[ev('1','in',4,'3:12','CHI',20,'DET',23)]},self.send,'H',bot)
+        self.assertEqual(calls,[('POST','/channels/C1/messages/M1/threads',{'name':'Chi @ Det: live chat','auto_archive_duration':60})])
+        C.tick(s,NOW,lambda u:{'events':[ev('1','in',5,'9:00','CHI',23,'DET',23)]},self.send,'H',bot)   # overtime: no second thread
+        self.assertEqual(len([c for c in calls if c[1].endswith('/threads')]),1)
+        C.tick(s,NOW,lambda u:{'events':[ev('1','post',5,'0:00','CHI',26,'DET',23,completed=True)]},self.send,'H',bot)
+        self.assertEqual(calls[-1][1],'/channels/T1/messages'); self.assertIn('FINAL',calls[-1][2]['embeds'][0]['title'])
     def test_clock(self): self.assertEqual((C.seconds('3:12'),C.seconds('0.4'),C.seconds(None)),(192,0,None))
 
 if __name__=='__main__': unittest.main()
