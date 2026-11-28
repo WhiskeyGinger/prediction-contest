@@ -29,5 +29,7 @@ def main():
         except Exception as e: out[key]='unavailable: %s'%str(e)[:120]
     try: out['invites']=[{'channel':i.get('channel',{}).get('name'),'uses':i.get('uses'),'max_age':i.get('max_age'),'inviter':(i.get('inviter') or {}).get('username')} for i in api('GET','/guilds/%s/invites'%gid)]
     except Exception as e: out['invites']='unavailable: %s'%str(e)[:120]
+    try: out['events']=[{'name':e['name'],'start':e['scheduled_start_time'],'status':e.get('status'),'type':e.get('entity_type'),'interested':e.get('user_count')} for e in api('GET','/guilds/%s/scheduled-events?with_user_count=true'%gid)]
+    except Exception as e: out['events']='unavailable: %s'%str(e)[:160]
     print('AUDIT_JSON '+json.dumps(out,ensure_ascii=False))
 if __name__=='__main__': main()
