@@ -1,0 +1,155 @@
+"""Crunch-time alerts: pings Discord when a live game gets close late, goes to overtime, or an underdog leads in the 4th.
+
+Started hourly on game days; if nothing is live or about to start it exits in seconds, otherwise it polls ESPN's public
+scoreboard every 30 seconds until the day's games are over (bounded below GitHub's 6-hour job limit).
+"""
+import datetime as dt, json, os, re, sys, time, urllib.error, urllib.request
+from pathlib import Path
+
+ESPN='https://site.api.espn.com/apis/site/v2/sports/%s/scoreboard'
+STATE_PATH=Path(os.environ.get('STATE_PATH','.state/crunch.json'))
+LEAGUES=[x.strip() for x in os.environ.get('LEAGUES','nfl').split(',') if x.strip()]
+PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
+POLL_SECONDS=30
+MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
+SOON=dt.timedelta(minutes=75)   # keep watching if a game starts within this
+
+# league: path, period that counts as "last", clock limit (s), max margin, label for periods, overtime period
+RULES={'nfl':{'path':'football/nfl','last':4,'clock':300,'margin':8,'period':'Q','ot':5,'upset_spread':6.5},
+       'ncaaf':{'path':'football/college-football','last':4,'clock':300,'margin':8,'period':'Q','ot':5,'upset_spread':10},
+       'nba':{'path':'basketball/nba','last':4,'clock':180,'margin':5,'period':'Q','ot':5,'upset_spread':8}}
+
+def fetch(url, opener=urllib.request.urlopen):
+    req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 (CrunchTimeAlerts/1.0)'})
+    with opener(req,timeout=20) as r: return json.loads(r.read().decode())
+
+def seconds(clock):
+    m=re.match(r'^(\d+):(\d+)',clock or '')
+    if m: return int(m.group(1))*60+int(m.group(2))
+    try: return int(float(clock))
+    except (TypeError,ValueError): return None
+
+def parse(board, league):
+    out=[]
+    for e in board.get('events',[]):
+        c=(e.get('competitions') or [{}])[0]; t={x.get('homeAway'):x for x in c.get('competitors',[])}
+        if 'home' not in t or 'away' not in t: continue
+        st=(c.get('status') or e.get('status') or {}); ty=st.get('type',{})
+        def team(x): tm=x.get('team',{}); return {'id':str(tm.get('id')),'abbr':tm.get('abbreviation'),'name':tm.get('shortDisplayName') or tm.get('name') or tm.get('abbreviation'),'score':int(x.get('score') or 0)}
+        odds=(c.get('odds') or [{}])[0]; fav=None; spread=None
+        try:
+            spread=abs(float(odds.get('spread'))); det=odds.get('details') or ''   # e.g. "DET -3.5"
+            fav=det.split()[0] if det and det!='EVEN' else None
+        except (TypeError,ValueError,IndexError): pass
+        bc=[n for b in c.get('broadcasts',[]) for n in b.get('names',[])]
+        sit=c.get('situation') or {}
+        out.append({'id':str(e['id']),'league':league,'state':ty.get('state'),'final':bool(ty.get('completed')),'period':st.get('period') or 0,
+                    'clock':st.get('displayClock'),'secs':seconds(st.get('displayClock')),'start':e.get('date'),'away':team(t['away']),'home':team(t['home']),
+                    'fav':fav,'spread':spread,'tv':', '.join(bc[:2]),'poss':str(sit.get('possession') or ''),'down':sit.get('downDistanceText') or ''})
+    return out
+
+def checks(g, rules, spreads):
+    """Alert keys this game qualifies for right now."""
+    if g['state']!='in': return []
+    margin=abs(g['away']['score']-g['home']['score']); keys=[]
+    if g['period']>=rules['ot']: keys.append('ot')
+    elif g['period']==rules['last'] and g['secs'] is not None and g['secs']<=rules['clock'] and margin<=rules['margin']: keys.append('crunch')
+    pre=spreads.get(g['id'])
+    if pre and g['period']>=rules['last'] and pre['spread']>=rules['upset_spread']:
+        dog=g['home'] if pre['fav']==g['away']['abbr'] else g['away'] if pre['fav']==g['home']['abbr'] else None
+        other=g['away'] if dog is g['home'] else g['home']
+        if dog and dog['score']>other['score']: keys.append('upset')
+    return keys
+
+def scoreline(g): return '%s %d @ %s %d'%(g['away']['name'],g['away']['score'],g['home']['name'],g['home']['score'])
+
+def message(g, kind, spreads):
+    per=('OT' if g['period']>=RULES[g['league']]['ot'] else 'Q%d'%g['period'])
+    lines=['%s · %s left'%(per if per!='Q4' else '4th quarter',g['clock'])]
+    poss=next((t['name'] for t in (g['away'],g['home']) if t['id']==g['poss']),None)
+    if poss: lines.append('🏈 %s ball%s'%(poss,' · '+g['down'] if g['down'] else ''))
+    if g['tv']: lines.append('📺 '+g['tv'])
+    title={'crunch':'🔥 CRUNCH TIME','ot':'⏱️ OVERTIME','upset':'😱 UPSET WATCH'}[kind]
+    if kind=='upset':
+        pre=spreads[g['id']]; lines.insert(0,'%s were %.1f-point favorites'%(pre['fav'],pre['spread']))
+    return {'title':'%s · %s'%(title,scoreline(g)),'description':'\n'.join(lines),'color':{'crunch':15105570,'ot':10181046,'upset':15844367}[kind]}
+
+def final_message(g):
+    a,h=g['away'],g['home']; w=a if a['score']>h['score'] else h if h['score']>a['score'] else None
+    return {'title':'🏁 FINAL · %s'%scoreline(g),'description':('**%s** win'%w['name']) if w else 'Tie game','color':9807270}
+
+def payload(embeds, ping=True):
+    m={'username':'Crunch Time','allowed_mentions':{'parse':[]},'embeds':embeds}
+    if ping and PING_ROLE_ID.isdigit(): m['content']='<@&%s>'%PING_ROLE_ID; m['allowed_mentions']={'parse':[],'roles':[PING_ROLE_ID]}
+    return m
+
+def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
+    url=hook+('&' if '?' in hook else '?')+'wait=true'
+    for a in range(3):
+        try:
+            req=urllib.request.Request(url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json','User-Agent':'CrunchTimeAlerts/1.0'},method='POST')
+            with opener(req,timeout=20) as r: return 200<=r.status<300
+        except urllib.error.HTTPError as e:
+            if e.code==429: sleep(2); continue
+            if e.code<500: return False
+        except (urllib.error.URLError,TimeoutError): pass
+        sleep(2**a)
+    return False
+
+def load_state(path=STATE_PATH):
+    try: s=json.loads(Path(path).read_text())
+    except (OSError,ValueError): s={}
+    s.setdefault('sent',{}); s.setdefault('spreads',{}); return s
+
+def save_state(s, now, path=STATE_PATH):
+    cut=(now-dt.timedelta(days=4)).isoformat()
+    s['sent']={k:v for k,v in s['sent'].items() if v>=cut}; s['spreads']={k:v for k,v in s['spreads'].items() if v.get('at','')>=cut}
+    Path(path).parent.mkdir(parents=True,exist_ok=True); Path(path).write_text(json.dumps(s,indent=1,sort_keys=True))
+
+def tick(s, now, get, send, hook):
+    """One poll of every league. Returns (number of alerts sent, whether anything is live or starting soon)."""
+    sent=0; busy=False
+    for lg in LEAGUES:
+        rules=RULES[lg]
+        try: gs=parse(get(ESPN%rules['path']),lg)
+        except Exception as e: print('scoreboard error',lg,type(e).__name__); busy=True; continue
+        for g in gs:
+            if g['state']=='pre' and g['spread'] is not None and g['fav']: s['spreads'][g['id']]={'fav':g['fav'],'spread':g['spread'],'at':now.isoformat()}
+            if g['state']=='in': busy=True
+            if g['state']=='pre' and g['start']:
+                try:
+                    if dt.datetime.fromisoformat(g['start'].replace('Z','+00:00'))-now<=SOON: busy=True
+                except ValueError: pass
+            new=[k for k in checks(g,rules,s['spreads']) if '%s:%s'%(g['id'],k) not in s['sent']]
+            for k in new:
+                if send(hook,payload([message(g,k,s['spreads'])])):
+                    s['sent']['%s:%s'%(g['id'],k)]=now.isoformat(); sent+=1
+                    if k=='ot': s['sent']['%s:crunch'%g['id']]=now.isoformat()   # OT implies crunch; never alert crunch after OT
+            alerted=any(key.startswith(g['id']+':') and not key.endswith(':final') for key in s['sent'])
+            if g['final'] and alerted and '%s:final'%g['id'] not in s['sent']:
+                if send(hook,payload([final_message(g)],ping=False)): s['sent']['%s:final'%g['id']]=now.isoformat(); sent+=1
+    return sent,busy
+
+def main():
+    mode=os.environ.get('MODE','run')
+    if mode=='probe':
+        for lg in LEAGUES:
+            gs=parse(fetch(ESPN%RULES[lg]['path']),lg)
+            for g in gs: print(lg,g['state'],g['period'],g['clock'],scoreline(g),'fav',g['fav'],g['spread'],'tv',g['tv'],'poss',g['poss'],g['down'])
+        return
+    hook=os.environ.get('DISCORD_WEBHOOK_URL')
+    if not hook: sys.exit('CRUNCH_WEBHOOK_URL secret is not set')
+    if mode=='sample':
+        g={'id':'0','league':'nfl','state':'in','period':4,'clock':'3:12','secs':192,'away':{'id':'1','name':'Bears','score':20},'home':{'id':'2','name':'Lions','score':23},'tv':'FOX','poss':'1','down':'2nd & 6 at DET 41'}
+        p=payload([message(g,'crunch',{})]); p['content']=(p.get('content','')+' 🧪 **Sample alert** with a made-up game.').strip()
+        sys.exit(0 if deliver(hook,p) else 1)
+    s=load_state(); start=time.time(); total=0
+    try:
+        while True:
+            now=dt.datetime.now(dt.timezone.utc); n,busy=tick(s,now,fetch,deliver,hook); total+=n
+            if not busy: print('nothing live or starting soon; exiting'); break
+            if (time.time()-start)/60>=MAX_MINUTES: print('time limit; the next scheduled run continues'); break
+            save_state(s,now); time.sleep(POLL_SECONDS)
+    finally: save_state(s,dt.datetime.now(dt.timezone.utc))
+    print(json.dumps({'alerts_sent':total,'minutes':round((time.time()-start)/60,1)}))
+if __name__=='__main__': main()

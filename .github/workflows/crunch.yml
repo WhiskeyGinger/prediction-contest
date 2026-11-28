@@ -1,0 +1,39 @@
+name: Crunch time
+on:
+  schedule:
+    - cron: "41 16-23,0-3 * * *"   # hourly ~10:41 AM–9:41 PM Central; exits in seconds when no game is live or starting soon
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run, probe (prints today's games, posts nothing), or sample (labelled test alert)
+        default: run
+concurrency:
+  group: crunch
+  cancel-in-progress: false      # one watcher at a time; the next hourly start waits for it
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_crunch
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: crunch-state-${{ github.run_id }}
+          restore-keys: crunch-state-
+      - name: Watch live games
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.CRUNCH_WEBHOOK_URL }}
+          PING_ROLE_ID: ${{ vars.CRUNCH_ROLE_ID || '' }}
+          LEAGUES: ${{ vars.CRUNCH_LEAGUES || 'nfl' }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python crunch.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .state
+          key: crunch-state-${{ github.run_id }}
