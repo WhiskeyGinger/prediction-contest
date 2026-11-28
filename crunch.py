@@ -8,13 +8,14 @@ from pathlib import Path
 
 ESPN='https://site.api.espn.com/apis/site/v2/sports/%s/scoreboard'
 STATE_PATH=Path(os.environ.get('STATE_PATH','.state/crunch.json'))
-LEAGUES=[x.strip() for x in os.environ.get('LEAGUES','nfl').split(',') if x.strip()]
+LEAGUES=[x.strip() for x in os.environ.get('LEAGUES','nfl,ncaaf,nba').split(',') if x.strip()]
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
 POLL_SECONDS=30
 MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
 SOON=dt.timedelta(minutes=75)   # keep watching if a game starts within this
 
 # league: path, period that counts as "last", clock limit (s), max margin, label for periods, overtime period
+LABEL={'nfl':'🏈 NFL','ncaaf':'🎓 College football','nba':'🏀 NBA'}
 RULES={'nfl':{'path':'football/nfl','last':4,'clock':300,'margin':8,'period':'Q','ot':5,'upset_spread':6.5},
        'ncaaf':{'path':'football/college-football','last':4,'clock':300,'margin':8,'period':'Q','ot':5,'upset_spread':10},
        'nba':{'path':'basketball/nba','last':4,'clock':180,'margin':5,'period':'Q','ot':5,'upset_spread':8}}
@@ -35,7 +36,11 @@ def parse(board, league):
         c=(e.get('competitions') or [{}])[0]; t={x.get('homeAway'):x for x in c.get('competitors',[])}
         if 'home' not in t or 'away' not in t: continue
         st=(c.get('status') or e.get('status') or {}); ty=st.get('type',{})
-        def team(x): tm=x.get('team',{}); return {'id':str(tm.get('id')),'abbr':tm.get('abbreviation'),'name':tm.get('shortDisplayName') or tm.get('name') or tm.get('abbreviation'),'score':int(x.get('score') or 0)}
+        def team(x):
+            tm=x.get('team',{}); rank=(x.get('curatedRank') or {}).get('current') or 99
+            name=tm.get('shortDisplayName') or tm.get('name') or tm.get('abbreviation')
+            if league=='ncaaf' and rank<=25: name='#%d %s'%(rank,name)
+            return {'id':str(tm.get('id')),'abbr':tm.get('abbreviation'),'name':name,'score':int(x.get('score') or 0),'rank':rank}
         odds=(c.get('odds') or [{}])[0]; fav=None; spread=None
         try:
             spread=abs(float(odds.get('spread'))); det=odds.get('details') or ''   # e.g. "DET -3.5"
@@ -43,6 +48,7 @@ def parse(board, league):
         except (TypeError,ValueError,IndexError): pass
         bc=[n for b in c.get('broadcasts',[]) for n in b.get('names',[])]
         sit=c.get('situation') or {}
+        if league=='ncaaf' and min(team(t['away'])['rank'],team(t['home'])['rank'])>25: continue   # college: games with a top-25 team only
         out.append({'id':str(e['id']),'league':league,'state':ty.get('state'),'final':bool(ty.get('completed')),'period':st.get('period') or 0,
                     'clock':st.get('displayClock'),'secs':seconds(st.get('displayClock')),'start':e.get('date'),'away':team(t['away']),'home':team(t['home']),
                     'fav':fav,'spread':spread,'tv':', '.join(bc[:2]),'poss':str(sit.get('possession') or ''),'down':sit.get('downDistanceText') or ''})
@@ -65,9 +71,9 @@ def scoreline(g): return '%s %d @ %s %d'%(g['away']['name'],g['away']['score'],g
 
 def message(g, kind, spreads):
     per=('OT' if g['period']>=RULES[g['league']]['ot'] else 'Q%d'%g['period'])
-    lines=['%s · %s left'%(per if per!='Q4' else '4th quarter',g['clock'])]
-    poss=next((t['name'] for t in (g['away'],g['home']) if t['id']==g['poss']),None)
-    if poss: lines.append('🏈 %s ball%s'%(poss,' · '+g['down'] if g['down'] else ''))
+    lines=['%s · %s · %s left'%(LABEL.get(g['league'],g['league'].upper()),per if per!='Q4' else '4th quarter',g['clock'])]
+    poss=next((t['name'] for t in (g['away'],g['home']) if t['id']==g.get('poss')),None)
+    if poss and g['league']!='nba': lines.append('🏈 %s ball%s'%(poss,' · '+g['down'] if g.get('down') else ''))
     if g['tv']: lines.append('📺 '+g['tv'])
     title={'crunch':'🔥 CRUNCH TIME','ot':'⏱️ OVERTIME','upset':'😱 UPSET WATCH'}[kind]
     if kind=='upset':
@@ -76,7 +82,7 @@ def message(g, kind, spreads):
 
 def final_message(g):
     a,h=g['away'],g['home']; w=a if a['score']>h['score'] else h if h['score']>a['score'] else None
-    return {'title':'🏁 FINAL · %s'%scoreline(g),'description':('**%s** win'%w['name']) if w else 'Tie game','color':9807270}
+    return {'title':'🏁 FINAL · %s'%scoreline(g),'description':'%s · %s'%(LABEL.get(g['league'],''),('**%s** win'%w['name']) if w else 'Tie game'),'color':9807270}
 
 def payload(embeds, ping=True):
     m={'username':'Crunch Time','allowed_mentions':{'parse':[]},'embeds':embeds}

@@ -29,7 +29,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.CRUNCH_WEBHOOK_URL }}
           PING_ROLE_ID: ${{ vars.CRUNCH_ROLE_ID || '1576113788711600138' }}
-          LEAGUES: ${{ vars.CRUNCH_LEAGUES || 'nfl' }}
+          LEAGUES: ${{ vars.CRUNCH_LEAGUES || 'nfl,ncaaf,nba' }}
           MODE: ${{ inputs.mode || 'run' }}
         run: python crunch.py
       - uses: actions/cache/save@v4
