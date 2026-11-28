@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: run, probe (shows games and the channel, posts nothing), or audit (read-only server review)
+        description: run, probe (shows games and the channel, posts nothing), audit (read-only server review), or events-probe
         default: run
 concurrency:
   group: contest
@@ -31,6 +31,12 @@ jobs:
           PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '1575983415701016780' }}
           MODE: ${{ inputs.mode || 'run' }}
         run: if [ "$MODE" = audit ]; then python audit.py; else python contest.py; fi
+      - name: Game day events
+        if: always() && (inputs.mode || 'run') != 'audit' && (inputs.mode || 'run') != 'probe'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python events.py
       - uses: actions/cache/save@v4
         if: always()
         with:
