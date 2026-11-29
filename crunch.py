@@ -137,10 +137,96 @@ def _post(hook, p, opener=urllib.request.urlopen, sleep=time.sleep, files=None):
         sleep(2**a)
     return False
 
+# --- live scoreboard: one message, edited in place about once a minute while games are on --------------------------
+BOARD_SECONDS=60
+EMOJI={'nfl':'🏈','ncaaf':'🏈','nba':'🏀'}
+
+def central(t):
+    """US Central time without a timezone database (DST: 2nd Sunday of March to 1st Sunday of November)."""
+    t=t.astimezone(dt.timezone.utc); y=t.year
+    def sunday(m,n):
+        d=dt.date(y,m,1); d+=dt.timedelta(days=(6-d.weekday())%7); return d+dt.timedelta(weeks=n-1)
+    dst=dt.datetime.combine(sunday(3,2),dt.time(8),dt.timezone.utc)<=t<dt.datetime.combine(sunday(11,1),dt.time(7),dt.timezone.utc)
+    return t+dt.timedelta(hours=-5 if dst else -6)
+
+def _clock(t): return central(t).strftime('%I:%M %p').lstrip('0')+' CT'
+
+def _start(g):
+    try: return dt.datetime.fromisoformat((g.get('start') or '').replace('Z','+00:00'))
+    except ValueError: return None
+
+def board_lines(games, now, per=8):
+    """(live, up next, final) lines for the scoreboard. Live: latest and closest first; up next: next 12 hours; final:
+    games that started in the last 12 hours."""
+    live=[g for g in games if g['state']=='in']
+    live.sort(key=lambda g:(-(g['period'] or 0),abs(g['away']['score']-g['home']['score'])))
+    def per_label(g):
+        if g['league'] in RULES and g['period']>=RULES[g['league']]['ot']: return 'OT %s'%(g['clock'] or '')
+        return 'Q%d %s'%(g['period'],g['clock'] or '')
+    L=[]
+    for g in live[:per]:
+        hot=' 🔥' if checks(g,RULES[g['league']],{}) else ''
+        L.append('%s **%s %d @ %s %d** · %s%s%s'%(EMOJI.get(g['league'],'🏟️'),g['away']['name'],g['away']['score'],g['home']['name'],g['home']['score'],
+                 per_label(g).strip(),' · '+g['tv'] if g.get('tv') else '',hot))
+    soon=[g for g in games if g['state']=='pre' and _start(g) and now<=_start(g)<=now+dt.timedelta(hours=12)]
+    U=['%s %s @ %s · %s%s'%(EMOJI.get(g['league'],'🏟️'),g['away']['name'],g['home']['name'],_clock(_start(g)),' · '+g['tv'] if g.get('tv') else '')
+       for g in sorted(soon,key=_start)[:per]]
+    done=[g for g in games if g['final'] and _start(g) and _start(g)>=now-dt.timedelta(hours=12)]
+    F=[]
+    for g in sorted(done,key=_start,reverse=True)[:per]:
+        a,h=g['away'],g['home']; w='away' if a['score']>h['score'] else 'home' if h['score']>a['score'] else None
+        fmt=lambda t,side:('**%s %d**' if w==side else '%s %d')%(t['name'],t['score'])
+        F.append('%s %s @ %s'%(EMOJI.get(g['league'],'🏟️'),fmt(a,'away'),fmt(h,'home')))
+    return L,U,F
+
+def board_message(games, now):
+    L,U,F=board_lines(games,now)
+    def field(name,lines,empty):
+        v='\n'.join(lines) or empty
+        while len(v)>1024: lines=lines[:-1]; v='\n'.join(lines)+'\n…'
+        return {'name':name,'value':v,'inline':False}
+    leagues=' · '.join({'nfl':'NFL','ncaaf':'Top-25 college football','nba':'NBA'}.get(l,l.upper()) for l in LEAGUES)
+    return {'username':'Live Scoreboard','allowed_mentions':{'parse':[]},'embeds':[{'title':'📺 Live scoreboard','color':3066993,
+            'description':'%s. Updates about every minute while games are on. 🔥 = close late.'%leagues,
+            'fields':[field('🔴 Live now',L,'No games live right now.'),field('⏰ Up next (CT)',U,'Nothing else scheduled in the next 12 hours.'),
+                      field('🏁 Final',F,'No finished games yet today.')],
+            'footer':{'text':'Updated %s · scores from ESPN'%_clock(now)},'timestamp':now.isoformat()}]}
+
+def _http(method, url, payload, opener=urllib.request.urlopen):
+    req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','User-Agent':'CrunchTimeAlerts/1.0'},method=method)
+    try:
+        with opener(req,timeout=20) as r:
+            body=r.read() or b'{}'
+            return 200<=r.status<300, json.loads(body)
+    except urllib.error.HTTPError as e: return False,{'error':'http_%d'%e.code}
+    except (urllib.error.URLError,TimeoutError,ValueError,OSError): return False,{'error':'connection_error'}
+
+def update_board(s, now, games, hook, http=_http, force=False):
+    """Edit the saved scoreboard message (at most once a minute, only when it changed); post a new one if there is none,
+    the webhook changed, or the edit fails (e.g. the message was deleted). Never pings. Returns what happened."""
+    import hashlib
+    b=s.setdefault('board',{}); msg=board_message(games,now)
+    fp=hashlib.sha256(json.dumps(msg['embeds'][0]['fields'],sort_keys=True).encode()).hexdigest()[:16]
+    hk=hashlib.sha256(hook.encode()).hexdigest()[:16]
+    last=b.get('last')
+    if not force and last:
+        try:
+            if (now-dt.datetime.fromisoformat(last)).total_seconds()<BOARD_SECONDS: return 'too_soon'
+        except ValueError: pass
+    same=b.get('hook')==hk and b.get('id')
+    if same and b.get('content')==fp: return 'unchanged'
+    base,_,q=hook.partition('?')
+    if same:
+        ok,_=http('PATCH',base.rstrip('/')+'/messages/'+str(b['id'])+('?'+q if q else ''),msg)
+        if ok: b.update(content=fp,last=now.isoformat()); return 'edited'
+    ok,body=http('POST',hook+('&' if '?' in hook else '?')+'wait=true',msg)
+    if ok and body.get('id'): s['board']={'id':body['id'],'hook':hk,'content':fp,'last':now.isoformat()}; return 'posted'
+    return 'failed'
+
 def load_state(path=STATE_PATH):
     try: s=json.loads(Path(path).read_text())
     except (OSError,ValueError): s={}
-    s.setdefault('sent',{}); s.setdefault('spreads',{}); s.setdefault('threads',{}); return s
+    s.setdefault('sent',{}); s.setdefault('spreads',{}); s.setdefault('threads',{}); s.setdefault('board',{}); return s
 
 def save_state(s, now, path=STATE_PATH):
     cut=(now-dt.timedelta(days=4)).isoformat()
@@ -157,13 +243,15 @@ def open_thread(bot, msg, g):
         return t.get('id')
     except Exception as e: print('thread not created:',str(e)[:200]); return None
 
-def tick(s, now, get, send, hook, bot=None):
-    """One poll of every league. Returns (number of alerts sent, whether anything is live or starting soon)."""
-    sent=0; busy=False
+def tick(s, now, get, send, hook, bot=None, board_hook=None, http=_http):
+    """One poll of every league. Returns (number of alerts sent, whether anything is live or starting soon).
+    With board_hook, also keeps the live scoreboard message up to date."""
+    sent=0; busy=False; seen=[]
     for lg in LEAGUES:
         rules=RULES[lg]
         try: gs=parse(get(ESPN%rules['path']),lg)
         except Exception as e: print('scoreboard error',lg,type(e).__name__); busy=True; continue
+        seen+=gs
         for g in gs:
             if g['state']=='pre' and g['spread'] is not None and g['fav']: s['spreads'][g['id']]={'fav':g['fav'],'spread':g['spread'],'at':now.isoformat()}
             if g['state']=='in': busy=True
@@ -188,6 +276,10 @@ def tick(s, now, get, send, hook, bot=None):
                     if th and bot:   # final score inside the thread too
                         try: bot('POST','/channels/%s/messages'%th['id'],{'embeds':[final_message(g)],'allowed_mentions':{'parse':[]}})
                         except Exception as e: print('thread final not posted:',str(e)[:120])
+    if board_hook and seen:
+        try: r=update_board(s,now,seen,board_hook,http)
+        except Exception as e: r='error_'+type(e).__name__
+        if r in ('posted','failed') or r.startswith('error'): print('scoreboard:',r)
     return sent,busy
 
 def main():
@@ -208,14 +300,23 @@ def main():
             from contest import Discord
             print('thread:',open_thread(Discord(tok),r,g))
         sys.exit(0 if r else 1)
+    if mode=='board':   # post or refresh the 📺 live scoreboard once, with today's real games (no alerts)
+        bh=os.environ.get('SCOREBOARD_WEBHOOK_URL','').strip()
+        if not bh: sys.exit('SCOREBOARD_WEBHOOK_URL secret is not set')
+        s=load_state(); now=dt.datetime.now(dt.timezone.utc); games=[]
+        for lg in LEAGUES:
+            try: games+=parse(fetch(ESPN%RULES[lg]['path']),lg)
+            except Exception as e: print('scoreboard error',lg,type(e).__name__)
+        r=update_board(s,now,games,bh,force=True); save_state(s,now); print('scoreboard:',r); sys.exit(0 if r in ('posted','edited','unchanged') else 1)
     s=load_state(); start=time.time(); total=0
+    board_hook=os.environ.get('SCOREBOARD_WEBHOOK_URL','').strip() or None   # 📺 live scoreboard channel (off when not set)
     tok=os.environ.get('DISCORD_BOT_TOKEN','').strip(); bot=None
     if tok:
         from contest import Discord
         bot=Discord(tok)
     try:
         while True:
-            now=dt.datetime.now(dt.timezone.utc); n,busy=tick(s,now,fetch,deliver,hook,bot); total+=n
+            now=dt.datetime.now(dt.timezone.utc); n,busy=tick(s,now,fetch,deliver,hook,bot,board_hook); total+=n
             if not busy: print('nothing live or starting soon; exiting'); break
             if (time.time()-start)/60>=MAX_MINUTES: print('time limit; the next scheduled run continues'); break
             save_state(s,now); time.sleep(POLL_SECONDS)
