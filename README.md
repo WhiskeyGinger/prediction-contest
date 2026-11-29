@@ -21,6 +21,9 @@ One message in its own channel, edited in place about once a minute by the crunc
 shows live games (latest and closest first, 🔥 for close late games), what's up next in the next 12 hours (Central time),
 and today's finals. It covers NFL, top-25 college football and NBA (`CRUNCH_LEAGUES`), with scores from ESPN's free
 public scoreboard. It never pings anyone.
+- It is an Odds & Ends picture (team-color tiles: live, up next, final; CLOSE tag on tight late games), redrawn on each
+  update; the text lists are the fallback. Link buttons open ESPN's live scoreboards for instant scores between updates
+  (a real "refresh now" button would need an always-on bot).
 - Setup: create a #live-scores channel, add a webhook, and save it as the repo secret `SCOREBOARD_WEBHOOK_URL`. With no
   secret, there is no board.
 - To post or refresh it right away, run "Crunch time" with mode `board`, then pin the message. If it is deleted, the next update posts a new one.
