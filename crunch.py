@@ -139,6 +139,7 @@ def _post(hook, p, opener=urllib.request.urlopen, sleep=time.sleep, files=None):
 
 # --- live scoreboard: one message, edited in place about once a minute while games are on --------------------------
 BOARD_SECONDS=60
+MAX_LIVE=12      # live games on the scoreboard (busy NFL Sundays can have 10+ at once); up next and final show 4 each
 EMOJI={'nfl':'🏈','ncaaf':'🏈','nba':'🏀'}
 
 def central(t):
@@ -171,7 +172,7 @@ def board_picture(games, now, render=None):
     import cardkit
     if not cardkit.enabled(): return None
     import cards
-    live,soon,done=board_sections(games,now,6)
+    live,soon,done=board_sections(games,now,MAX_LIVE)
     secs=[('LIVE NOW',[(g,period_label(g)+(' · '+g['tv'] if g.get('tv') else ''),bool(checks(g,RULES[g['league']],{}))) for g in live]),
           ('UP NEXT',[(g,_clock(_start(g))+(' · '+g['tv'] if g.get('tv') else ''),False) for g in soon[:4]]),
           ('FINAL',[(g,'Final'+(' · OT' if g['period']>=RULES[g['league']]['ot'] else ''),False) for g in done[:4]])]
@@ -181,7 +182,7 @@ def board_picture(games, now, render=None):
     path=(render or cardkit.render)(page,name,height)
     return (name,path) if path else None
 
-def board_lines(games, now, per=8):
+def board_lines(games, now, per=MAX_LIVE):
     """(live, up next, final) lines for the scoreboard. Live: latest and closest first; up next: next 12 hours; final:
     games that started in the last 12 hours."""
     live=[g for g in games if g['state']=='in']

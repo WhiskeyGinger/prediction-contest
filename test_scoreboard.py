@@ -114,3 +114,10 @@ class Refresh(unittest.TestCase):
         self.assertEqual(C.update_board(s,NOW+dt.timedelta(minutes=2),g,'https://h',http,picture=realpic),'edited')   # same scores, now a picture
         self.assertEqual(C.update_board(s,NOW+dt.timedelta(minutes=4),g,'https://h',http,picture=realpic),'unchanged')
         self.assertEqual(C.update_board(s,NOW+dt.timedelta(minutes=4,seconds=5),g,'https://h',http,force=True,picture=realpic),'edited')
+
+
+class TwelveLive(unittest.TestCase):
+    def test_up_to_twelve_live_games(self):
+        evs=[ev(str(i),'in',2,'5:00','T%dA'%i,i,'T%dB'%i,0) for i in range(15)]
+        live,_,_=C.board_sections(games(evs),NOW,C.MAX_LIVE); self.assertEqual(len(live),12)
+        L,_,_=C.board_lines(games(evs),NOW); self.assertEqual(len(L),12)
