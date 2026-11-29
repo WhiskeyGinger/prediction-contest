@@ -99,3 +99,18 @@ class Buttons(unittest.TestCase):
             self.assertTrue(calls[0][1][0]['components'][0]['url'].startswith('https://www.espn.com/'))
             self.assertIsNone(calls[1][1])                                     # sent again without buttons
         finally: C.LEAGUES=['nfl']
+
+
+class Refresh(unittest.TestCase):
+    def test_board_mode_always_redraws_and_text_to_picture_counts(self):
+        calls=[]; s={'board':{}}
+        def http(method,url,payload,files=None): calls.append((method,bool(files))); return (True,{'id':'m1'})
+        g=games([ev('1','pre',0,'0:00','KC',0,'BUF',0,start='2026-11-30T01:20Z')])
+        C.update_board(s,NOW,g,'https://h',http,picture=lambda g,n:None)                       # text board posted
+        pic=lambda g,n:('b.png',__import__('tempfile').mkstemp()[1])
+        Path(pic(None,None)[1])
+        def realpic(g,n):
+            p=Path(tempfile.mkdtemp(),'b.png'); p.write_bytes(b'\x89PNG'+b'0'*2000); return ('b.png',str(p))
+        self.assertEqual(C.update_board(s,NOW+dt.timedelta(minutes=2),g,'https://h',http,picture=realpic),'edited')   # same scores, now a picture
+        self.assertEqual(C.update_board(s,NOW+dt.timedelta(minutes=4),g,'https://h',http,picture=realpic),'unchanged')
+        self.assertEqual(C.update_board(s,NOW+dt.timedelta(minutes=4,seconds=5),g,'https://h',http,force=True,picture=realpic),'edited')

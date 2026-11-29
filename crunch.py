@@ -245,6 +245,8 @@ def update_board(s, now, games, hook, http=None, force=False, picture=None):
     import hashlib
     http=http or _http
     b=s.setdefault('board',{}); msg=board_message(games,now)
+    import cardkit
+    want_pic=picture is not None or cardkit.enabled()
     fp=hashlib.sha256(json.dumps(msg['embeds'][0]['fields'],sort_keys=True).encode()).hexdigest()[:16]
     hk=hashlib.sha256(hook.encode()).hexdigest()[:16]
     last=b.get('last')
@@ -253,7 +255,8 @@ def update_board(s, now, games, hook, http=None, force=False, picture=None):
             if (now-dt.datetime.fromisoformat(last)).total_seconds()<BOARD_SECONDS: return 'too_soon'
         except ValueError: pass
     same=b.get('hook')==hk and b.get('id')
-    if same and b.get('content')==fp: return 'unchanged'
+    upgrade=want_pic and not b.get('pic')            # last one went out as text: redraw it as a picture
+    if same and b.get('content')==fp and not force and not upgrade: return 'unchanged'   # mode 'board' (force) always redraws
     base,_,q=hook.partition('?')
     buttons=board_buttons()
     def call(method,url,payload,files=None):
@@ -268,14 +271,16 @@ def update_board(s, now, games, hook, http=None, force=False, picture=None):
     if pic:                                          # the picture replaces the text lists; text stays as the fallback
         pmsg=dict(msg,embeds=[dict(msg['embeds'][0],image={'url':'attachment://'+pic[0]},fields=[])]); files=[pic]
     if same:
-        ok=False
+        ok=False; sent_pic=False
         if files: ok,_=call('PATCH',base.rstrip('/')+'/messages/'+str(b['id'])+('?'+q if q else ''),pmsg,files)
+        sent_pic=ok
         if not ok: ok,_=call('PATCH',base.rstrip('/')+'/messages/'+str(b['id'])+('?'+q if q else ''),dict(msg,attachments=[]))
-        if ok: b.update(content=fp,last=now.isoformat()); return 'edited'
-    ok,body=False,{}
+        if ok: b.update(content=fp,last=now.isoformat(),pic=sent_pic); return 'edited'
+    ok,body=False,{}; sent_pic=False
     if files: ok,body=call('POST',hook+('&' if '?' in hook else '?')+'wait=true',pmsg,files)
+    sent_pic=bool(ok and body.get('id'))
     if not (ok and body.get('id')): ok,body=call('POST',hook+('&' if '?' in hook else '?')+'wait=true',msg)
-    if ok and body.get('id'): s['board']={'id':body['id'],'hook':hk,'content':fp,'last':now.isoformat()}; return 'posted'
+    if ok and body.get('id'): s['board']={'id':body['id'],'hook':hk,'content':fp,'last':now.isoformat(),'pic':sent_pic}; return 'posted'
     return 'failed'
 
 def load_state(path=STATE_PATH):
