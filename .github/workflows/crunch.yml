@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: run, probe (prints today's games, posts nothing), or sample (labelled test alert)
+        description: run, probe (prints today's games, posts nothing), sample (labelled test alert), or board (post/refresh the live scoreboard now)
         default: run
 concurrency:
   group: crunch
@@ -29,6 +29,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.CRUNCH_WEBHOOK_URL }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          SCOREBOARD_WEBHOOK_URL: ${{ secrets.SCOREBOARD_WEBHOOK_URL }}   # 📺 live scoreboard channel; no board when not set
           PING_ROLE_ID: ${{ vars.CRUNCH_ROLE_ID || '1576113788711600138' }}
           LEAGUES: ${{ vars.CRUNCH_LEAGUES || 'nfl,ncaaf,nba' }}
           DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # scoreboard picture on alerts (off: text only)
