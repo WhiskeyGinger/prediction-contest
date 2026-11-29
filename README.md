@@ -5,3 +5,12 @@ scores them from ESPN's final results, and posts the week winner and season lead
 
 Runs every 3 hours on GitHub Actions; no always-on hosting. Needs the `DISCORD_BOT_TOKEN` secret and a
 `#prediction-contest` channel the bot can see, post in and read history in.
+
+## Picture cards
+Crunch-time alerts (crunch time, overtime, upset watch, final) carry an Odds & Ends scoreboard picture: both teams'
+colors (from ESPN's data), abbreviations and scores, the period and clock, and where it's on TV. The weekly Pick'em
+results also get a leaderboard picture with the top 5. Polls stay native Discord polls.
+- `cards.py` builds the cards on `cardkit.py`, which is shared with the other Odds & Ends scanners (keep it identical).
+  Headless Chrome, preinstalled on GitHub's runners, renders them.
+- If rendering or the upload fails, the message goes out exactly as before. No team or league logos are used.
+- Repo variable `DISCORD_PICK_IMAGES=off` turns the pictures off.

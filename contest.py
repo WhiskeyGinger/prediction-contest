@@ -41,6 +41,14 @@ class Discord:
                 except Exception: detail=''
                 raise RuntimeError('Discord %d on %s %s: %s'%(e.code,method,path.split('?')[0],detail)) from None
         raise RuntimeError('discord: too many retries for '+path)
+    def upload(self, path, body, files):
+        """POST a message with attached files (multipart). Raises on failure, like __call__."""
+        import cardkit
+        data,ctype=cardkit.multipart(body,files)
+        req=urllib.request.Request(API+path,data=data,method='POST',headers={'Authorization':'Bot '+self.token,'User-Agent':UA,'Content-Type':ctype})
+        try:
+            with self.opener(req,timeout=60) as r: raw=r.read(); return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e: raise RuntimeError('Discord %d on upload'%e.code) from None
 
 def espn(path, opener=urllib.request.urlopen):
     req=urllib.request.Request(ESPN+path,headers={'User-Agent':'Mozilla/5.0 (PredictionContest/1.0)'})
@@ -195,12 +203,34 @@ def leaderboard(s, key, top=10):
     else: lines+=['','Nobody voted this week. New polls are coming, so get your picks in!']
     return {'content':'\n'.join(lines)[:2000],'allowed_mentions':{'parse':[]}}
 
+def leaderboard_card(s, key, render=None):
+    """(filename, png path) of the results picture (DISCORD_PICK_IMAGES=on), or None. Names are escaped in the card."""
+    import cardkit
+    if not cardkit.enabled(): return None
+    try:
+        import cards
+        polls=[p for p in s['polls'].values() if p['week']==key]; label=s['weeks'][key]['label']
+        season=sorted(s['players'].values(),key=lambda pl:(-pl['points'],pl['picks']))[:5]
+        rows=[(pl.get('name') or 'Player',pl['points'],round(100*pl['points']/pl['picks']) if pl['picks'] else None) for pl in season]
+        wk=[pl['weeks'].get(key,0) for pl in s['players'].values() if key in pl['weeks']]
+        line='Best this week: %d/%d'%(max(wk),len(polls)) if wk else ''
+        name='pickem-%s.png'%key.replace(' ','-')
+        path=(render or cardkit.render)(cards.leaderboard_html(label,rows,line),name,720)
+        return (name,path) if path else None
+    except Exception: return None
+
 def post_leaderboards(api, s):
     n=0
     for key,w in s['weeks'].items():
         polls=[p for p in s['polls'].values() if p['week']==key]
         if w['leaderboard'] or w.get('pending') or not polls or not all(p['scored'] for p in polls): continue
-        api('POST','/channels/%s/messages'%s['channel'],ping(leaderboard(s,key))); w['leaderboard']=True; n+=1
+        msg=ping(leaderboard(s,key)); posted=False
+        card=leaderboard_card(s,key)
+        if card and hasattr(api,'upload'):
+            try: api.upload('/channels/%s/messages'%s['channel'],msg,[card]); posted=True
+            except Exception as e: print('leaderboard picture not sent:',str(e)[:160])
+        if not posted: api('POST','/channels/%s/messages'%s['channel'],msg)
+        w['leaderboard']=True; n+=1
     return n
 
 def run(api, now, get_board, get_summary, state_path=STATE_PATH):
