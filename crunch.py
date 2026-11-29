@@ -40,7 +40,7 @@ def parse(board, league):
             tm=x.get('team',{}); rank=(x.get('curatedRank') or {}).get('current') or 99
             name=tm.get('shortDisplayName') or tm.get('name') or tm.get('abbreviation')
             if league=='ncaaf' and rank<=25: name='#%d %s'%(rank,name)
-            return {'id':str(tm.get('id')),'abbr':tm.get('abbreviation'),'name':name,'score':int(x.get('score') or 0),'rank':rank}
+            return {'id':str(tm.get('id')),'abbr':tm.get('abbreviation'),'name':name,'score':int(x.get('score') or 0),'rank':rank,'color':tm.get('color')}
         odds=(c.get('odds') or [{}])[0]; fav=None; spread=None
         try:
             spread=abs(float(odds.get('spread'))); det=odds.get('details') or ''   # e.g. "DET -3.5"
@@ -84,16 +84,48 @@ def final_message(g):
     a,h=g['away'],g['home']; w=a if a['score']>h['score'] else h if h['score']>a['score'] else None
     return {'title':'🏁 FINAL · %s'%scoreline(g),'description':'%s · %s'%(LABEL.get(g['league'],''),('**%s** win'%w['name']) if w else 'Tie game'),'color':9807270}
 
+def with_card(p, g, kind):
+    """Attach an Odds & Ends scoreboard picture to the alert (DISCORD_PICK_IMAGES=on). deliver() renders it;
+    if that fails the alert goes out exactly as before."""
+    import cardkit
+    if not cardkit.enabled(): return p
+    try:
+        import cards
+        if kind=='final': status='Final'+(' · OT' if g['period']>=RULES[g['league']]['ot'] else '')
+        else:
+            per='Overtime' if g['period']>=RULES[g['league']]['ot'] else ('4th quarter' if g['period']==4 else 'Q%d'%g['period'])
+            status='%s · %s left'%(per,g['clock'])
+        return dict(p,_card=(cards.scoreboard_html(g,kind,status),'crunch-%s-%s.png'%(g['id'],kind)))
+    except Exception: return p
+
 def payload(embeds, ping=True):
     m={'username':'Crunch Time','allowed_mentions':{'parse':[]},'embeds':embeds}
     if ping and PING_ROLE_ID.isdigit(): m['content']='<@&%s>'%PING_ROLE_ID; m['allowed_mentions']={'parse':[],'roles':[PING_ROLE_ID]}
     return m
 
-def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
+def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep, render=None):
+    """POST an alert; returns the created message (dict) or False. A '_card' (html, filename) is rendered and attached
+    as the embed's image; if rendering or the upload fails, the plain alert is sent instead."""
+    card=p.get('_card'); p={k:v for k,v in p.items() if k!='_card'}
+    if card:
+        import cardkit
+        path=(render or cardkit.render)(card[0],card[1])
+        if path:
+            es=[dict(e) for e in p.get('embeds',[])]
+            if es: es[0]['image']={'url':'attachment://'+card[1]}
+            r=_post(hook,dict(p,embeds=es),opener,sleep,files=[(card[1],path)])
+            if r: return r
+    return _post(hook,p,opener,sleep)
+
+def _post(hook, p, opener=urllib.request.urlopen, sleep=time.sleep, files=None):
     url=hook+('&' if '?' in hook else '?')+'wait=true'
+    if files:
+        import cardkit
+        data,ctype=cardkit.multipart(p,files)
+    else: data,ctype=json.dumps(p).encode(),'application/json'
     for a in range(3):
         try:
-            req=urllib.request.Request(url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json','User-Agent':'CrunchTimeAlerts/1.0'},method='POST')
+            req=urllib.request.Request(url,data=data,headers={'Content-Type':ctype,'User-Agent':'CrunchTimeAlerts/1.0'},method='POST')
             with opener(req,timeout=20) as r:
                 if not 200<=r.status<300: return False
                 try: return json.loads(r.read() or b'{}') or True
@@ -141,7 +173,7 @@ def tick(s, now, get, send, hook, bot=None):
                 except ValueError: pass
             new=[k for k in checks(g,rules,s['spreads']) if '%s:%s'%(g['id'],k) not in s['sent']]
             for k in new:
-                r=send(hook,payload([message(g,k,s['spreads'])]))
+                r=send(hook,with_card(payload([message(g,k,s['spreads'])]),g,k))
                 if r:
                     s['sent']['%s:%s'%(g['id'],k)]=now.isoformat(); sent+=1
                     if g['id'] not in s['threads']:
@@ -150,7 +182,7 @@ def tick(s, now, get, send, hook, bot=None):
                     if k=='ot': s['sent']['%s:crunch'%g['id']]=now.isoformat()   # OT implies crunch; never alert crunch after OT
             alerted=any(key.startswith(g['id']+':') and not key.endswith(':final') for key in s['sent'])
             if g['final'] and alerted and '%s:final'%g['id'] not in s['sent']:
-                if send(hook,payload([final_message(g)],ping=False)):
+                if send(hook,with_card(payload([final_message(g)],ping=False),g,'final')):
                     s['sent']['%s:final'%g['id']]=now.isoformat(); sent+=1
                     th=s['threads'].get(g['id'])
                     if th and bot:   # final score inside the thread too
@@ -169,7 +201,8 @@ def main():
     if not hook: sys.exit('CRUNCH_WEBHOOK_URL secret is not set')
     if mode=='sample':
         g={'id':'0','league':'nfl','state':'in','period':4,'clock':'3:12','secs':192,'away':{'id':'1','name':'Bears','score':20},'home':{'id':'2','name':'Lions','score':23},'tv':'FOX','poss':'1','down':'2nd & 6 at DET 41'}
-        p=payload([message(g,'crunch',{})]); p['content']=(p.get('content','')+' 🧪 **Sample alert** with a made-up game.').strip()
+        g['league']='nfl'; g['away'].update(abbr='CHI',color='0B162A'); g['home'].update(abbr='DET',color='0076B6')
+        p=with_card(payload([message(g,'crunch',{})]),g,'crunch'); p['content']=(p.get('content','')+' 🧪 **Sample alert** with a made-up game.').strip()
         r=deliver(hook,p); tok=os.environ.get('DISCORD_BOT_TOKEN','').strip()
         if r and tok:
             from contest import Discord

@@ -31,6 +31,7 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           PING_ROLE_ID: ${{ vars.CRUNCH_ROLE_ID || '1576113788711600138' }}
           LEAGUES: ${{ vars.CRUNCH_LEAGUES || 'nfl,ncaaf,nba' }}
+          DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # scoreboard picture on alerts (off: text only)
           MODE: ${{ inputs.mode || 'run' }}
         run: python crunch.py
       - uses: actions/cache/save@v4
