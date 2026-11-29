@@ -24,8 +24,8 @@ class Board(unittest.TestCase):
 
 class Update(unittest.TestCase):
     def setUp(self): self.calls=[]; self.s={'board':{}}
-    def http(self, method, url, payload):
-        self.calls.append((method,url)); return (True,{'id':'m1'}) if method=='POST' else (self.patch_ok,{})
+    def http(self, method, url, payload, files=None):
+        self.calls.append((method,url.replace('?with_components=true','').replace('&with_components=true',''))); return (True,{'id':'m1'}) if method=='POST' else (self.patch_ok,{})
     patch_ok=True
 
     def test_post_edit_throttle_and_unchanged(self):
@@ -50,3 +50,52 @@ class Update(unittest.TestCase):
         self.assertEqual(len(self.calls),1)
 
 if __name__=='__main__': unittest.main()
+
+class Picture(unittest.TestCase):
+    def setUp(self): self.calls=[]; self.s={'board':{}}
+    def http(self, method, url, payload, files=None):
+        self.calls.append((method,bool(files),payload)); return (True,{'id':'m1'})
+    def pic(self, games, now):
+        p=Path(tempfile.mkdtemp(),'b.png'); p.write_bytes(b'\x89PNG'+b'0'*2000); return ('scoreboard-x.png',str(p))
+
+    def test_picture_replaces_lists_and_text_is_fallback(self):
+        g=games([ev('1','in',4,'2:00','GB',20,'MIN',21)])
+        C.update_board(self.s,NOW,g,'https://h',self.http,picture=self.pic)
+        m,f,p=self.calls[0]; self.assertEqual((m,f),('POST',True))
+        e=p['embeds'][0]; self.assertEqual(e['image'],{'url':'attachment://scoreboard-x.png'}); self.assertEqual(e['fields'],[])
+        C.update_board(self.s,NOW+dt.timedelta(minutes=2),games([ev('1','in',4,'1:00','GB',27,'MIN',21)]),'https://h',self.http,picture=lambda g,n:None)
+        m,f,p=self.calls[-1]; self.assertEqual((m,f),('PATCH',False)); self.assertTrue(p['embeds'][0]['fields']); self.assertEqual(p['attachments'],[])
+
+    def test_rejected_picture_edit_falls_back_to_text(self):
+        g=games([ev('1','in',4,'2:00','GB',20,'MIN',21)]); C.update_board(self.s,NOW,g,'https://h',self.http,picture=self.pic)
+        def http2(method,url,payload,files=None):
+            self.calls.append((method,bool(files),payload)); return (not files,{})
+        r=C.update_board(self.s,NOW+dt.timedelta(minutes=2),games([ev('1','in',4,'1:00','GB',27,'MIN',21)]),'https://h',http2,picture=self.pic)
+        self.assertEqual(r,'edited'); self.assertEqual([(m,f) for m,f,_ in self.calls[-2:]],[('PATCH',True),('PATCH',False)])
+
+    @unittest.skipUnless(__import__('cardkit').chrome(),'needs Chrome (present on GitHub runners)')
+    def test_real_render(self):
+        import os; os.environ['DISCORD_PICK_IMAGES']='on'
+        try: r=C.board_picture(games([ev('1','in',4,'2:00','GB',20,'MIN',21),ev('2','pre',0,'0:00','KC',0,'BUF',0,start='2026-11-30T01:20Z')]),NOW)
+        finally: os.environ.pop('DISCORD_PICK_IMAGES')
+        self.assertTrue(r and Path(r[1]).read_bytes()[:4]==b'\x89PNG')
+
+    def test_board_card_escapes_and_handles_empty(self):
+        import cards
+        g=games([ev('1','in',4,'2:00','GB',20,'MIN',21)])[0]; g['away']['abbr']='<b>'
+        page,h=cards.live_board_html([('LIVE NOW',[(g,'Q4 2:00',True)])],'3:00 PM CT','NFL')
+        self.assertIn('&lt;b&gt;',page); self.assertIn('CLOSE',page); self.assertNotIn('<b>',page.split('<body>')[1])
+        page,h=cards.live_board_html([('LIVE NOW',[])],'3:00 PM CT'); self.assertIn('No games right now',page)
+
+
+class Buttons(unittest.TestCase):
+    def test_espn_link_buttons_with_fallback(self):
+        C.LEAGUES=['nfl','nba']; calls=[]
+        try:
+            def http(method,url,payload,files=None):
+                calls.append((url,payload.get('components'))); return ('with_components' not in url,{'id':'m1'})   # this webhook refuses buttons
+            s={'board':{}}; self.assertEqual(C.update_board(s,NOW,games([ev('1','in',4,'2:00','GB',20,'MIN',21)]),'https://h',http),'posted')
+            self.assertEqual([b['label'] for b in calls[0][1][0]['components']],['NFL live','NBA live'])
+            self.assertTrue(calls[0][1][0]['components'][0]['url'].startswith('https://www.espn.com/'))
+            self.assertIsNone(calls[1][1])                                     # sent again without buttons
+        finally: C.LEAGUES=['nfl']

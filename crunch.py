@@ -155,6 +155,32 @@ def _start(g):
     try: return dt.datetime.fromisoformat((g.get('start') or '').replace('Z','+00:00'))
     except ValueError: return None
 
+def board_sections(games, now, per=8):
+    """(live, up next, final) as lists of games, in display order."""
+    live=sorted([g for g in games if g['state']=='in'],key=lambda g:(-(g['period'] or 0),abs(g['away']['score']-g['home']['score'])))[:per]
+    soon=sorted([g for g in games if g['state']=='pre' and _start(g) and now<=_start(g)<=now+dt.timedelta(hours=12)],key=_start)[:per]
+    done=sorted([g for g in games if g['final'] and _start(g) and _start(g)>=now-dt.timedelta(hours=12)],key=_start,reverse=True)[:per]
+    return live,soon,done
+
+def period_label(g):
+    if g['league'] in RULES and g['period']>=RULES[g['league']]['ot']: return ('OT %s'%(g['clock'] or '')).strip()
+    return ('Q%d %s'%(g['period'],g['clock'] or '')).strip()
+
+def board_picture(games, now, render=None):
+    """(filename, path) of the scoreboard picture, or None (images off, no Chrome, or render failed)."""
+    import cardkit
+    if not cardkit.enabled(): return None
+    import cards
+    live,soon,done=board_sections(games,now,6)
+    secs=[('LIVE NOW',[(g,period_label(g)+(' · '+g['tv'] if g.get('tv') else ''),bool(checks(g,RULES[g['league']],{}))) for g in live]),
+          ('UP NEXT',[(g,_clock(_start(g))+(' · '+g['tv'] if g.get('tv') else ''),False) for g in soon[:4]]),
+          ('FINAL',[(g,'Final'+(' · OT' if g['period']>=RULES[g['league']]['ot'] else ''),False) for g in done[:4]])]
+    leagues=' · '.join({'nfl':'NFL','ncaaf':'Top-25 college football','nba':'NBA'}.get(l,l.upper()) for l in LEAGUES)
+    page,height=cards.live_board_html(secs,_clock(now),leagues)
+    name='scoreboard-%s.png'%now.strftime('%H%M%S')        # a fresh name each time, so Discord never shows a cached picture
+    path=(render or cardkit.render)(page,name,height)
+    return (name,path) if path else None
+
 def board_lines(games, now, per=8):
     """(live, up next, final) lines for the scoreboard. Live: latest and closest first; up next: next 12 hours; final:
     games that started in the last 12 hours."""
@@ -179,6 +205,14 @@ def board_lines(games, now, per=8):
         F.append('%s %s @ %s'%(EMOJI.get(g['league'],'🏟️'),fmt(a,'away'),fmt(h,'home')))
     return L,U,F
 
+ESPN_PAGES={'nfl':('NFL live','https://www.espn.com/nfl/scoreboard'),'ncaaf':('College live','https://www.espn.com/college-football/scoreboard'),
+            'nba':('NBA live','https://www.espn.com/nba/scoreboard')}
+
+def board_buttons():
+    """Link buttons to ESPN's live scoreboards (instant scores between our once-a-minute updates)."""
+    b=[{'type':2,'style':5,'label':ESPN_PAGES[l][0],'url':ESPN_PAGES[l][1]} for l in LEAGUES if l in ESPN_PAGES]
+    return [{'type':1,'components':b[:5]}] if b else []
+
 def board_message(games, now):
     L,U,F=board_lines(games,now)
     def field(name,lines,empty):
@@ -192,8 +226,12 @@ def board_message(games, now):
                       field('🏁 Final',F,'No finished games yet today.')],
             'footer':{'text':'Updated %s · scores from ESPN'%_clock(now)},'timestamp':now.isoformat()}]}
 
-def _http(method, url, payload, opener=urllib.request.urlopen):
-    req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','User-Agent':'CrunchTimeAlerts/1.0'},method=method)
+def _http(method, url, payload, files=None, opener=urllib.request.urlopen):
+    if files:
+        import cardkit
+        data,ctype=cardkit.multipart(payload,files)
+    else: data,ctype=json.dumps(payload).encode(),'application/json'
+    req=urllib.request.Request(url,data=data,headers={'Content-Type':ctype,'User-Agent':'CrunchTimeAlerts/1.0'},method=method)
     try:
         with opener(req,timeout=20) as r:
             body=r.read() or b'{}'
@@ -201,10 +239,11 @@ def _http(method, url, payload, opener=urllib.request.urlopen):
     except urllib.error.HTTPError as e: return False,{'error':'http_%d'%e.code}
     except (urllib.error.URLError,TimeoutError,ValueError,OSError): return False,{'error':'connection_error'}
 
-def update_board(s, now, games, hook, http=_http, force=False):
+def update_board(s, now, games, hook, http=None, force=False, picture=None):
     """Edit the saved scoreboard message (at most once a minute, only when it changed); post a new one if there is none,
     the webhook changed, or the edit fails (e.g. the message was deleted). Never pings. Returns what happened."""
     import hashlib
+    http=http or _http
     b=s.setdefault('board',{}); msg=board_message(games,now)
     fp=hashlib.sha256(json.dumps(msg['embeds'][0]['fields'],sort_keys=True).encode()).hexdigest()[:16]
     hk=hashlib.sha256(hook.encode()).hexdigest()[:16]
@@ -216,10 +255,26 @@ def update_board(s, now, games, hook, http=_http, force=False):
     same=b.get('hook')==hk and b.get('id')
     if same and b.get('content')==fp: return 'unchanged'
     base,_,q=hook.partition('?')
+    buttons=board_buttons()
+    def call(method,url,payload,files=None):
+        """Try with the ESPN link buttons; if Discord refuses buttons for this webhook, send without them."""
+        if buttons:
+            ok,body=http(method,url+('&' if '?' in url else '?')+'with_components=true',dict(payload,components=buttons),files)
+            if ok: return ok,body
+        return http(method,url,payload,files)
+    files=None
+    try: pic=(picture or board_picture)(games,now)
+    except Exception: pic=None
+    if pic:                                          # the picture replaces the text lists; text stays as the fallback
+        pmsg=dict(msg,embeds=[dict(msg['embeds'][0],image={'url':'attachment://'+pic[0]},fields=[])]); files=[pic]
     if same:
-        ok,_=http('PATCH',base.rstrip('/')+'/messages/'+str(b['id'])+('?'+q if q else ''),msg)
+        ok=False
+        if files: ok,_=call('PATCH',base.rstrip('/')+'/messages/'+str(b['id'])+('?'+q if q else ''),pmsg,files)
+        if not ok: ok,_=call('PATCH',base.rstrip('/')+'/messages/'+str(b['id'])+('?'+q if q else ''),dict(msg,attachments=[]))
         if ok: b.update(content=fp,last=now.isoformat()); return 'edited'
-    ok,body=http('POST',hook+('&' if '?' in hook else '?')+'wait=true',msg)
+    ok,body=False,{}
+    if files: ok,body=call('POST',hook+('&' if '?' in hook else '?')+'wait=true',pmsg,files)
+    if not (ok and body.get('id')): ok,body=call('POST',hook+('&' if '?' in hook else '?')+'wait=true',msg)
     if ok and body.get('id'): s['board']={'id':body['id'],'hook':hk,'content':fp,'last':now.isoformat()}; return 'posted'
     return 'failed'
 
@@ -243,7 +298,7 @@ def open_thread(bot, msg, g):
         return t.get('id')
     except Exception as e: print('thread not created:',str(e)[:200]); return None
 
-def tick(s, now, get, send, hook, bot=None, board_hook=None, http=_http):
+def tick(s, now, get, send, hook, bot=None, board_hook=None, http=None):
     """One poll of every league. Returns (number of alerts sent, whether anything is live or starting soon).
     With board_hook, also keeps the live scoreboard message up to date."""
     sent=0; busy=False; seen=[]
