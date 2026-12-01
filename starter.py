@@ -28,6 +28,7 @@ JOBS = [
     ("Pick'em polls", 'prediction-contest', 'contest.yml', EVERY_DAY, range(10, 23), range(0, 60)),
     ('Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, range(6, 18), range(15, 30)),
     ('Congress trades', 'congress-trades', 'congress-trades.yml', WEEKDAYS, range(7, 18, 2), range(30, 45)),
+    ('Health check', 'prediction-contest', 'health.yml', EVERY_DAY, range(0, 24), range(15, 30)),
     # :52 keeps the pre-game check away from the main Kalshi scan (~:37-:46), which shares its Discord cache.
     ('Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', EVERY_DAY, range(10, 22), range(47, 60)),
 ]

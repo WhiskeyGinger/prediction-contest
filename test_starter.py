@@ -17,12 +17,12 @@ def names(now):
 class Due(unittest.TestCase):
     def test_monday_slots(self):  # 2026-11-30 is a Monday
         self.assertEqual(names(at(2026, 11, 30, 10, 7)), ['Crunch time', 'Meme radar', "Pick'em polls"])
-        self.assertEqual(names(at(2026, 11, 30, 10, 22)), ['Insider buys', "Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 30, 10, 22)), ['Health check', 'Insider buys', "Pick'em polls"])
         self.assertEqual(names(at(2026, 11, 30, 9, 37)), ['Congress trades'])
         self.assertEqual(names(at(2026, 11, 30, 10, 52)), ['Kalshi pre-game check', "Pick'em polls"])
 
     def test_weekend_skips_stock_scanners(self):
-        self.assertEqual(names(at(2026, 11, 29, 10, 22)), ["Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 29, 10, 22)), ['Health check', "Pick'em polls"])
         self.assertEqual(names(at(2026, 11, 29, 9, 37)), [])
 
     def test_night(self):

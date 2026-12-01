@@ -36,3 +36,25 @@ The scanners keep their own GitHub schedules as backups.
 - Needs the repo secret `STARTER_TOKEN`: a fine-grained GitHub token with **Actions: Read and write** on
   prediction-contest, meme-radar, insider-buys, congress-trades and Kalshi-Formula-6.
 - Run "Odds & Ends starter" with mode `check` to confirm the token reaches every scanner (starts nothing).
+
+## 🩺 Health check (System status board)
+`health.yml` / `health.py`, started every hour by the starter (:22 slot). Everything posts to a private #system-status
+channel: one 🩺 board edited in place, one ⚠️ alert per new problem (pings you) and one ✅ when it's fixed, plus a
+☀️ morning briefing at 8 AM Central.
+- **Scanners:** missed, failed, stuck or queued runs, watchers that stopped, and Discord delivery errors in the newest
+  finished run's log (a green run that posted nothing).
+- **🔁 Auto-restart:** a scanner that missed its run or failed is started again, once per problem (not stuck runs).
+  Variable `STATUS_AUTO_RESTART=off` turns this off.
+- **🏆 Boards:** the Kalshi 🏆 practice leaderboard, every practice scoreboard, the 📊 track record, the 🐋 whale board
+  and the 🏈 pick sheet must actually update each main scan (read from the scan log); a board that errors, goes
+  missing or hasn't updated in 7.5 h turns red.
+- **System:** starter-token expiry (warns 14 days ahead), GitHub minutes used on the private Kalshi repo (warns at 75%
+  or when on pace to pass the limit; variable `STATUS_MINUTES_LIMIT`, default 2000), Odds API credits (from the Kalshi
+  scan log), data freshness (Kalshi research data, Meme radar scoreboard), 12 outside services plus GitHub's and
+  Discord's status pages (a service counts as down after two failed checks), and the Discord bot's permissions and
+  channels.
+- **☀️ Briefing:** problems and restarts in the last 24 h, Kalshi live and practice results (which versions are ready
+  for review), Meme radar results, credits/minutes/token, and open PRs waiting for you.
+- Secrets: `STARTER_TOKEN`, `STATUS_WEBHOOK_URL`, `DISCORD_BOT_TOKEN`. For Kalshi results and freshness the token also
+  needs **Contents: Read** and **Pull requests: Read** on Kalshi-Formula-6. Optional variable `STATUS_PING_USER_ID`.
+- If the board's "Checked" time is more than 2 hours old, the checker itself (or the starter) stopped.
