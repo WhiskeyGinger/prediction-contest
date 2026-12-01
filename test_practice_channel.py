@@ -1,7 +1,7 @@
 import unittest
 import practice_channel as P
 
-LIKE = {'id': 'r', 'name': '🪤┃test-resting-orders', 'type': 0, 'parent_id': 'cat', 'position': 4,
+LIKE = {'id': 'r', 'name': '🪤-resting-orders', 'type': 0, 'parent_id': 'cat', 'position': 4,
         'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': '1024'}]}
 ENV = {'DISCORD_BOT_TOKEN': 't', 'OWNER_ID': '42', 'MODE': 'apply'}
 
@@ -35,14 +35,14 @@ class PracticeChannel(unittest.TestCase):
             self.assertEqual(P.main(ENV, api), 0)
         made = next(b for m, p, b in api.calls if m == 'POST' and p == '/guilds/g/channels')
         self.assertEqual((made['name'], made['parent_id'], made['permission_overwrites']),
-                         ('⭐┃test-favorite-orders', 'cat', LIKE['permission_overwrites']))
+                         ('⭐-favorite-orders', 'cat', LIKE['permission_overwrites']))
         dm = next(b for m, p, b in api.calls if p == '/channels/dm/messages')
         self.assertIn('https://discord.com/api/webhooks/w1/secrettoken', dm['content'])
         self.assertIn('DISCORD_TEST_FAVORITE_WEBHOOK', dm['content'])
         self.assertNotIn('secrettoken', out.getvalue())
 
     def test_rerun_reuses_channel_and_webhook(self):
-        api = FakeApi([LIKE, {'id': 'f', 'name': '⭐┃test-favorite-orders', 'type': 0}], hooks=[{'id': 'w0', 'token': 'x'}])
+        api = FakeApi([LIKE, {'id': 'f', 'name': '⭐-favorite-orders', 'type': 0}], hooks=[{'id': 'w0', 'token': 'x'}])
         self.assertEqual(P.main(ENV, api), 0)
         self.assertFalse(any(m == 'POST' and (p == '/guilds/g/channels' or p.endswith('/webhooks')) for m, p, _ in api.calls))
 
@@ -51,11 +51,11 @@ class PracticeChannel(unittest.TestCase):
         self.assertEqual(P.main({**ENV, 'OWNER_ID': ''}, api), 0)
         self.assertIn(('POST', '/users/@me/channels', {'recipient_id': '777'}), api.calls)
 
-    def test_other_practice_channel_used_when_resting_missing(self):
-        api = FakeApi([{**LIKE, 'name': '🎯┃test-smart-bar'}])
+    def test_name_style_follows_the_server(self):
+        self.assertEqual(P.channel_name({'name': '🪤┃resting-orders'}, 'favorite-orders', '⭐'), '⭐┃favorite-orders')
+        self.assertEqual(P.channel_name({'name': 'test-resting-orders'}, 'favorite-orders', '⭐'), 'favorite-orders')
+        api = FakeApi([{**LIKE, 'name': 'test-resting-orders'}])                     # old test- names still found
         self.assertEqual(P.main(ENV, api), 0)
-        made = next(b for m, p, b in api.calls if m == 'POST' and p == '/guilds/g/channels')
-        self.assertEqual(made['parent_id'], 'cat')
 
     def test_cannot_see_private_channels_without_admin(self):
         api = FakeApi([])

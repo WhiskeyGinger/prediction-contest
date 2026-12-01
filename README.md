@@ -72,8 +72,8 @@ COMMUNITY), a clean order, and the 📊┃dashboard channel. Matched by channel 
 
 ## 🧪 New Kalshi practice channel
 `practice-channel.yml` / `practice_channel.py`, run by hand: mode `plan` shows, `apply` does (bot needs Administrator
-for a minute, since practice channels are private). Creates the channel (default `⭐┃test-favorite-orders`) next to
-#test-resting-orders with the same category and permissions, adds a webhook, and **DMs the webhook link** to the owner
+for a minute, since practice channels are private). Creates the channel (default `⭐-favorite-orders`) next to
+🪤-resting-orders with the same category and permissions, adds a webhook, and **DMs the webhook link** to the owner
 (`vars.STATUS_PING_USER_ID`) with the Kalshi-Formula-6 secret name to save it under. The link never goes in the log.
 
 ## ✨ First impression (one-time) and 👋 welcome cards

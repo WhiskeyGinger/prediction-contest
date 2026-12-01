@@ -1,8 +1,8 @@
 """🧪 Make a private Kalshi practice-test channel and its webhook (Practice channel workflow, run by hand).
 
 mode=plan (default): show what would be done, change nothing.
-mode=apply: 1) create the channel (e.g. test-favorite-orders) right under an existing practice channel (LIKE, default
-            test-resting-orders), copying its category and permissions, so it is private in exactly the same way,
+mode=apply: 1) create the channel (e.g. ⭐-favorite-orders) right under an existing practice channel (LIKE, default
+            resting-orders), copying its category and permissions, so it is private in exactly the same way,
             2) add a webhook to it (or reuse the one already there),
             3) DM the webhook link to the owner (vars.STATUS_PING_USER_ID, else the server owner) with the GitHub secret name to save it under.
 The link is never printed in the log. Practice channels are private, so the bot can only see them with
@@ -23,8 +23,10 @@ def find(chans, key):
 
 
 def channel_name(like, key, emoji):
-    """Keep the server's naming style: '🪤┃test-resting-orders' -> '⭐┃test-favorite-orders'."""
-    return '%s┃%s' % (emoji, key) if '┃' in like['name'] and emoji else key
+    """Keep the server's naming style: '🪤┃resting-orders' -> '⭐┃favorite-orders', '🪤-resting-orders' -> '⭐-favorite-orders'."""
+    if not emoji: return key
+    if '┃' in like['name']: return '%s┃%s' % (emoji, key)
+    return '%s-%s' % (emoji, key) if not like['name'][:1].isalnum() else key
 
 
 def dm_text(name, url, secret, repo):
@@ -38,8 +40,8 @@ def dm_text(name, url, secret, repo):
 def main(env=os.environ, api=None):
     token = env.get('DISCORD_BOT_TOKEN', '')
     mode = (env.get('MODE') or 'plan').lower()
-    key = norm_channel(env.get('CHANNEL') or 'test-favorite-orders')
-    like_key = norm_channel(env.get('LIKE') or 'test-resting-orders')
+    key = norm_channel(env.get('CHANNEL') or 'favorite-orders')
+    like_key = norm_channel(env.get('LIKE') or 'resting-orders')
     secret = env.get('SECRET') or 'DISCORD_TEST_FAVORITE_WEBHOOK'
     owner = env.get('OWNER_ID', '')
     if not token:
@@ -54,10 +56,10 @@ def main(env=os.environ, api=None):
             gid, chans = g['id'], cs
         if find(cs, 'kalshi-picks'):
             break
-    like = find(chans, like_key) or next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']).startswith('test-')), None)
+    like = find(chans, like_key) or find(chans, 'test-' + like_key)
     if not like:
         names = sorted(c['name'] for c in chans if c.get('type') == 0)
-        print('Can\'t find #%s or any other test-… channel to copy. Text channels the bot sees (%d): %s. Nothing was changed.'
+        print('Can\'t find #%s to copy. Text channels the bot sees (%d): %s. Nothing was changed.'
               % (like_key, len(names), ', '.join(names)))
         return 1
     if norm_channel(like['name']) != like_key:
