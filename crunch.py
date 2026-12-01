@@ -20,6 +20,12 @@ RULES={'nfl':{'path':'football/nfl','last':4,'clock':300,'margin':8,'period':'Q'
        'ncaaf':{'path':'football/college-football','last':4,'clock':300,'margin':8,'period':'Q','ot':5,'upset_spread':10},
        'nba':{'path':'basketball/nba','last':4,'clock':180,'margin':5,'period':'Q','ot':5,'upset_spread':8}}
 
+
+def _who(name=None):
+    """House-style webhook identity (Odds & Ends cast avatar + name)."""
+    import cardkit
+    return cardkit.identity('clock', name)
+
 def fetch(url, opener=urllib.request.urlopen):
     req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 (CrunchTimeAlerts/1.0)'})
     with opener(req,timeout=20) as r: return json.loads(r.read().decode())
@@ -99,7 +105,7 @@ def with_card(p, g, kind):
     except Exception: return p
 
 def payload(embeds, ping=True):
-    m={'username':'Crunch Time','allowed_mentions':{'parse':[]},'embeds':embeds}
+    m={**_who(),'allowed_mentions':{'parse':[]},'embeds':embeds}
     if ping and PING_ROLE_ID.isdigit(): m['content']='<@&%s>'%PING_ROLE_ID; m['allowed_mentions']={'parse':[],'roles':[PING_ROLE_ID]}
     return m
 
@@ -221,7 +227,7 @@ def board_message(games, now):
         while len(v)>1024: lines=lines[:-1]; v='\n'.join(lines)+'\n…'
         return {'name':name,'value':v,'inline':False}
     leagues=' · '.join({'nfl':'NFL','ncaaf':'Top-25 college football','nba':'NBA'}.get(l,l.upper()) for l in LEAGUES)
-    return {'username':'Live Scoreboard','allowed_mentions':{'parse':[]},'embeds':[{'title':'📺 Live scoreboard','color':3066993,
+    return {**_who('Live Scoreboard'),'allowed_mentions':{'parse':[]},'embeds':[{'title':'📺 Live scoreboard','color':3066993,
             'description':'%s. Updates about every minute while games are on. 🔥 = close late.'%leagues,
             'fields':[field('🔴 Live now',L,'No games live right now.'),field('⏰ Up next (CT)',U,'Nothing else scheduled in the next 12 hours.'),
                       field('🏁 Final',F,'No finished games yet today.')],
