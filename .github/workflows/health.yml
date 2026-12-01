@@ -27,6 +27,12 @@ jobs:
           STATUS_MINUTES_LIMIT: ${{ vars.STATUS_MINUTES_LIMIT }}
           STATUS_AUTO_RESTART: ${{ vars.STATUS_AUTO_RESTART }}
         run: python3 health.py
+      - name: Live dashboard
+        if: always()
+        env:
+          STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: python3 dashboard.py
       - uses: actions/cache/save@v4
         if: always()
         with:

@@ -1,0 +1,20 @@
+name: Server layout
+# One-time Discord channel cleanup (layout.py). plan = show what would change; apply = do it (the bot needs Manage
+# Channels for apply; you can turn it off again afterwards). Safe to run twice: done steps are skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: plan (show the changes) or apply (make them)
+        default: plan
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Channel layout
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          MODE: ${{ inputs.mode || 'plan' }}
+        run: python3 layout.py
