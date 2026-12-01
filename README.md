@@ -27,3 +27,12 @@ public scoreboard. It never pings anyone.
 - Setup: create a #live-scores channel, add a webhook, and save it as the repo secret `SCOREBOARD_WEBHOOK_URL`. With no
   secret, there is no board.
 - To post or refresh it right away, run "Crunch time" with mode `board`, then pin the message. If it is deleted, the next update posts a new one.
+
+## ⏱️ Odds & Ends starter (one cron job for every scanner)
+GitHub drops many scheduled runs, but runs started through the API always start. `starter.yml` is called by **one**
+cron-job.org job at :07, :22, :37 and :52 every hour (America/Chicago) and starts whichever scanners are due then
+(`starter.JOBS`): crunch time, meme radar, Pick'em polls, insider buys, congress trades and the Kalshi pre-game check.
+The scanners keep their own GitHub schedules as backups.
+- Needs the repo secret `STARTER_TOKEN`: a fine-grained GitHub token with **Actions: Read and write** on
+  prediction-contest, meme-radar, insider-buys, congress-trades and Kalshi-Formula-6.
+- Run "Odds & Ends starter" with mode `check` to confirm the token reaches every scanner (starts nothing).

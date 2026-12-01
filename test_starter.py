@@ -1,0 +1,70 @@
+import datetime as dt
+import unittest
+
+import starter
+
+C = starter.CENTRAL
+
+
+def at(y, mo, d, h, mi):
+    return dt.datetime(y, mo, d, h, mi, tzinfo=C)
+
+
+def names(now):
+    return sorted(j[0] for j in starter.due(now))
+
+
+class Due(unittest.TestCase):
+    def test_monday_slots(self):  # 2026-11-30 is a Monday
+        self.assertEqual(names(at(2026, 11, 30, 10, 7)), ['Crunch time', 'Meme radar', "Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 30, 10, 22)), ['Insider buys', "Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 30, 9, 37)), ['Congress trades'])
+        self.assertEqual(names(at(2026, 11, 30, 10, 52)), ['Kalshi pre-game check', "Pick'em polls"])
+
+    def test_weekend_skips_stock_scanners(self):
+        self.assertEqual(names(at(2026, 11, 29, 10, 22)), ["Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 29, 9, 37)), [])
+
+    def test_night(self):
+        self.assertEqual(names(at(2026, 11, 30, 3, 7)), ['Meme radar'])
+        self.assertEqual(names(at(2026, 11, 30, 22, 52)), ["Pick'em polls"])
+
+    def test_congress_odd_hours_only(self):
+        self.assertNotIn('Congress trades', names(at(2026, 11, 30, 8, 37)))
+        self.assertIn('Congress trades', names(at(2026, 11, 30, 17, 37)))
+
+    def test_pregame_never_in_main_scan_window(self):
+        for j in starter.JOBS:
+            if j[1] == 'Kalshi-Formula-6':
+                self.assertFalse(set(j[5]) & set(range(35, 46)))
+
+    def test_utc_input_judged_in_central(self):
+        self.assertIn('Crunch time', names(dt.datetime(2026, 12, 1, 1, 7, tzinfo=dt.timezone.utc)))  # 7:07 PM CST
+
+
+class Main(unittest.TestCase):
+    def test_missing_token(self):
+        self.assertEqual(starter.main(token=''), 1)
+
+    def test_dispatches_due_jobs(self):
+        calls = []
+        rc = starter.main(now=at(2026, 11, 30, 10, 52), token='t', mode='run',
+                          call=lambda tok, m, r, f, b: calls.append((m, r, f, b)) or 204)
+        self.assertEqual(rc, 0)
+        self.assertEqual({c[2] for c in calls}, {'pregame.yml', 'contest.yml'})
+        self.assertTrue(all(c[0] == 'POST' and c[3] == {'ref': 'main'} for c in calls))
+
+    def test_failure_is_reported(self):
+        rc = starter.main(now=at(2026, 11, 30, 10, 52), token='t', mode='run', call=lambda *a: 404)
+        self.assertEqual(rc, 1)
+
+    def test_check_mode_reads_only(self):
+        calls = []
+        rc = starter.main(token='t', mode='check', call=lambda tok, m, r, f, b: calls.append(m) or 200)
+        self.assertEqual(rc, 0)
+        self.assertEqual(set(calls), {'GET'})
+        self.assertEqual(len(calls), len(starter.JOBS))
+
+
+if __name__ == '__main__':
+    unittest.main()

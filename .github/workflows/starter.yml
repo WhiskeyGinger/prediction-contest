@@ -1,0 +1,23 @@
+name: Odds & Ends starter
+# Started by one cron-job.org job at :07, :22, :37 and :52 every hour (America/Chicago). Starts whichever scanners are
+# due in that slot (see starter.py). No GitHub schedule here on purpose: a second start could cancel a running pre-game check.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run (start what is due now) or check (confirm the token reaches every scanner; starts nothing)
+        default: run
+concurrency:
+  group: starter
+  cancel-in-progress: false
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start due scanners
+        env:
+          STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python3 starter.py

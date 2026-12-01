@@ -1,0 +1,81 @@
+"""Odds & Ends starter: one cron-job.org job starts every scanner on time.
+
+GitHub drops many scheduled runs, but runs started through the API (workflow_dispatch) always start. cron-job.org calls
+this workflow at :07, :22, :37 and :52 every hour (Central time); each call starts the scanners that are due in that
+15-minute slot. The scanners keep their own GitHub schedules as backups; they are guarded, so an extra start is harmless.
+
+Needs the repo secret STARTER_TOKEN: a fine-grained GitHub token with Actions read & write on every repo in JOBS.
+MODE=check only confirms the token can reach each workflow (starts nothing). The token is never printed.
+"""
+import datetime as dt
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from zoneinfo import ZoneInfo
+
+OWNER = 'WhiskeyGinger'
+CENTRAL = ZoneInfo('America/Chicago')
+WEEKDAYS = range(0, 5)
+EVERY_DAY = range(0, 7)
+
+# (title, repo, workflow file, days, hours (Central), minute window). A call lands in one window per 15 minutes.
+#   :07 slot = minutes 0-14, :22 = 15-29, :37 = 30-44, :52 = 45-59 (pre-game: 47-59 only).
+JOBS = [
+    ('Crunch time', 'prediction-contest', 'crunch.yml', EVERY_DAY, range(10, 23), range(0, 15)),
+    ('Meme radar', 'meme-radar', 'radar.yml', EVERY_DAY, range(0, 24), range(0, 15)),
+    ("Pick'em polls", 'prediction-contest', 'contest.yml', EVERY_DAY, range(10, 23), range(0, 60)),
+    ('Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, range(6, 18), range(15, 30)),
+    ('Congress trades', 'congress-trades', 'congress-trades.yml', WEEKDAYS, range(7, 18, 2), range(30, 45)),
+    # :52 keeps the pre-game check away from the main Kalshi scan (~:37-:46), which shares its Discord cache.
+    ('Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', EVERY_DAY, range(10, 22), range(47, 60)),
+]
+
+
+def due(now):
+    """Jobs due at `now` (any timezone; judged in Central time)."""
+    c = now.astimezone(CENTRAL)
+    return [j for j in JOBS if c.weekday() in j[3] and c.hour in j[4] and c.minute in j[5]]
+
+
+def call(token, method, repo, file, body=None):
+    url = 'https://api.github.com/repos/%s/%s/actions/workflows/%s%s' % (OWNER, repo, file, '/dispatches' if method == 'POST' else '')
+    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                                          'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'OddsAndEnds-starter'})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except (urllib.error.URLError, OSError):
+        return None
+
+
+def main(now=None, token=None, mode=None, call=call):
+    token = token if token is not None else os.environ.get('STARTER_TOKEN', '')
+    mode = (mode or os.environ.get('MODE') or 'run').lower()
+    if not token:
+        print('STARTER_TOKEN secret is missing. Add it under Settings > Secrets and variables > Actions.')
+        return 1
+    if mode == 'check':
+        jobs, method, ok = JOBS, 'GET', (200,)
+    else:
+        jobs, method, ok = due(now or dt.datetime.now(dt.timezone.utc)), 'POST', (204,)
+    if not jobs:
+        print('Nothing due in this slot.')
+        return 0
+    bad = 0
+    for title, repo, file, *_ in jobs:
+        status = call(token, method, repo, file, {'ref': 'main'} if method == 'POST' else None)
+        good = status in ok
+        bad += not good
+        hint = '' if good else {401: ' (token is wrong or expired)', 403: ' (token lacks Actions: Read and write)',
+                                404: ' (token does not include this repo)'}.get(status, '')
+        print('%s %s: %s %s%s' % ('✅' if good else '❌', title, 'reachable' if mode == 'check' else 'started', status, hint))
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
