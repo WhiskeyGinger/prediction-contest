@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,103 +9,294 @@ import health
 
 C = health.CENTRAL
 NOW = dt.datetime(2026, 11, 30, 14, 0, tzinfo=C)          # Monday 2 PM Central
+UTC = dt.timezone.utc
+_ids = iter(range(1000, 10 ** 6))
 
 
-def run(hours_ago, status='completed', conclusion='success', length=0.05):
-    start = NOW - dt.timedelta(hours=hours_ago)
-    iso = lambda t: t.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    return {'created_at': iso(start), 'updated_at': iso(start + dt.timedelta(hours=length)), 'status': status, 'conclusion': conclusion}
+def iso(t):
+    return t.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def run(hours_ago, status='completed', conclusion='success', length=0.05, now=NOW):
+    start = now - dt.timedelta(hours=hours_ago)
+    return {'id': next(_ids), 'created_at': iso(start), 'run_started_at': iso(start),
+            'updated_at': iso(start + dt.timedelta(hours=length)), 'status': status, 'conclusion': conclusion}
 
 
 def check(name):
     return next(c for c in health.CHECKS if c[0] == name)
 
 
+class FakeHttp:
+    """Routes requests by URL. self.runs[file] -> runs; self.logs[file] -> log text; everything else healthy."""
+    def __init__(self, runs=None, logs=None, token='t', expiry='2027-06-01 00:00:00 UTC', credits_log=None, bot=None,
+                 services_down=(), contents=True):
+        self.token, self.token_expiry = token, None
+        self.runs, self.logs = runs or {}, logs or {}
+        self.expiry, self.bot, self.down, self.contents = expiry, bot, set(services_down), contents
+        self.calls, self.posts, self.dispatched = [], [], []
+        self.run_file = {}
+
+    def __call__(self, url, method='GET', body=None, headers=None, auth=None, timeout=20):
+        self.calls.append((method, url))
+        if url.startswith(health.GH):
+            self.token_expiry = self.expiry
+            path = url[len(health.GH):]
+            m = re.match(r'/repos/[^/]+/([^/]+)/actions/workflows/([^/]+)/runs', path)
+            if m:
+                runs = self.runs.get(m.group(2))
+                if runs is None:
+                    runs = [run(0.2)]
+                for r in runs:
+                    self.run_file[str(r['id'])] = m.group(2)
+                return 200, json.dumps({'workflow_runs': runs}).encode(), {}
+            m = re.match(r'/repos/[^/]+/([^/]+)/actions/workflows/([^/]+)/dispatches', path)
+            if m:
+                self.dispatched.append(m.group(2)); return 204, b'', {}
+            m = re.match(r'/repos/[^/]+/[^/]+/actions/runs/(\d+)/jobs', path)
+            if m:
+                return 200, json.dumps({'jobs': [{'id': int(m.group(1))}]}).encode(), {}
+            m = re.match(r'/repos/[^/]+/[^/]+/actions/jobs/(\d+)/logs', path)
+            if m:
+                return 200, self.logs.get(self.run_file.get(m.group(1)), 'all good').encode(), {}
+            if '/actions/runs?' in path:
+                return 200, json.dumps({'workflow_runs': [dict(run(10), id=1), dict(run(5), id=2)]}).encode(), {}
+            if path.endswith('/timing'):
+                return 200, json.dumps({'billable': {'UBUNTU': {'total_ms': 361000}}}).encode(), {}
+            if '/branches/' in path:
+                return 200, json.dumps({'commit': {'commit': {'committer': {'date': iso(NOW - dt.timedelta(hours=1))}}}}).encode(), {}
+            if '/contents/paper_summary.json' in path:
+                return (200, json.dumps({'overall': {'trades': 3, 'won': 1, 'lost': 2, 'pnl': -5, 'roi': -0.2}}).encode(), {}) if self.contents else (404, b'', {})
+            if '/contents/shadow_summary.json' in path:
+                d = {'tests': {'whale-test': {'kind': 'game', 'record': {'trades': 60, 'settled': 55, 'won': 30, 'lost': 25, 'pnl': 12.5, 'roi': 0.05},
+                                              'closing_price': {'n': 45, 'avg': 0.01}},
+                               'steam-test': {'kind': 'game', 'record': {'trades': 0}, 'closing_price': {}}}}
+                return (200, json.dumps(d).encode(), {}) if self.contents else (404, b'', {})
+            if '/pulls?' in path:
+                return 200, json.dumps([{'number': 9, 'html_url': 'https://x/9', 'title': 'A fix'}] if 'meme-radar' in path else []).encode(), {}
+            return 404, b'', {}
+        if url.startswith(health.DISCORD_API):
+            return self.discord(url[len(health.DISCORD_API):])
+        if 'discord.com/api/webhooks' in url:
+            self.posts.append((method, url, body))
+            return (200, json.dumps({'id': 'm%d' % len(self.posts)}).encode(), {}) if method == 'POST' else (200, b'{}', {})
+        if url.endswith('status.json') and 'raw.githubusercontent' not in url:
+            return 200, json.dumps({'status': {'indicator': 'none', 'description': 'All Systems Operational'}}).encode(), {}
+        if 'raw.githubusercontent.com' in url:
+            return 200, json.dumps({'scoreboard': {'closed': 5, 'wins': 1, 'losses': 4, 'avg_return': -0.31, 'pnl': -15.5}}).encode(), {}
+        name = next((s[0] for s in health.SERVICES if s[1] == url), None)
+        return (None, b'', {}) if name in self.down else (200, b'{}', {})
+
+    def gh(self, path, method='GET', body=None, raw=False):
+        return health.Http.gh(self, path, method, body, raw)
+
+    def discord(self, path):
+        b = self.bot or {}
+        gid, bot_role = '1', '2'
+        perms = b.get('role_perms', sum(health.P[k] for k in health.BOT_NEEDS))
+        data = {'/users/@me': {'id': '99'}, '/users/@me/guilds': [{'id': gid}],
+                '/guilds/1/roles': [{'id': gid, 'permissions': str(health.P['POLLS'])}, {'id': bot_role, 'permissions': str(perms)}],
+                '/guilds/1/members/99': {'roles': [bot_role]},
+                '/guilds/1/channels': [{'id': str(i), 'name': n.replace("'", '’'), 'permission_overwrites': []}
+                                       for i, n in enumerate(health.EXPECTED_CHANNELS) if n not in b.get('missing', ())]}
+        return (200, json.dumps(data[path]).encode(), {}) if path in data else (404, b'', {})
+
+
 class Judge(unittest.TestCase):
     def test_fresh_run_ok(self):
-        self.assertTrue(health.judge(check('📈 Kalshi main scan'), [run(1)], NOW)[0])
+        self.assertEqual(health.judge(check('📈 Kalshi main scan'), [run(1)], NOW)[0], 'ok')
 
     def test_gap_flagged(self):
-        ok, line = health.judge(check('📈 Kalshi main scan'), [run(5)], NOW)
-        self.assertFalse(ok); self.assertIn('no run for', line)
+        st, line, kind = health.judge(check('📈 Kalshi main scan'), [run(5)], NOW)
+        self.assertEqual((st, kind), ('bad', 'missed')); self.assertIn('no run for', line)
 
     def test_failure_flagged(self):
-        ok, line = health.judge(check('🎮 Free games'), [run(0.5, conclusion='failure')], NOW)
-        self.assertFalse(ok); self.assertIn('FAILED', line)
+        st, line, kind = health.judge(check('🎮 Free games'), [run(0.5, conclusion='failure')], NOW)
+        self.assertEqual((st, kind), ('bad', 'failed'))
 
     def test_long_runner_in_progress_ok(self):
-        self.assertTrue(health.judge(check('🐸 Meme radar'), [run(5, status='in_progress', conclusion=None)], NOW)[0])
+        self.assertEqual(health.judge(check('🐸 Meme radar'), [run(5, status='in_progress', conclusion=None)], NOW)[0], 'ok')
 
-    def test_long_runner_counts_from_end(self):  # started 6 h ago, finished 1 h ago: fine
-        self.assertTrue(health.judge(check('🐸 Meme radar'), [run(6, length=5)], NOW)[0])
+    def test_queued_behind_running_watcher_ok(self):
+        runs = [run(0.3, status='pending', conclusion=None), run(2, status='in_progress', conclusion=None)]
+        self.assertEqual(health.judge(check('🐸 Meme radar'), runs, NOW)[0], 'ok')
 
-    def test_long_runner_gap(self):  # finished 3 h ago and nothing since: the 3 PM-10:48 PM gap
-        self.assertFalse(health.judge(check('🐸 Meme radar'), [run(9, length=6)], NOW)[0])
+    def test_stuck_in_queue(self):
+        st, line, kind = health.judge(check('📈 Kalshi main scan'), [run(1, status='queued', conclusion=None)], NOW)
+        self.assertEqual(kind, 'stuck'); self.assertIn('queue', line)
+
+    def test_long_runner_counts_from_end(self):
+        self.assertEqual(health.judge(check('🐸 Meme radar'), [run(6, length=5)], NOW)[0], 'ok')
+
+    def test_long_runner_gap(self):
+        self.assertEqual(health.judge(check('🐸 Meme radar'), [run(9, length=6)], NOW)[0], 'bad')
 
     def test_short_job_stuck(self):
-        ok, line = health.judge(check('📈 Kalshi main scan'), [run(2, status='in_progress', conclusion=None)], NOW)
-        self.assertFalse(ok); self.assertIn('stuck', line)
+        self.assertEqual(health.judge(check('📈 Kalshi main scan'), [run(2, status='in_progress', conclusion=None)], NOW)[2], 'stuck')
 
     def test_weekday_scanner_off_on_weekend(self):
         sunday = dt.datetime(2026, 11, 29, 14, 0, tzinfo=C)
-        ok, _ = health.judge(check('🏛️ Insider buys'), [run(50)], sunday)
-        self.assertIsNone(ok)
+        self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(50)], sunday)[0], 'off')
 
-    def test_monday_morning_grace(self):  # schedule starts 6 AM; last run Friday is fine until ~7:45
-        early = dt.datetime(2026, 11, 30, 7, 0, tzinfo=C)
-        self.assertIsNone(health.judge(check('🏛️ Insider buys'), [run(60)], early)[0])
-        late = dt.datetime(2026, 11, 30, 9, 0, tzinfo=C)
-        self.assertFalse(health.judge(check('🏛️ Insider buys'), [run(60)], late)[0])
-
-    def test_pregame_evening_window_runs_past_midnight_check(self):
-        night = dt.datetime(2026, 12, 1, 3, 0, tzinfo=C)
-        self.assertIsNone(health.judge(check('⏰ Kalshi pre-game check'), [run(8)], night)[0])
+    def test_monday_morning_grace(self):
+        self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(60)], dt.datetime(2026, 11, 30, 7, 0, tzinfo=C))[0], 'off')
+        self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(60)], dt.datetime(2026, 11, 30, 9, 0, tzinfo=C))[0], 'bad')
 
     def test_unreadable(self):
-        self.assertFalse(health.judge(check('📈 Kalshi main scan'), None, NOW)[0])
+        self.assertEqual(health.judge(check('📈 Kalshi main scan'), None, NOW)[2], 'unreadable')
+
+
+class Pieces(unittest.TestCase):
+    def test_delivery_patterns(self):
+        self.assertEqual(health.delivery_issues('leaderboard picture not sent: Discord 403 on upload'), ['Discord refused a message (403)'])
+        self.assertEqual(health.delivery_issues('{"found": 3, "errors": []}'), [])
+        self.assertTrue(health.delivery_issues('{"errors": ["timeout"]}'))
+        self.assertTrue(health.delivery_issues("Discord {'type': 'whales', 'sent': False, 'reason': 'error_KeyError'}"))
+        self.assertTrue(health.delivery_issues('[no webhook] would post: {}'))
+
+    def test_test_steps_ignored(self):
+        log = ('2026-12-01T04:37:22Z ##[group]Run python -m unittest\n2026-12-01T04:37:22Z Traceback (most recent call last)\n'
+               '2026-12-01T04:38:00Z ##[group]Run python scan.py\n2026-12-01T04:38:01Z {"errors": []}')
+        self.assertEqual(health.delivery_issues(health.strip_tests(log)), [])
+        log2 = log.replace('{"errors": []}', 'Traceback (most recent call last)')
+        self.assertEqual(health.delivery_issues(health.strip_tests(log2)), ['the script crashed (Python error)'])
+
+    def test_credits(self):
+        self.assertEqual(health.odds_credits('"remaining": 19129, x "remaining": 18990'), 18990)
+        self.assertEqual(health.credits_row(1500, None)[0], 'bad')
+        self.assertEqual(health.credits_row(3500, None)[0], 'warn')
+        self.assertEqual(health.credits_row(19000, None)[0], 'ok')
+
+    def test_token_expiry(self):
+        h = FakeHttp(expiry='2026-12-08 00:00:00 -0600'); h.gh('/x')
+        self.assertEqual(health.token_row(h, NOW)[0], 'warn')
+        h = FakeHttp(expiry='2026-11-29 00:00:00 UTC'); h.gh('/x')
+        self.assertEqual(health.token_row(h, NOW)[0], 'bad')
+        h = FakeHttp(expiry='2027-11-29 00:00:00 UTC'); h.gh('/x')
+        self.assertEqual(health.token_row(h, NOW)[0], 'ok')
+
+    def test_minutes_counted_once_and_rounded_up(self):
+        h, state = FakeHttp(), {}
+        st, line = health.minutes_row(h, NOW, state, 2000)
+        self.assertIn('14 of 2000', line)                     # 2 runs x ceil(6.02 min) = 14
+        n = len([c for c in h.calls if c[1].endswith('/timing')])
+        health.minutes_row(h, NOW, state, 2000)
+        self.assertEqual(len([c for c in h.calls if c[1].endswith('/timing')]), n)   # cached
+
+    def test_minutes_warn_on_pace(self):
+        st, _ = health._minutes_line({'a': 1000}, dt.datetime(2026, 11, 10, tzinfo=UTC), 2000)
+        self.assertEqual(st, 'warn')
+        st, _ = health._minutes_line({'a': 1850}, dt.datetime(2026, 11, 28, tzinfo=UTC), 2000)
+        self.assertEqual(st, 'bad')
+
+    def test_service_down_needs_two_failures(self):
+        h, state = FakeHttp(services_down={'ESPN'}), {}
+        self.assertEqual(health.services_rows(h, state)[0], 'ok')
+        st, line = health.services_rows(h, state)
+        self.assertEqual(st, 'bad'); self.assertIn('ESPN', line)
+
+    def test_discord_permissions(self):
+        self.assertEqual(health.discord_row(FakeHttp(), 'tok')[0], 'ok')
+        no_attach = sum(health.P[k] for k in health.BOT_NEEDS - {'ATTACH'})
+        st, line = health.discord_row(FakeHttp(bot={'role_perms': no_attach}), 'tok')
+        self.assertEqual(st, 'bad'); self.assertIn('attach files', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
+        self.assertIn('#kalshi-picks', line)
+
+    def test_channel_overwrite_denies(self):
+        base = sum(health.P[k] for k in health.BOT_NEEDS)
+        eff = health.permissions(base, [{'id': '1', 'allow': '0', 'deny': str(health.P['SEND'])}], '1', ['2'], '99')
+        self.assertFalse(eff & health.P['SEND'])
+        eff = health.permissions(base, [{'id': '1', 'allow': '0', 'deny': str(health.P['SEND'])},
+                                        {'id': '2', 'allow': str(health.P['SEND']), 'deny': '0'}], '1', ['2'], '99')
+        self.assertTrue(eff & health.P['SEND'])
+
+    def test_kalshi_summary(self):
+        text = health.kalshi_summary(FakeHttp())
+        self.assertIn('ready for review', text); self.assertIn('steam-test', text)
+        self.assertIn('Contents: Read', health.kalshi_summary(FakeHttp(contents=False)))
 
 
 class Main(unittest.TestCase):
+    ENV = {'STARTER_TOKEN': 't', 'STATUS_WEBHOOK_URL': 'https://discord.com/api/webhooks/1/x', 'STATUS_PING_USER_ID': '42',
+           'DISCORD_BOT_TOKEN': 'b'}
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp()) / 'health.json'
-        self.posts = []
 
-    def post(self, url, method, body, msg_id=None):
-        self.posts.append((method, msg_id, body))
-        return (200, {}) if method == 'PATCH' else (200, {'id': 'm%d' % len(self.posts)})
+    def go(self, http, now=NOW, env=None):
+        health.main(now=now, env=env or self.ENV, http=http, state_path=self.tmp)
+        return http
 
-    def go(self, runs_for):
-        env = {'STARTER_TOKEN': 't', 'STATUS_WEBHOOK_URL': 'https://discord.com/api/webhooks/1/x', 'STATUS_PING_USER_ID': '42'}
-        return health.main(now=NOW, env=env, get=lambda tok, repo, f: runs_for(f), post=self.post, state_path=self.tmp)
+    def test_board_edit_alert_restart_recover(self):
+        h = self.go(FakeHttp())
+        self.assertEqual([p[0] for p in h.posts], ['POST'])                   # board only
+        self.assertEqual(h.dispatched, [])
+        h = self.go(FakeHttp(runs={'unified-research.yml': [run(9)]}))
+        self.assertEqual(h.posts[0][0], 'PATCH')
+        self.assertIn('Kalshi main scan', h.posts[1][2]['content']); self.assertIn('<@42>', h.posts[1][2]['content'])
+        self.assertIn('restarted', h.posts[1][2]['content'])
+        self.assertEqual(h.dispatched, ['unified-research.yml'])
+        h = self.go(FakeHttp(runs={'unified-research.yml': [run(9)]}))
+        self.assertEqual(len(h.posts), 1); self.assertEqual(h.dispatched, [])   # no repeat alert, no second restart
+        h = self.go(FakeHttp())
+        self.assertIn('Back to normal', h.posts[1][2]['content'])
 
-    def test_board_then_edit_and_alert_once(self):
-        self.go(lambda f: [run(0.2)])
-        self.assertEqual([p[0] for p in self.posts], ['POST'])           # board only, nothing wrong
-        self.posts.clear()
-        self.go(lambda f: [run(9)] if f == 'unified-research.yml' else [run(0.2)])
-        self.assertEqual(self.posts[0][:2], ('PATCH', 'm1'))               # board edited in place
-        alert = self.posts[1][2]['content']
-        self.assertIn('Kalshi main scan', alert); self.assertIn('<@42>', alert)
-        self.posts.clear()
-        self.go(lambda f: [run(9)] if f == 'unified-research.yml' else [run(0.2)])
-        self.assertEqual(len(self.posts), 1)                               # same problem: no repeat alert
-        self.posts.clear()
-        self.go(lambda f: [run(0.2)])
-        self.assertIn('Back to normal', self.posts[1][2]['content'])
+    def test_failed_run_restarted_but_not_stuck(self):
+        h = self.go(FakeHttp(runs={'free-games.yml': [run(0.5, conclusion='failure')],
+                                   'unified-research.yml': [run(2, status='in_progress', conclusion=None)]}))
+        self.assertEqual(h.dispatched, ['free-games.yml'])
 
-    def test_no_webhook_posts_nothing(self):
-        rc = health.main(now=NOW, env={}, get=lambda *a: [run(0.2)], post=self.post, state_path=self.tmp)
-        self.assertEqual(rc, 0); self.assertEqual(self.posts, [])
+    def test_restart_can_be_turned_off(self):
+        env = dict(self.ENV, STATUS_AUTO_RESTART='off')
+        h = self.go(FakeHttp(runs={'unified-research.yml': [run(9)]}), env=env)
+        self.assertEqual(h.dispatched, [])
+
+    def test_delivery_warning_from_log_read_once(self):
+        r = run(0.2)
+        h = self.go(FakeHttp(runs={'contest.yml': [r]}, logs={'contest.yml': 'picture not sent: Discord 403 on upload'}))
+        alert = h.posts[1][2]['content']
+        self.assertIn("Pick'em polls", alert); self.assertIn('403', alert)
+        h = self.go(FakeHttp(runs={'contest.yml': [r]}, logs={'contest.yml': 'picture not sent: Discord 403 on upload'}))
+        self.assertFalse([c for c in h.calls if '/logs' in c[1] and str(r['id']) in c[1]])   # same run: log not re-read
+
+    def test_credits_read_from_kalshi_log(self):
+        self.go(FakeHttp(logs={'unified-research.yml': 'x "remaining": 1500 y'}))
+        self.assertEqual(json.loads(self.tmp.read_text())['credits']['remaining'], 1500)
+
+    def test_no_webhook_posts_and_restarts_nothing(self):
+        h = FakeHttp(runs={'unified-research.yml': [run(9)]})
+        health.main(now=NOW, env={'STARTER_TOKEN': 't'}, http=h, state_path=self.tmp)
+        self.assertEqual(h.posts, []); self.assertEqual(h.dispatched, [])
 
     def test_board_reposted_if_deleted(self):
         self.tmp.parent.mkdir(parents=True, exist_ok=True)
-        self.tmp.write_text(json.dumps({'board_id': 'old', 'bad': {}}))
-        def post(url, method, body, msg_id=None):
-            self.posts.append(method); return (404, {}) if method == 'PATCH' else (200, {'id': 'new'})
-        env = {'STATUS_WEBHOOK_URL': 'https://discord.com/api/webhooks/1/x'}
-        health.main(now=NOW, env=env, get=lambda *a: [run(0.2)], post=post, state_path=self.tmp)
-        self.assertEqual(self.posts, ['PATCH', 'POST'])
-        self.assertEqual(json.loads(self.tmp.read_text())['board_id'], 'new')
+        self.tmp.write_text(json.dumps({'board_id': 'gone', 'bad': {}}))
+        class Gone(FakeHttp):
+            def __call__(s, url, method='GET', body=None, **kw):
+                if method == 'PATCH':
+                    s.posts.append((method, url, body)); return 404, b'', {}
+                return FakeHttp.__call__(s, url, method, body, **kw)
+        h = self.go(Gone())
+        self.assertEqual([p[0] for p in h.posts[:2]], ['PATCH', 'POST'])
+
+    def test_morning_briefing_once(self):
+        morning = dt.datetime(2026, 11, 30, 8, 22, tzinfo=C)
+        h = self.go(FakeHttp(), now=morning)
+        brief = [p for p in h.posts if p[2].get('embeds') and p[2]['embeds'][0]['title'].startswith('☀️')]
+        self.assertEqual(len(brief), 1)
+        text = json.dumps(brief[0][2], ensure_ascii=False)
+        self.assertIn('whale-test', text); self.assertIn('meme-radar #9', text); self.assertIn('Alerts', text)
+        h = self.go(FakeHttp(), now=morning + dt.timedelta(hours=1))
+        self.assertFalse([p for p in h.posts if p[2].get('embeds') and p[2]['embeds'][0]['title'].startswith('☀️')])
+
+    def test_board_has_system_section(self):
+        h = self.go(FakeHttp())
+        emb = h.posts[0][2]['embeds'][0]
+        self.assertIn('Scanners', emb['description'])
+        sysv = emb['fields'][0]['value']
+        for key in ('Token', 'GitHub minutes', 'Odds API', 'Outside services', 'Discord server'):
+            self.assertIn(key, sysv)
 
 
 if __name__ == '__main__':

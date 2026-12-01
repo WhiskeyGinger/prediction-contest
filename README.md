@@ -38,10 +38,20 @@ The scanners keep their own GitHub schedules as backups.
 - Run "Odds & Ends starter" with mode `check` to confirm the token reaches every scanner (starts nothing).
 
 ## 🩺 Health check (System status board)
-`health.yml` / `health.py`, started every hour by the starter (:22 slot). Read-only. It checks every scanner's GitHub
-Actions runs (missed runs, failures, stuck runs, watchers that stopped) against when each one is supposed to run, and
-keeps one 🩺 **System status** board edited in place in a private #system-status channel. When something breaks it posts
-one ⚠️ alert (pings you); when it recovers, one ✅ message. Nothing repeats.
-- Secrets: `STARTER_TOKEN` (already set) and `STATUS_WEBHOOK_URL` (the #system-status channel's webhook).
-- Optional variable `STATUS_PING_USER_ID`: your Discord user id, pinged on new problems.
-- If the board's "Last checked" time is more than 2 hours old, the checker itself (or the starter) stopped.
+`health.yml` / `health.py`, started every hour by the starter (:22 slot). Everything posts to a private #system-status
+channel: one 🩺 board edited in place, one ⚠️ alert per new problem (pings you) and one ✅ when it's fixed, plus a
+☀️ morning briefing at 8 AM Central.
+- **Scanners:** missed, failed, stuck or queued runs, watchers that stopped, and Discord delivery errors in the newest
+  finished run's log (a green run that posted nothing).
+- **🔁 Auto-restart:** a scanner that missed its run or failed is started again, once per problem (not stuck runs).
+  Variable `STATUS_AUTO_RESTART=off` turns this off.
+- **System:** starter-token expiry (warns 14 days ahead), GitHub minutes used on the private Kalshi repo (warns at 75%
+  or when on pace to pass the limit; variable `STATUS_MINUTES_LIMIT`, default 2000), Odds API credits (from the Kalshi
+  scan log), data freshness (Kalshi research data, Meme radar scoreboard), 12 outside services plus GitHub's and
+  Discord's status pages (a service counts as down after two failed checks), and the Discord bot's permissions and
+  channels.
+- **☀️ Briefing:** problems and restarts in the last 24 h, Kalshi live and practice results (which versions are ready
+  for review), Meme radar results, credits/minutes/token, and open PRs waiting for you.
+- Secrets: `STARTER_TOKEN`, `STATUS_WEBHOOK_URL`, `DISCORD_BOT_TOKEN`. For Kalshi results and freshness the token also
+  needs **Contents: Read** and **Pull requests: Read** on Kalshi-Formula-6. Optional variable `STATUS_PING_USER_ID`.
+- If the board's "Checked" time is more than 2 hours old, the checker itself (or the starter) stopped.
