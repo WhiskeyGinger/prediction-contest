@@ -1,4 +1,5 @@
 import unittest, datetime as dt, tempfile
+import contest as _c; _c.REWARDS=False   # rewards roles are tested in test_rewards.py
 from pathlib import Path
 import contest as C
 
