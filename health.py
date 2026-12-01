@@ -89,13 +89,14 @@ STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
 
 # Discord: channels that must exist, and what the bot needs where it posts itself (the rest post through webhooks).
 EXPECTED_CHANNELS = ['kalshi-picks', 'paper-trades', 'whale-buys', 'insider-buys', 'congress-trades', 'free-games',
-                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap']   # private ones are invisible to the bot
+                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard']   # private ones are invisible to the bot
 P = {'VIEW': 1 << 10, 'SEND': 1 << 11, 'EMBED': 1 << 14, 'ATTACH': 1 << 15, 'HISTORY': 1 << 16, 'POLLS': 1 << 49, 'ADMIN': 1 << 3,
      'THREADS': 1 << 35, 'SEND_THREADS': 1 << 38}
 BOT_NEEDS = {'VIEW', 'SEND', 'EMBED', 'ATTACH', 'HISTORY'}
 # Pick'em polls are posted by the bot; crunch-time alerts come through a webhook and the bot only opens a thread under
 # them (game-final updates), so there it needs thread permissions, not Send Messages.
-BOT_CHANNELS = {"pick'em-contest": BOT_NEEDS | {'POLLS'}, 'crunch-time': {'VIEW', 'HISTORY', 'THREADS', 'SEND_THREADS'}}
+BOT_CHANNELS = {"pick'em-contest": BOT_NEEDS | {'POLLS'}, 'crunch-time': {'VIEW', 'HISTORY', 'THREADS', 'SEND_THREADS'},
+                'dashboard': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}}
 
 TOKEN_WARN_DAYS = 14
 CREDITS_WARN, CREDITS_BAD = 4000, 2000
@@ -118,6 +119,12 @@ def ago(hours, suffix=True):
 
 def norm(name):
     return (name or '').replace('’', "'").lower()
+
+
+def norm_channel(name):
+    """Channel name without its emoji prefix or punctuation: '🏆┃pick’em-contest' -> 'pickem-contest'."""
+    n = (name or '').split('┃')[-1].lower()
+    return re.sub(r'[^a-z0-9-]', '', n).strip('-')
 
 
 class Http:
@@ -480,12 +487,12 @@ def discord_row(http, bot_token):
     missing = sorted(n for n in BOT_NEEDS if not (base & P[n]) and not (base & P['ADMIN']))
     if missing:
         problems.append('bot role is missing %s' % ', '.join(_perm_names(missing)))
-    names = {norm(c['name']): c for c in chans}
-    gone = [n for n in EXPECTED_CHANNELS if norm(n) not in names]
+    names = {norm_channel(c['name']): c for c in chans}
+    gone = [n for n in EXPECTED_CHANNELS if norm_channel(n) not in names]
     if gone:
         problems.append('missing channel%s: %s' % ('' if len(gone) == 1 else 's', ', '.join('#' + n for n in gone)))
     for cname, need in BOT_CHANNELS.items():
-        c = names.get(norm(cname))
+        c = names.get(norm_channel(cname))
         if not c:
             continue
         eff = permissions(base, c.get('permission_overwrites'), gid, member.get('roles', []), me['id'])

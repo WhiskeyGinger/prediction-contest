@@ -58,3 +58,14 @@ channel: one 🩺 board edited in place, one ⚠️ alert per new problem (pings
 - Secrets: `STARTER_TOKEN`, `STATUS_WEBHOOK_URL`, `DISCORD_BOT_TOKEN`. For Kalshi results and freshness the token also
   needs **Contents: Read** and **Pull requests: Read** on Kalshi-Formula-6. Optional variable `STATUS_PING_USER_ID`.
 - If the board's "Checked" time is more than 2 hours old, the checker itself (or the starter) stopped.
+
+## 📊 Live dashboard
+`dashboard.py`, run right after the hourly health check. The bot keeps four boards up to date in the public
+📊┃dashboard channel, editing the same messages every hour: 🩺 status (public wording), 📈 Kalshi picks (current
+formula only), 🐋 biggest Kalshi buys right now, 💼 insider and Congress track records vs the S&P 500. Public data only:
+practice tests and Meme radar stay private. Update `CURRENT` / `CURRENT_SINCE` when the Kalshi formula changes.
+
+## 🗂️ Server layout (one-time)
+`layout.yml` / `layout.py`, run by hand: mode `plan` prints the changes, `apply` makes them (bot needs Manage Channels).
+Emoji-prefixed names (`📈┃kalshi-picks`), divider sections (START HERE, KALSHI, SMART MONEY, SPORTS, FREEBIES,
+COMMUNITY), a clean order, and the 📊┃dashboard channel. Matched by channel ID; webhooks keep working; safe to rerun.
