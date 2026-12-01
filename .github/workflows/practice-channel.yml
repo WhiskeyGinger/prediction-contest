@@ -1,0 +1,34 @@
+name: Practice channel
+# Makes a private Kalshi practice-test channel + webhook and DMs the webhook link to the owner (practice_channel.py).
+# plan = show what would happen; apply = do it (give the bot Administrator for a minute first). Safe to rerun.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: plan or apply
+        default: plan
+      channel:
+        description: new channel name
+        default: test-favorite-orders
+      secret:
+        description: GitHub secret name in Kalshi-Formula-6
+        default: DISCORD_TEST_FAVORITE_WEBHOOK
+      emoji:
+        description: channel emoji
+        default: ⭐
+jobs:
+  channel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Practice channel
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          MODE: ${{ inputs.mode || 'plan' }}
+          CHANNEL: ${{ inputs.channel }}
+          SECRET: ${{ inputs.secret }}
+          EMOJI: ${{ inputs.emoji }}
+          LIKE: test-resting-orders
+        run: python3 practice_channel.py
