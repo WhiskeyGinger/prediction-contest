@@ -70,6 +70,12 @@ practice tests and Meme radar stay private. Update `CURRENT` / `CURRENT_SINCE` w
 Emoji-prefixed names (`📈┃kalshi-picks`), divider sections (START HERE, KALSHI, SMART MONEY, SPORTS, FREEBIES,
 COMMUNITY), a clean order, and the 📊┃dashboard channel. Matched by channel ID; webhooks keep working; safe to rerun.
 
+## 🛠️ Server changes (the bot does them)
+All Discord server changes go through the bot, not by hand. `server-change.yml` / `server_change.py`: action `delete`,
+`rename` or `topic` on channels named without their emoji prefix (`weather-v3` → `🌡️-weather-v3`). Mode `plan` shows,
+`apply` does. A name that matches no channel or several stops the run before anything changes, and core public channels
+are never deleted. Private channels need the bot to have Administrator. New practice channels: see below.
+
 ## 🧪 New Kalshi practice channel
 `practice-channel.yml` / `practice_channel.py`, run by hand: mode `plan` shows, `apply` does (bot needs Administrator
 for a minute, since practice channels are private). Creates the channel (default `⭐-favorite-orders`) next to
