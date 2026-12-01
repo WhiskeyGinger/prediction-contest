@@ -70,6 +70,12 @@ practice tests and Meme radar stay private. Update `CURRENT` / `CURRENT_SINCE` w
 Emoji-prefixed names (`📈┃kalshi-picks`), divider sections (START HERE, KALSHI, SMART MONEY, SPORTS, FREEBIES,
 COMMUNITY), a clean order, and the 📊┃dashboard channel. Matched by channel ID; webhooks keep working; safe to rerun.
 
+## 🧪 New Kalshi practice channel
+`practice-channel.yml` / `practice_channel.py`, run by hand: mode `plan` shows, `apply` does (bot needs Administrator
+for a minute, since practice channels are private). Creates the channel (default `⭐┃test-favorite-orders`) next to
+#test-resting-orders with the same category and permissions, adds a webhook, and **DMs the webhook link** to the owner
+(`vars.STATUS_PING_USER_ID`) with the Kalshi-Formula-6 secret name to save it under. The link never goes in the log.
+
 ## ✨ First impression (one-time) and 👋 welcome cards
 - `setup.yml` / `setup.py`: mode `plan` shows, `apply` does (bot needs Administrator for a minute): uploads the house
   emoji pack (`brand/emoji`: oe_win, oe_loss, oe_buy, oe_sell, oe_whale, oe_paper, oe_hot, oe_logo), lets the bot post
