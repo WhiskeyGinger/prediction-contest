@@ -8,7 +8,8 @@ Started every hour by the starter (starter.py, :22 slot). Posts to a private #sy
 Scanner checks (GitHub Actions runs): missed runs, failed runs, stuck runs, watchers that stopped, and the newest
 finished run's log for Discord delivery errors (a green run that posted nothing). A scanner that missed its run or
 failed is restarted once per problem (🔁), so a dropped GitHub schedule fixes itself.
-System checks: starter-token expiry, GitHub minutes used on the private Kalshi repo, Odds API credits, data freshness,
+System checks: the Kalshi Discord boards actually updating (🏆 leaderboard, practice scoreboards, track record,
+whale board, pick sheet), starter-token expiry, GitHub minutes used on the private Kalshi repo, Odds API credits, data freshness,
 outside services (Kalshi, Odds API, ESPN, SEC, GeckoTerminal...), and the Discord bot's permissions and channels.
 It never changes a scanner's code, settings or Discord; the only action it takes is starting a missed run.
 
@@ -224,8 +225,9 @@ def strip_tests(log):
     for line in log.splitlines():
         if '##[group]Run ' in line:
             skip = 'unittest' in line or 'pytest' in line
-        if not skip:
-            keep.append(re.sub(r'^\S+Z ', '', line))
+        line = re.sub(r'^\S+Z ', '', line)
+        if not skip and not line.startswith('AUDIT_JSON'):     # the read-only server audit lists 404s on purpose
+            keep.append(line)
     return '\n'.join(keep)
 
 
@@ -241,6 +243,68 @@ def delivery_issues(log):
 def odds_credits(log):
     hits = re.findall(r'"remaining":\s*(\d+)', log or '')
     return int(hits[-1]) if hits else None
+
+
+BOARDS = [('practice_leaderboard', '🏆 practice leaderboard'), ('practice_board', '🧪 practice scoreboards'),
+          ('record_board', '📊 track record'), ('whale_board', '🐋 whale board'), ('pickem', "🏈 NFL pick sheet")]
+BOARD_OK_REASONS = ('unchanged', 'duplicate')
+BOARD_MAX_HOURS = 7.5      # two missed main scans
+
+
+def board_results(log):
+    """{board type: [(ok, reason, test)]} from the Kalshi main scan's 'Discord {...}' lines."""
+    import ast
+    out = {}
+    for m in re.finditer(r'^Discord (\{.*\})\s*$', log or '', re.M):
+        try:
+            d = ast.literal_eval(m.group(1))
+        except (ValueError, SyntaxError):
+            continue
+        if d.get('type') in dict(BOARDS):
+            ok = bool(d.get('sent')) or d.get('reason') in BOARD_OK_REASONS
+            out.setdefault(d['type'], []).append((ok, d.get('reason') or ('edited' if d.get('edited') else 'posted'), d.get('test')))
+    return out
+
+
+def boards_row(state, now):
+    """Are the Kalshi Discord boards (🏆 leaderboard, practice scoreboards, track record, whale board, pick sheet) updating?"""
+    b = state.get('boards') or {}
+    if not b:
+        return 'off', 'not checked yet (comes from the next Kalshi main scan)'
+    problems, fine = [], []
+    for key, label in BOARDS:
+        info = b.get(key)
+        if not info:
+            problems.append('%s missing from the last scan' % label)
+            continue
+        if info.get('failed'):
+            problems.append('%s not updating (%s)' % (label, info['failed']))
+            continue
+        age = (now - stamp(info['ok_at'])).total_seconds() / 3600
+        if age > BOARD_MAX_HOURS:
+            problems.append('%s last updated %s' % (label, ago(age)))
+        else:
+            fine.append(label)
+    if problems:
+        return 'bad', '; '.join(problems)
+    lb = b['practice_leaderboard']
+    return 'ok', '🏆 leaderboard updated %s; all %d boards updating' % (ago((now - stamp(lb['ok_at'])).total_seconds() / 3600), len(BOARDS))
+
+
+def record_boards(state, log, now):
+    found = board_results(log)
+    boards = state.setdefault('boards', {})
+    for key, _ in BOARDS:
+        rows = found.get(key)
+        if not rows:
+            continue
+        bad = ['%s%s' % (r[1], ' for ' + r[2] if r[2] else '') for r in rows if not r[0]]
+        info = boards.get(key, {})
+        if bad:
+            info['failed'] = ', '.join(bad)[:120]
+        else:
+            info.pop('failed', None); info['ok_at'] = now.isoformat()
+        boards[key] = info
 
 
 # --- system checks ------------------------------------------------------------------------------------------------
@@ -609,6 +673,7 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
                 if log is not None:
                     seen = {'run': rid, 'issues': delivery_issues(log)}
                     if check[2] == 'unified-research.yml':
+                        record_boards(state, log, stamp(done[0]['updated_at']))
                         cr = odds_credits(log)
                         if cr is not None:
                             state['credits'] = {'remaining': cr, 'at': now.isoformat()}
@@ -633,6 +698,7 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
     system.append(('⏳ GitHub minutes',) + minutes_row(http, now, state, limit))
     cr = state.get('credits') or {}
     system.append(('🎯 Odds API',) + credits_row(cr.get('remaining'), cr.get('at')))
+    system.append(('🏆 Kalshi boards',) + boards_row(state, now))
     for name, st, line in freshness_rows(http, now):
         system.append(('🗂️ ' + name, st, line))
     system.append(('🌐 Outside services',) + services_rows(http, state))

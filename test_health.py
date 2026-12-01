@@ -217,6 +217,55 @@ class Pieces(unittest.TestCase):
         self.assertIn('Contents: Read', health.kalshi_summary(FakeHttp(contents=False)))
 
 
+KALSHI_LOG = """2026-12-01T04:45:44Z Discord {'type': 'practice_board', 'sent': True, 'edited': True, 'test': 'v2-test'}
+2026-12-01T04:45:44Z Discord {'type': 'practice_board', 'sent': False, 'reason': 'unchanged', 'test': 'steam-test'}
+2026-12-01T04:45:44Z Discord {'type': 'practice_leaderboard', 'sent': True, 'edited': True}
+2026-12-01T04:45:44Z Discord {'type': 'record_board', 'sent': False, 'reason': 'unchanged'}
+2026-12-01T04:45:44Z Discord {'type': 'whale_board', 'sent': True, 'edited': True}
+2026-12-01T04:45:44Z Discord {'type': 'pickem', 'sent': True, 'board': 'edited', 'games': 16}
+"remaining": 19950"""
+
+
+class Boards(unittest.TestCase):
+    def test_all_updating(self):
+        st = {}
+        health.record_boards(st, health.strip_tests(KALSHI_LOG), NOW)
+        status, line = health.boards_row(st, NOW)
+        self.assertEqual(status, 'ok'); self.assertIn('leaderboard updated', line)
+
+    def test_leaderboard_failure(self):
+        st = {}
+        health.record_boards(st, health.strip_tests(KALSHI_LOG), NOW - dt.timedelta(hours=3))
+        bad = KALSHI_LOG.replace("'practice_leaderboard', 'sent': True, 'edited': True", "'practice_leaderboard', 'sent': False, 'reason': 'error_KeyError'")
+        health.record_boards(st, health.strip_tests(bad), NOW)
+        status, line = health.boards_row(st, NOW)
+        self.assertEqual(status, 'bad'); self.assertIn('practice leaderboard not updating (error_KeyError)', line)
+
+    def test_board_goes_stale(self):
+        st = {}
+        health.record_boards(st, health.strip_tests(KALSHI_LOG), NOW - dt.timedelta(hours=9))
+        status, line = health.boards_row(st, NOW)
+        self.assertEqual(status, 'bad'); self.assertIn('last updated 9.0 h ago', line)
+
+    def test_board_missing_from_scan(self):
+        st = {}
+        health.record_boards(st, health.strip_tests(KALSHI_LOG.replace('whale_board', 'other')), NOW)
+        self.assertIn('whale board missing', health.boards_row(st, NOW)[1])
+
+    def test_practice_board_failure_names_test(self):
+        st = {}
+        bad = KALSHI_LOG.replace("'sent': True, 'edited': True, 'test': 'v2-test'", "'sent': False, 'reason': 'error_HTTPError', 'test': 'v2-test'")
+        health.record_boards(st, health.strip_tests(bad), NOW)
+        self.assertIn('error_HTTPError for v2-test', health.boards_row(st, NOW)[1])
+
+    def test_audit_404s_ignored(self):
+        self.assertEqual(health.delivery_issues(health.strip_tests('2026-12-01T05:31:40Z AUDIT_JSON {"x": "unavailable: Discord 404 on GET"}')), [])
+
+    def test_main_reads_boards_from_kalshi_log(self):
+        tmp = Path(tempfile.mkdtemp()) / 'h.json'
+        health.main(now=NOW, env={'STARTER_TOKEN': 't'}, http=FakeHttp(logs={'unified-research.yml': KALSHI_LOG}), state_path=tmp)
+
+
 class Main(unittest.TestCase):
     ENV = {'STARTER_TOKEN': 't', 'STATUS_WEBHOOK_URL': 'https://discord.com/api/webhooks/1/x', 'STATUS_PING_USER_ID': '42',
            'DISCORD_BOT_TOKEN': 'b'}
@@ -295,7 +344,7 @@ class Main(unittest.TestCase):
         emb = h.posts[0][2]['embeds'][0]
         self.assertIn('Scanners', emb['description'])
         sysv = emb['fields'][0]['value']
-        for key in ('Token', 'GitHub minutes', 'Odds API', 'Outside services', 'Discord server'):
+        for key in ('Token', 'GitHub minutes', 'Odds API', 'Kalshi boards', 'Outside services', 'Discord server'):
             self.assertIn(key, sysv)
 
 
