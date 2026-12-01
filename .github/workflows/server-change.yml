@@ -1,0 +1,36 @@
+name: Server change
+# General Discord server changes done by the bot (server_change.py): delete, rename or set the topic of channels.
+# plan = show what would change; apply = do it. Private channels need the bot to have Administrator.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: plan or apply
+        default: plan
+      action:
+        description: delete, rename or topic
+        default: delete
+      channels:
+        description: channel names, comma-separated (emoji prefix not needed)
+        default: ''
+      new_name:
+        description: new name (rename only)
+        default: ''
+      text:
+        description: topic text (topic only)
+        default: ''
+jobs:
+  change:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Server change
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          MODE: ${{ inputs.mode || 'plan' }}
+          ACTION: ${{ inputs.action }}
+          CHANNELS: ${{ inputs.channels }}
+          NEW_NAME: ${{ inputs.new_name }}
+          TEXT: ${{ inputs.text }}
+        run: python3 server_change.py
