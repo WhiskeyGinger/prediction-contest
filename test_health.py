@@ -93,7 +93,7 @@ class FakeHttp:
     def discord(self, path):
         b = self.bot or {}
         gid, bot_role = '1', '2'
-        perms = b.get('role_perms', sum(health.P[k] for k in health.BOT_NEEDS))
+        perms = b.get('role_perms', sum(health.P[k] for k in health.BOT_NEEDS | {'THREADS', 'SEND_THREADS'}))
         data = {'/users/@me': {'id': '99'}, '/users/@me/guilds': [{'id': gid}],
                 '/guilds/1/roles': [{'id': gid, 'permissions': str(health.P['POLLS'])}, {'id': bot_role, 'permissions': str(perms)}],
                 '/guilds/1/members/99': {'roles': [bot_role]},
@@ -197,9 +197,20 @@ class Pieces(unittest.TestCase):
 
     def test_discord_permissions(self):
         self.assertEqual(health.discord_row(FakeHttp(), 'tok')[0], 'ok')
-        no_attach = sum(health.P[k] for k in health.BOT_NEEDS - {'ATTACH'})
+        no_attach = sum(health.P[k] for k in (health.BOT_NEEDS | {'THREADS', 'SEND_THREADS'}) - {'ATTACH'})
         st, line = health.discord_row(FakeHttp(bot={'role_perms': no_attach}), 'tok')
         self.assertEqual(st, 'bad'); self.assertIn('attach files', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
+        self.assertIn('#kalshi-picks', line)
+
+    def test_crunch_needs_threads_not_send(self):
+        base = sum(health.P[k] for k in health.BOT_NEEDS)
+        ow = [{'id': '1', 'allow': '0', 'deny': str(health.P['SEND'])}]
+        eff = health.permissions(base, ow, '1', ['2'], '99')
+        need = health.BOT_CHANNELS['crunch-time']
+        self.assertEqual(sorted(n for n in need if not eff & health.P[n]), ['SEND_THREADS', 'THREADS'])
+        eff = health.permissions(base | health.P['THREADS'] | health.P['SEND_THREADS'], ow, '1', ['2'], '99')
+        self.assertFalse([n for n in need if not eff & health.P[n]])
         st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
         self.assertIn('#kalshi-picks', line)
 
@@ -295,6 +306,15 @@ class Main(unittest.TestCase):
         h = self.go(FakeHttp(runs={'free-games.yml': [run(0.5, conclusion='failure')],
                                    'unified-research.yml': [run(2, status='in_progress', conclusion=None)]}))
         self.assertEqual(h.dispatched, ['free-games.yml'])
+
+    def test_restart_without_access_is_explained(self):
+        class NoAccess(FakeHttp):
+            def __call__(s, url, method='GET', body=None, **kw):
+                if url.endswith('/dispatches'):
+                    return 404, b'', {}
+                return FakeHttp.__call__(s, url, method, body, **kw)
+        h = self.go(NoAccess(runs={'free-games.yml': [run(5)]}))
+        self.assertIn('needs access to free-game-alerts', h.posts[1][2]['content'])
 
     def test_restart_can_be_turned_off(self):
         env = dict(self.ENV, STATUS_AUTO_RESTART='off')
