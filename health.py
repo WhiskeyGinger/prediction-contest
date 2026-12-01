@@ -89,10 +89,13 @@ STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
 
 # Discord: channels that must exist, and what the bot needs where it posts itself (the rest post through webhooks).
 EXPECTED_CHANNELS = ['kalshi-picks', 'paper-trades', 'whale-buys', 'insider-buys', 'congress-trades', 'free-games',
-                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'system-status']
-P = {'VIEW': 1 << 10, 'SEND': 1 << 11, 'EMBED': 1 << 14, 'ATTACH': 1 << 15, 'HISTORY': 1 << 16, 'POLLS': 1 << 49, 'ADMIN': 1 << 3}
+                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap']   # private ones are invisible to the bot
+P = {'VIEW': 1 << 10, 'SEND': 1 << 11, 'EMBED': 1 << 14, 'ATTACH': 1 << 15, 'HISTORY': 1 << 16, 'POLLS': 1 << 49, 'ADMIN': 1 << 3,
+     'THREADS': 1 << 35, 'SEND_THREADS': 1 << 38}
 BOT_NEEDS = {'VIEW', 'SEND', 'EMBED', 'ATTACH', 'HISTORY'}
-BOT_CHANNELS = {"pick'em-contest": BOT_NEEDS | {'POLLS'}, 'crunch-time': BOT_NEEDS}
+# Pick'em polls are posted by the bot; crunch-time alerts come through a webhook and the bot only opens a thread under
+# them (game-final updates), so there it needs thread permissions, not Send Messages.
+BOT_CHANNELS = {"pick'em-contest": BOT_NEEDS | {'POLLS'}, 'crunch-time': {'VIEW', 'HISTORY', 'THREADS', 'SEND_THREADS'}}
 
 TOKEN_WARN_DAYS = 14
 CREDITS_WARN, CREDITS_BAD = 4000, 2000
@@ -495,7 +498,8 @@ def discord_row(http, bot_token):
 
 def _perm_names(keys):
     words = {'VIEW': 'see channels', 'SEND': 'send messages', 'EMBED': 'embed links', 'ATTACH': 'attach files',
-             'HISTORY': 'read history', 'POLLS': 'create polls'}
+             'HISTORY': 'read history', 'POLLS': 'create polls', 'THREADS': 'create threads',
+             'SEND_THREADS': 'send messages in threads'}
     return [words.get(k, k) for k in keys]
 
 
@@ -641,7 +645,7 @@ def webhook(http, url, method, body, msg_id=None):
 
 def restart(http, check):
     status, _ = http.gh('/repos/%s/%s/actions/workflows/%s/dispatches' % (OWNER, check[1], check[2]), 'POST', {'ref': 'main'})
-    return status == 204
+    return status == 204, status
 
 
 # --- main ---------------------------------------------------------------------------------------------------------
@@ -684,9 +688,13 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
         if st == 'bad' and kind in ('missed', 'failed') and check[7] and auto and hook:
             last = restarts.get(name)
             if not last or (now - stamp(last)).total_seconds() > 3 * 3600:
-                if restart(http, check):
+                ok, code = restart(http, check)
+                if ok:
                     restarts[name] = now.isoformat(); restarted.append(name)
                     state.setdefault('restart_log', []).append({'name': name, 'at': now.isoformat(), 'why': line})
+                else:
+                    line += " (couldn't restart it: %s)" % ('the starter token needs access to %s' % check[1]
+                                                            if code in (403, 404) else 'GitHub said %s' % code)
         elif st == 'ok':
             restarts.pop(name, None)
         results.append((name, st, line))
