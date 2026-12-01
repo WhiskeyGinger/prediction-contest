@@ -36,3 +36,12 @@ The scanners keep their own GitHub schedules as backups.
 - Needs the repo secret `STARTER_TOKEN`: a fine-grained GitHub token with **Actions: Read and write** on
   prediction-contest, meme-radar, insider-buys, congress-trades and Kalshi-Formula-6.
 - Run "Odds & Ends starter" with mode `check` to confirm the token reaches every scanner (starts nothing).
+
+## 🩺 Health check (System status board)
+`health.yml` / `health.py`, started every hour by the starter (:22 slot). Read-only. It checks every scanner's GitHub
+Actions runs (missed runs, failures, stuck runs, watchers that stopped) against when each one is supposed to run, and
+keeps one 🩺 **System status** board edited in place in a private #system-status channel. When something breaks it posts
+one ⚠️ alert (pings you); when it recovers, one ✅ message. Nothing repeats.
+- Secrets: `STARTER_TOKEN` (already set) and `STATUS_WEBHOOK_URL` (the #system-status channel's webhook).
+- Optional variable `STATUS_PING_USER_ID`: your Discord user id, pinged on new problems.
+- If the board's "Last checked" time is more than 2 hours old, the checker itself (or the starter) stopped.

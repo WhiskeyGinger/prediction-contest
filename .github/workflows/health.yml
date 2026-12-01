@@ -1,0 +1,30 @@
+name: Health check
+# Started every hour by "Odds & Ends starter" (starter.py, :22 slot). Read-only: checks every scanner's runs and keeps
+# the 🩺 System status board in the private #system-status channel up to date; alerts once when something breaks.
+on:
+  workflow_dispatch:
+concurrency:
+  group: health
+  cancel-in-progress: false
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: health-state-${{ github.run_id }}
+          restore-keys: health-state-
+      - name: Check every scanner
+        env:
+          STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
+          STATUS_WEBHOOK_URL: ${{ secrets.STATUS_WEBHOOK_URL }}
+          STATUS_PING_USER_ID: ${{ vars.STATUS_PING_USER_ID }}
+        run: python3 health.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .state
+          key: health-state-${{ github.run_id }}
