@@ -148,17 +148,25 @@ class Bot:
     def __init__(self, http, token):
         self.http, self.token = http, token
 
-    def __call__(self, method, path, body=None):
-        status, data, _ = self.http(health.DISCORD_API + path, method, body, auth='Bot ' + self.token)
-        try:
-            return status, json.loads(data.decode()) if data else {}
-        except ValueError:
-            return status, {}
+    def __call__(self, method, path, body=None, sleep=None):
+        import time
+        for _ in range(4):
+            status, data, _ = self.http(health.DISCORD_API + path, method, body, auth='Bot ' + self.token)
+            try:
+                parsed = json.loads(data.decode()) if data else {}
+            except ValueError:
+                parsed = {}
+            if status != 429:
+                return status, parsed
+            wait = parsed.get('retry_after', 2) if isinstance(parsed, dict) else 2
+            (sleep or time.sleep)(min(float(wait), 30) + 0.5)   # the health check just used the same bot: wait our turn
+        return status, parsed
 
 
 def channels(bot):
     s, guilds = bot('GET', '/users/@me/guilds')
     if s != 200 or not guilds:
+        print('Discord said %s when listing servers' % s)
         return {}
     s, chans = bot('GET', '/guilds/%s/channels' % guilds[0]['id'])
     return {norm_channel(c['name']): c['id'] for c in chans if c.get('type', 0) == 0} if s == 200 else {}
