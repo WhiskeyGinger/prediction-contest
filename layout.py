@@ -71,7 +71,11 @@ class Discord:
                         wait = 2
                     self.sleep(min(wait, 60) + 0.5)
                     continue
-                raise RuntimeError('Discord %s on %s %s' % (e.code, method, path.split('?')[0]))
+                try:
+                    detail = e.read().decode('utf-8', 'replace')[:400]
+                except Exception:
+                    detail = ''
+                raise RuntimeError('Discord %s on %s %s %s' % (e.code, method, path.split('?')[0], detail))
         raise RuntimeError('Discord kept rate-limiting %s' % path)
 
 
@@ -161,8 +165,20 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=LAYO
                 real = next((c['id'] for c in guild_channels if c.get('type') == 0 and real[4:] in c['name']), None)
             if real and (real in made.values() or any(c['id'] == real for c in guild_channels)):
                 positions.append({'id': real, 'position': j, 'parent_id': key, 'lock_permissions': False})
-    api('PATCH', '/guilds/%s/channels' % gid, positions)
-    print('order set for', len(positions), 'categories and channels')
+    try:
+        api('PATCH', '/guilds/%s/channels' % gid, positions)
+        print('order set for', len(positions), 'categories and channels')
+    except RuntimeError as e:
+        # Discord can refuse the all-at-once reorder; do it one by one instead (slower, same result).
+        print('bulk reorder refused (%s); setting the order one channel at a time' % e)
+        failed = []
+        for p in positions:
+            body = {k: v for k, v in p.items() if k != 'id'}
+            try:
+                api('PATCH', '/channels/%s' % p['id'], body)
+            except RuntimeError as e2:
+                failed.append('%s (%s)' % (p['id'], str(e2)[:80]))
+        print('order set one by one;', 'all done' if not failed else 'could not place: ' + ', '.join(failed))
 
 
 def main(env=os.environ, api=None):
