@@ -69,3 +69,15 @@ practice tests and Meme radar stay private. Update `CURRENT` / `CURRENT_SINCE` w
 `layout.yml` / `layout.py`, run by hand: mode `plan` prints the changes, `apply` makes them (bot needs Manage Channels).
 Emoji-prefixed names (`📈┃kalshi-picks`), divider sections (START HERE, KALSHI, SMART MONEY, SPORTS, FREEBIES,
 COMMUNITY), a clean order, and the 📊┃dashboard channel. Matched by channel ID; webhooks keep working; safe to rerun.
+
+## ✨ First impression (one-time) and 👋 welcome cards
+- `setup.yml` / `setup.py`: mode `plan` shows, `apply` does (bot needs Administrator for a minute): uploads the house
+  emoji pack (`brand/emoji`: oe_win, oe_loss, oe_buy, oe_sell, oe_whale, oe_paper, oe_hot, oe_logo), lets the bot post
+  in #welcome, and posts + pins the 👋 Start here guide with a picture card (edited in place on reruns).
+- `welcome.py` (hourly, after the dashboard): a branded welcome card in #welcome for each new member. Needs the bot's
+  **Server Members Intent** (Developer Portal → Bot). First run only sets a starting point.
+
+## 🏆 Pick'em rewards
+`rewards.py`, called when a week's results post: 🏆 Week N Champ (moves to each week's winners), 🥇🥈🥉 season top 3
+(gold, silver, bronze names) and 🔥 Hot Streak (above the weekly average three weeks running). Needs **Manage Roles** on
+the bot. `PICKEM_REWARDS=off` turns it off. Failures never block the results post.

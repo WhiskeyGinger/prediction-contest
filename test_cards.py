@@ -1,4 +1,5 @@
 import json, os, unittest, urllib.error
+import contest as _c; _c.REWARDS=False   # rewards roles are tested in test_rewards.py
 from pathlib import Path
 import cardkit, cards, crunch as C, contest
 

@@ -33,6 +33,11 @@ jobs:
           STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: python3 dashboard.py
+      - name: Welcome cards
+        if: always()
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: python3 welcome.py
       - uses: actions/cache/save@v4
         if: always()
         with:

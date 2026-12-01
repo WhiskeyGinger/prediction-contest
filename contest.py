@@ -18,6 +18,7 @@ def ping(msg):
     if not PING_ROLE_ID.isdigit(): return msg
     return dict(msg,content='<@&%s> '%PING_ROLE_ID+msg.get('content',''),allowed_mentions={'parse':[],'roles':[PING_ROLE_ID]})
 
+REWARDS=os.environ.get('PICKEM_REWARDS','on').lower()!='off'   # 🏆 champ / season / streak roles (rewards.py)
 UA='DiscordBot (https://github.com/WhiskeyGinger/prediction-contest, 1.0)'
 
 # --- HTTP ---------------------------------------------------------------------------------------------------------------------
@@ -224,7 +225,15 @@ def post_leaderboards(api, s):
     for key,w in s['weeks'].items():
         polls=[p for p in s['polls'].values() if p['week']==key]
         if w['leaderboard'] or w.get('pending') or not polls or not all(p['scored'] for p in polls): continue
+        extra=''
+        if REWARDS:
+            try:
+                import rewards
+                if not s.get('guild'): s['guild']=api('GET','/channels/%s'%s['channel'])['guild_id']
+                print('rewards:',rewards.apply(api,s,key,s['guild'])); extra=rewards.announce(s,key)
+            except Exception as e: print('rewards skipped:',str(e)[:200])   # never blocks the results post
         msg=ping(leaderboard(s,key)); posted=False
+        if extra: msg=dict(msg,content=(msg.get('content','')+'\n'+extra)[:2000])
         card=leaderboard_card(s,key)
         if card and hasattr(api,'upload'):
             try: api.upload('/channels/%s/messages'%s['channel'],msg,[card]); posted=True

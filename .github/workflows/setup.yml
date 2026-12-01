@@ -1,0 +1,20 @@
+name: Server setup
+# One-time "first impression" setup (setup.py): emoji pack, bot access to #welcome, pinned Start here guide.
+# plan = show what would happen; apply = do it (give the bot Administrator for a minute first). Safe to rerun.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: plan or apply
+        default: plan
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Server setup
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          MODE: ${{ inputs.mode || 'plan' }}
+        run: python3 setup.py
