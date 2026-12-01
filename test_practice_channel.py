@@ -17,7 +17,8 @@ class FakeApi:
         if path == '/guilds/g/channels' and method == 'POST': return {'id': 'new', 'name': body['name']}
         if path.endswith('/webhooks') and method == 'GET': return self.hooks
         if path.endswith('/webhooks'): return {'id': 'w1', 'token': 'secrettoken'}
-        if path == '/users/@me/channels': return {'id': 'dm'}
+        if path == '/users/@me/channels': return {'id': 'dm', 'to': body['recipient_id']}
+        if path == '/guilds/g': return {'owner_id': '777'}
         return {}
 
 
@@ -45,15 +46,22 @@ class PracticeChannel(unittest.TestCase):
         self.assertEqual(P.main(ENV, api), 0)
         self.assertFalse(any(m == 'POST' and (p == '/guilds/g/channels' or p.endswith('/webhooks')) for m, p, _ in api.calls))
 
+    def test_owner_falls_back_to_server_owner(self):
+        api = FakeApi([LIKE])
+        self.assertEqual(P.main({**ENV, 'OWNER_ID': ''}, api), 0)
+        self.assertIn(('POST', '/users/@me/channels', {'recipient_id': '777'}), api.calls)
+
+    def test_other_practice_channel_used_when_resting_missing(self):
+        api = FakeApi([{**LIKE, 'name': '🎯┃test-smart-bar'}])
+        self.assertEqual(P.main(ENV, api), 0)
+        made = next(b for m, p, b in api.calls if m == 'POST' and p == '/guilds/g/channels')
+        self.assertEqual(made['parent_id'], 'cat')
+
     def test_cannot_see_private_channels_without_admin(self):
         api = FakeApi([])
         self.assertEqual(P.main(ENV, api), 1)
         self.assertFalse(any(m == 'POST' for m, _, _ in api.calls))
 
-    def test_no_owner_no_changes(self):
-        api = FakeApi([LIKE])
-        self.assertEqual(P.main({**ENV, 'OWNER_ID': ''}, api), 1)
-        self.assertFalse(any(m == 'POST' for m, _, _ in api.calls))
 
 
 if __name__ == '__main__':

@@ -4,7 +4,7 @@ mode=plan (default): show what would be done, change nothing.
 mode=apply: 1) create the channel (e.g. test-favorite-orders) right under an existing practice channel (LIKE, default
             test-resting-orders), copying its category and permissions, so it is private in exactly the same way,
             2) add a webhook to it (or reuse the one already there),
-            3) DM the webhook link to the owner (vars.STATUS_PING_USER_ID) with the GitHub secret name to save it under.
+            3) DM the webhook link to the owner (vars.STATUS_PING_USER_ID, else the server owner) with the GitHub secret name to save it under.
 The link is never printed in the log. Practice channels are private, so the bot can only see them with
 Administrator: turn it on for a minute, run apply, turn it off. Safe to rerun: an existing channel or webhook is reused.
 """
@@ -46,25 +46,36 @@ def main(env=os.environ, api=None):
         print('DISCORD_BOT_TOKEN is missing.')
         return 1
     api = api or Discord(token)
-    gid = api('GET', '/users/@me/guilds')[0]['id']
-    chans = api('GET', '/guilds/%s/channels' % gid)
-    like = find(chans, like_key)
+    guilds = api('GET', '/users/@me/guilds')
+    gid, chans = guilds[0]['id'], None
+    for g in guilds:                                   # the Odds & Ends server is the one with #kalshi-picks
+        cs = api('GET', '/guilds/%s/channels' % g['id'])
+        if find(cs, 'kalshi-picks') or chans is None:
+            gid, chans = g['id'], cs
+        if find(cs, 'kalshi-picks'):
+            break
+    like = find(chans, like_key) or next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']).startswith('test-')), None)
     if not like:
-        print('Can\'t see #%s. Practice channels are private: give the bot Administrator (Server Settings > Roles > '
-              'Odds & Ends Bot > Administrator: on), run again, then turn it off. Nothing was changed.' % like_key)
+        names = sorted(c['name'] for c in chans if c.get('type') == 0)
+        print('Can\'t find #%s or any other test-… channel to copy. Text channels the bot sees (%d): %s. Nothing was changed.'
+              % (like_key, len(names), ', '.join(names)))
         return 1
+    if norm_channel(like['name']) != like_key:
+        print('#%s not found; copying the privacy of #%s instead.' % (like_key, like['name']))
+    if not owner:                                      # no STATUS_PING_USER_ID: DM the server owner
+        owner = str(api('GET', '/guilds/%s' % gid).get('owner_id') or '')
     target = find(chans, key)
     name = target['name'] if target else channel_name(like, key, env.get('EMOJI', '⭐'))
     print('Plan:')
     print('  channel: %s' % ('#%s already exists, reused' % target['name'] if target else
                              'create #%s next to #%s (same category and permissions)' % (name, like['name'])))
     print('  webhook: add one (or reuse the existing one)')
-    print('  DM the link to the owner to save as %s' % secret if owner else '  owner ID missing (vars.STATUS_PING_USER_ID): no DM')
+    print('  DM the link to the owner to save as %s' % secret if owner else '  owner unknown: no DM')
     if mode != 'apply':
         print('\nPlan only. Run again with mode = apply to do it.')
         return 0
     if not owner:
-        print('\nSet the STATUS_PING_USER_ID variable first, or the link has nowhere to go. Nothing was changed.')
+        print('\nCould not find who to DM (set the STATUS_PING_USER_ID variable). Nothing was changed.')
         return 1
     if not target:
         target = api('POST', '/guilds/%s/channels' % gid, {
