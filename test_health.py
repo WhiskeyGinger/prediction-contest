@@ -269,6 +269,18 @@ class Boards(unittest.TestCase):
         health.record_boards(st, health.strip_tests(bad), NOW)
         self.assertIn('error_HTTPError for v2-test', health.boards_row(st, NOW)[1])
 
+    def test_pick_sheet_unchanged_is_fine(self):
+        st = {}
+        log = KALSHI_LOG.replace("'pickem', 'sent': True, 'board': 'edited'", "'pickem', 'sent': False, 'board': 'unchanged'")
+        health.record_boards(st, health.strip_tests(log), NOW)
+        self.assertEqual(health.boards_row(st, NOW)[0], 'ok')
+        log = KALSHI_LOG.replace("'pickem', 'sent': True, 'board': 'edited', 'games': 16", "'pickem', 'sent': False, 'reason': 'waiting_for_pinnacle'")
+        health.record_boards(st, health.strip_tests(log), NOW)
+        self.assertEqual(health.boards_row(st, NOW)[0], 'ok')
+        log = KALSHI_LOG.replace("'pickem', 'sent': True, 'board': 'edited'", "'pickem', 'sent': False, 'board': 'HTTPError'")
+        health.record_boards(st, health.strip_tests(log), NOW)
+        self.assertIn('pick sheet not updating (HTTPError)', health.boards_row(st, NOW)[1])
+
     def test_audit_404s_ignored(self):
         self.assertEqual(health.delivery_issues(health.strip_tests('2026-12-01T05:31:40Z AUDIT_JSON {"x": "unavailable: Discord 404 on GET"}')), [])
 
