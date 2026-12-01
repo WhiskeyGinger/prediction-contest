@@ -250,7 +250,7 @@ def odds_credits(log):
 
 BOARDS = [('practice_leaderboard', '🏆 practice leaderboard'), ('practice_board', '🧪 practice scoreboards'),
           ('record_board', '📊 track record'), ('whale_board', '🐋 whale board'), ('pickem', "🏈 NFL pick sheet")]
-BOARD_OK_REASONS = ('unchanged', 'duplicate')
+BOARD_OK_REASONS = ('unchanged', 'duplicate', 'no_games', 'waiting_for_pinnacle')   # nothing new to post is fine
 BOARD_MAX_HOURS = 7.5      # two missed main scans
 
 
@@ -264,8 +264,9 @@ def board_results(log):
         except (ValueError, SyntaxError):
             continue
         if d.get('type') in dict(BOARDS):
-            ok = bool(d.get('sent')) or d.get('reason') in BOARD_OK_REASONS
-            out.setdefault(d['type'], []).append((ok, d.get('reason') or ('edited' if d.get('edited') else 'posted'), d.get('test')))
+            why = d.get('reason') or d.get('board')          # the pick sheet reports its result as 'board'
+            ok = bool(d.get('sent')) or why in BOARD_OK_REASONS
+            out.setdefault(d['type'], []).append((ok, why or ('edited' if d.get('edited') else 'error'), d.get('test')))
     return out
 
 
