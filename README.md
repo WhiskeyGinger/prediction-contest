@@ -12,7 +12,10 @@ Runs every 15 minutes on GitHub Actions; no always-on hosting. Needs the `DISCOR
 - **Postponed games:** a game still not final 2 days after its scheduled kickoff counts as "no contest" (no points for
   anyone), so the week's results still post.
 - **Standings backup:** after each run that changed something, the standings are also saved to the `contest-data`
-  branch (data only, never merge it). If GitHub's cache ever loses them, the next run restores them from there. If
+  branch (data only, never merge it), **encrypted** with the `CONTEST_BACKUP_KEY` secret because this repo is public:
+  players' Discord names and points can't be read by anyone outside the bot. Only the latest backup is kept. Without
+  the secret, no backup is made (the run logs a warning). If GitHub's cache ever loses them, the next run restores them
+  from there (it stops instead of posting if the key is missing or wrong). If
   both are empty, the bot posts no new week (so nothing is posted twice) and logs a warning; for a truly brand-new
   contest, run "Prediction contest" once with mode `fresh`.
 
