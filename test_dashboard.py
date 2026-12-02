@@ -8,9 +8,16 @@ import dashboard as D
 import health
 from test_health import FakeHttp, NOW, iso
 
-PAPER = {'by_kind': {'game': {'by_formula': {'v1': {'trades': 3, 'won': 0, 'lost': 3, 'pnl': -30, 'spent': 30},
-                                             'v2': {'trades': 4, 'won': 3, 'lost': 1, 'pnl': 8.5, 'spent': 40, 'open': 0}},
-                              'closing_price_by_formula': {'v2': {'n': 4, 'avg': 0.012}}}}}
+TRADES = [{'label': 'Illinois to LOSE', 'kind': 'game', 'price': .02, 'status': 'lost', 'pnl': -9.99, 'cost': 9.99,
+           'opened_at': '2026-11-27T04:41:00+00:00'},                                   # before the record starts
+          {'label': 'Bills wins by over 12.5', 'kind': 'lines', 'price': .59, 'status': 'open',
+           'opened_at': '2026-12-02T04:43:00+00:00'},
+          {'label': 'Magic wins by over 1.5', 'kind': 'lines', 'price': .57, 'status': 'won', 'pnl': 7.51, 'cost': 9.99,
+           'opened_at': '2026-12-02T04:40:00+00:00', 'clv': {'status': 'ok', 'cents': .02}},
+          {'label': 'Wolves wins by over 1.5', 'kind': 'lines', 'price': .64, 'status': 'lost', 'pnl': -9.85,
+           'cost': 9.85, 'opened_at': '2026-12-02T02:52:00+00:00', 'clv': {'status': 'ok', 'cents': -.01}},
+          {'label': 'Lakers to win', 'kind': 'game', 'price': .55, 'status': 'won', 'pnl': 8.0, 'cost': 9.9,
+           'opened_at': '2026-12-03T01:00:00+00:00'}]
 WHALES = {'whales': [{'dollars': 10281, 'team': 'Kansas City', 'price': .55, 'matchup': 'Kansas City vs Los Angeles R',
                       'at': iso(NOW - dt.timedelta(hours=2))}, {'dollars': 1200, 'team': 'Tinybuyer', 'price': .5, 'at': iso(NOW)}]}
 TRACK = {'alerts': [{'results': {'7': {'ret': .05, 'spy': .01}}}, {'results': {'7': {'ret': -.02, 'spy': .01}}}, {'results': {}}]}
@@ -22,7 +29,7 @@ class Dash(FakeHttp):
         self.msgs = {}
 
     def __call__(self, url, method='GET', body=None, headers=None, auth=None, timeout=20):
-        if '/contents/paper_summary.json' in url: return 200, json.dumps(PAPER).encode(), {}
+        if '/contents/paper_trades.json' in url: return 200, json.dumps(TRADES).encode(), {}
         if '/contents/reports/whales-report.json' in url: return 200, json.dumps(WHALES).encode(), {}
         if '/contents/track.json' in url: return 200, json.dumps(TRACK).encode(), {}
         if url.startswith(health.DISCORD_API + '/channels/'):
@@ -50,8 +57,14 @@ class Dashboard(unittest.TestCase):
         self.assertEqual([p[0] for p in h.posts], ['POST'] * 4)
         text = json.dumps([p[2] for p in h.posts], ensure_ascii=False)
         self.assertIn('All systems running', text)
-        self.assertIn('3–1', text)                  # current formula only (v2), not v1's 0–3
-        self.assertNotIn('0–3', text)
+        self.assertIn('**Record:** 2–1 · 67% wins · 1 open', text)   # only picks since RECORD_SINCE
+        self.assertIn('**Paper P&L:** +$5.66', text)
+        self.assertIn('**Closing price:** +0.5¢ per pick on average (2 checked)', text)
+        self.assertIn('1–1 · 50% wins · 1 open', text)                  # spreads & totals row
+        self.assertIn('Game winners (paused)', text); self.assertNotIn('Weather', text)
+        self.assertNotIn('Illinois', text)                              # older pick left out
+        self.assertLess(text.index('Lakers'), text.index('Bills'))      # newest first
+        self.assertIn('❌ Wolves wins by over 1.5 @ 64¢ · −$9.85', text)
         self.assertIn('10.3K', text); self.assertNotIn('Tinybuyer', text)
         self.assertIn('beat it 1 of 2', text)
         h = self.go(Dash())
@@ -63,8 +76,21 @@ class Dashboard(unittest.TestCase):
         self.assertIn('1 of 11 scanners catching up', json.dumps(h.posts[0][2], ensure_ascii=False))
 
     def test_no_picks_yet(self):
-        emb = D.kalshi_embed({'by_kind': {}}, None)
-        self.assertIn('No picks yet', emb['description'])
+        emb = D.kalshi_embed(TRADES[:1], None)
+        self.assertIn('No picks yet since Dec 2', emb['description'])
+        self.assertIn('loading', D.kalshi_embed(None, None)['description'])
+
+    def test_record_and_win_rate(self):
+        self.assertEqual(D.record({'won': 0, 'lost': 0, 'open': 6}), '0–0 · 6 open')   # no win % before anything settles
+        self.assertEqual(D.record({'won': 2, 'lost': 1}), '2–1 · 67% wins')
+
+    def test_latest_picks_fit_the_field(self):
+        many = [{'label': 'Team %d wins by over 10.5 points in a long market name' % i, 'price': .5, 'status': 'open',
+                 'kind': 'lines', 'opened_at': '2026-12-%02dT01:00:00+00:00' % (i % 28 + 2)} for i in range(40)]
+        emb = D.kalshi_embed(many, None)
+        latest = emb['fields'][-1]['value']
+        self.assertLessEqual(len(latest), 1024)
+        self.assertIn('earlier picks', latest)
 
     def test_needs_dashboard_channel(self):
         class NoDash(Dash):

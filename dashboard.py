@@ -3,7 +3,7 @@
 Runs right after the hourly health check (health.yml). Posts through the bot (DISCORD_BOT_TOKEN, already set) into the
 channel whose name contains "dashboard", and edits the same messages every hour, so the channel always shows:
   1. 🩺 status: all scanners running, or how many are catching up (public wording, no internals);
-  2. 📈 Kalshi picks: the CURRENT formula's paper record (old formulas stay in #track-record history);
+  2. 📈 Kalshi picks: record and win % of every pick since RECORD_SINCE (all pick types) + the latest picks;
   3. 🐋 whale buys: the biggest $5K+ Kalshi buys in the last few hours;
   4. 💼 smart money: insider-buy and Congress-trade track records (1 week / 30 / 90 days vs the S&P 500).
 Public data only: practice tests and Meme radar stay in their private channels. Read-only everywhere else.
@@ -23,8 +23,12 @@ STATE = Path('.state/dashboard.json')
 HEALTH_STATE = Path('.state/health.json')
 GOLD = 0xF2C230
 USERNAME_NOTE = 'Paper-tracked · Not a guarantee · Updates every hour'
-CURRENT = {'game': 'v2', 'pregame': 'v2'}      # Kalshi formulas live on Discord now (weather picks are paused)
-CURRENT_SINCE = 'Nov 28'
+KINDS = (('lines', '📏 Spreads & totals'), ('game', '🏆 Game winners'), ('pregame', '⏰ Starting soon'),
+         ('weather', '🌡️ Weather'))                 # every Kalshi pick type; the board counts all of them
+LIVE = {'lines'}                                    # types posting on Discord now; the rest show "(paused)"
+LATEST = 10                                         # latest picks listed on the board
+RECORD_SINCE = '2026-12-02T00:00:00+00:00'          # the board's record starts here (the first 6 spreads & totals
+RECORD_LABEL = 'Dec 2'                              # picks); move both to restart the record
 WHALE_MIN = 5000
 HORIZONS = (('7', '1 week'), ('30', '30 days'), ('90', '90 days'))
 OWNER = health.OWNER
@@ -53,39 +57,87 @@ def status_embed(hstate, now):
             'footer': {'text': USERNAME_NOTE}}
 
 
-def kalshi_embed(paper, picks_channel):
-    lines = []
-    if paper is None:
-        lines.append('Results are loading.')
-    else:
-        tot = {'trades': 0, 'won': 0, 'lost': 0, 'pnl': 0.0, 'spent': 0.0, 'open': 0}
-        clv = []
-        for kind, ver in CURRENT.items():
-            k = (paper.get('by_kind') or {}).get(kind) or {}
-            r = (k.get('by_formula') or {}).get(ver) or {}
-            for f in tot:
-                tot[f] += r.get(f) or 0
-            c = (k.get('closing_price_by_formula') or {}).get(ver) or {}
-            if c.get('n'):
-                clv.append((c['n'], c['avg']))
-        if not tot['trades']:
-            lines.append('No picks yet on the current formula (live since %s). It only posts when Kalshi is clearly '
-                         'out of line with the sharpest sportsbook, so quiet days are normal.' % CURRENT_SINCE)
+def record(r):
+    """'3–1 · 75% wins · 2 open' (win % only once something has settled)."""
+    won, lost, open_ = r.get('won') or 0, r.get('lost') or 0, r.get('open') or 0
+    text = '%d–%d' % (won, lost)
+    if won + lost:
+        text += ' · %d%% wins' % round(100 * won / (won + lost))
+    if open_:
+        text += ' · %d open' % open_
+    return text
+
+
+def tally(trades):
+    tot = {'trades': len(trades), 'won': 0, 'lost': 0, 'open': 0, 'pnl': 0.0, 'spent': 0.0}
+    for t in trades:
+        st = t.get('status')
+        if st in ('won', 'lost'):
+            tot[st] += 1
+            tot['pnl'] += t.get('pnl') or 0
+            tot['spent'] += t.get('cost') or 0
         else:
-            settled = tot['won'] + tot['lost']
+            tot['open'] += 1
+    return tot
+
+
+def pick_line(t):
+    icon = {'won': '✅', 'lost': '❌'}.get(t.get('status'), '⏳')
+    price = round(100 * (t.get('price') or 0))
+    tail = ' · %s' % money(t['pnl']) if t.get('status') in ('won', 'lost') and t.get('pnl') is not None else ''
+    return '%s %s @ %d¢%s' % (icon, t.get('label') or t.get('ticker', '?'), price, tail)
+
+
+def kalshi_embed(trades, picks_channel):
+    """Every Kalshi pick since RECORD_SINCE (all pick types): record and win %, one row per pick type, latest picks.
+    Built from paper_trades.json; earlier picks stay in #track-record history."""
+    lines, fields = [], []
+    if trades is None:
+        lines.append('Results are loading.')
+        trades = []
+    else:
+        trades = [t for t in trades if (t.get('opened_at') or '') >= RECORD_SINCE]
+        if not trades:
+            lines.append('No picks yet since %s. Picks only post when Kalshi is clearly out of line with the sharpest '
+                         'sportsbook, so quiet days are normal.' % RECORD_LABEL)
+    if trades:
+        tot = tally(trades)
+        settled = tot['won'] + tot['lost']
+        lines.append('**Record:** %s' % record(tot))
+        if settled:
             roi = tot['pnl'] / tot['spent'] if tot['spent'] else 0
-            lines.append('**Record:** %d–%d%s' % (tot['won'], tot['lost'], ' · %d open' % tot['open'] if tot['open'] else ''))
             lines.append('**Paper P&L:** %s (%s) on $10 per pick' % (money(tot['pnl']), pct(roi)))
-            if clv:
-                n = sum(a for a, _ in clv); avg = sum(a * b for a, b in clv) / n
-                lines.append('**Closing price:** %+.1f¢ per pick on average (%d checked). Positive means we bought '
-                             'before the price moved our way.' % (100 * avg, n))
-            if settled < 30:
-                lines.append('_Small sample: judge it after 30+ settled picks._')
+        clv = [t['clv']['cents'] for t in trades if (t.get('clv') or {}).get('status') == 'ok'
+               and (t['clv'].get('cents') is not None)]
+        if clv:
+            lines.append('**Closing price:** %+.1f¢ per pick on average (%d checked). Positive means we bought '
+                         'before the price moved our way.' % (100 * sum(clv) / len(clv), len(clv)))
+        if settled < 30:
+            lines.append('_Small sample: judge it after 30+ settled picks._')
+        for kind, name in KINDS:
+            ks = [t for t in trades if t.get('kind') == kind]
+            if ks:
+                r = tally(ks)
+                fields.append({'name': '%s%s' % (name, '' if kind in LIVE else ' (paused)'),
+                               'value': record(r) + (' · %s' % money(r['pnl']) if r['won'] + r['lost'] else ''),
+                               'inline': True})
+        recent = sorted(trades, key=lambda t: t.get('opened_at') or '', reverse=True)
+        rows = []
+        for t in recent[:LATEST]:
+            row = pick_line(t)
+            if sum(len(x) + 1 for x in rows) + len(row) > 1000:
+                break
+            rows.append(row)
+        if len(trades) > len(rows):
+            rows.append('_…and %d earlier picks_' % (len(trades) - len(rows)))
+        fields.append({'name': '🕒 Latest picks', 'value': '\n'.join(rows)[:1024], 'inline': False})
     if picks_channel:
         lines.append('Every pick: <#%s>' % picks_channel)
-    return {'title': '📈 Kalshi picks · current formula (since %s)' % CURRENT_SINCE, 'color': GOLD,
-            'description': '\n'.join(lines)[:4000]}
+    emb = {'title': '📈 Kalshi picks · record since %s' % RECORD_LABEL, 'color': GOLD,
+           'description': '\n'.join(lines)[:4000]}
+    if fields:
+        emb['fields'] = fields
+    return emb
 
 
 def whale_embed(report, now, whale_channel):
@@ -189,13 +241,13 @@ def main(now=None, env=os.environ, http=None, state_path=STATE, health_path=HEAL
         hstate = json.loads(Path(health_path).read_text())
     except (OSError, ValueError):
         hstate = {}
-    paper = gh_json(http, 'Kalshi-Formula-6', 'paper_summary.json', 'research-data')
+    trades = gh_json(http, 'Kalshi-Formula-6', 'paper_trades.json', 'research-data')
     whales = gh_json(http, 'Kalshi-Formula-6', 'reports/whales-report.json', 'research-data')
     insider = gh_json(http, 'insider-buys', 'track.json', 'data')
     congress = gh_json(http, 'congress-trades', 'track.json', 'data')
     boards = [
         ('status', status_embed(hstate, now)),
-        ('kalshi', kalshi_embed(paper, chans.get('kalshi-picks'))),
+        ('kalshi', kalshi_embed(trades if isinstance(trades, list) else None, chans.get('kalshi-picks'))),
         ('whales', whale_embed(whales, now, chans.get('whale-buys'))),
         ('money', money_embed(insider, congress, chans.get('insider-buys'), chans.get('congress-trades'))),
     ]
