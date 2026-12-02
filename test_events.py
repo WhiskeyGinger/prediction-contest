@@ -33,5 +33,12 @@ class Events(unittest.TestCase):
         g=lambda when:E.games({'events':[ev('9','A','B',when)]},'nfl')[0]
         self.assertEqual(E.pick(g('2026-11-26T17:30Z')),'🏈 Thursday: A @ B')            # Thanksgiving afternoon
         self.assertEqual(E.pick(g('2026-12-04T01:15Z')),'🏈 Thursday Night Football: A @ B')
+    def test_daylight_saving_prime_time(self):
+        g=lambda when:E.games({'events':[ev('9','A','B',when)]},'nfl')[0]
+        self.assertEqual(E.pick(g('2026-09-14T00:20Z')),'🏈 Sunday Night Football: A @ B')      # Sep 13, 7:20 PM CDT
+        self.assertEqual(E.pick(g('2026-09-18T00:15Z')),'🏈 Thursday Night Football: A @ B')    # Sep 17, 7:15 PM CDT
+        self.assertIsNone(E.pick(g('2026-09-13T17:00Z')))                                        # Sunday noon CDT: no event
+        self.assertEqual(E.pick(g('2026-12-07T01:20Z')),'🏈 Sunday Night Football: A @ B')      # Dec 6, 7:20 PM CST
+        self.assertEqual(E.pick(g('2026-12-11T01:15Z')),'🏈 Thursday Night Football: A @ B')    # Dec 10, 7:15 PM CST
 
 if __name__=='__main__': unittest.main()

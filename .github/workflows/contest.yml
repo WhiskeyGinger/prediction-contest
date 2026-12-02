@@ -5,15 +5,17 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: run, probe (shows games and the channel, posts nothing), audit (read-only server review), or events-probe
+        description: run, probe (shows games and the channel, posts nothing), audit (read-only server review), events-probe, or fresh (start a brand-new contest when no saved standings exist)
         default: run
 concurrency:
-  group: contest
+  group: contest                 # one run at a time, so two runs never write the standings backup together
   cancel-in-progress: false
 jobs:
   contest:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write            # only for the standings backup on the contest-data branch (never main)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,6 +27,20 @@ jobs:
           path: .state
           key: contest-state-${{ github.run_id }}
           restore-keys: contest-state-
+      - name: Restore standings backup if the cache missed
+        if: (inputs.mode || 'run') != 'audit'
+        run: |
+          mkdir -p .state
+          if [ -s .state/contest.json ] && [ -s .state/events.json ]; then echo "Saved state came from the cache."; exit 0; fi
+          rc=0; git ls-remote --exit-code --heads origin contest-data >/dev/null || rc=$?
+          if [ "$rc" = 2 ]; then echo "::warning::The cache had no saved state and there is no contest-data backup yet."; exit 0; fi
+          if [ "$rc" != 0 ]; then echo "::error::Could not read the contest-data backup branch; stopping so nothing is posted twice."; exit 1; fi
+          git fetch --quiet --depth=1 origin contest-data
+          for f in contest.json events.json; do
+            if [ ! -s ".state/$f" ] && git cat-file -e "FETCH_HEAD:$f" 2>/dev/null; then
+              git show "FETCH_HEAD:$f" > ".state/$f"; echo "::warning::The cache had no $f, so it was restored from the contest-data backup branch."
+            fi
+          done
       - name: Run contest
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -43,3 +59,26 @@ jobs:
         with:
           path: .state
           key: contest-state-${{ github.run_id }}
+      - name: Back up standings to the contest-data branch
+        # After posting, so a backup problem never holds up polls or results. A failure here turns the run red (the
+        # health check then reports it); the cache above has already been saved.
+        if: always() && contains(fromJSON('["run", "fresh"]'), inputs.mode || 'run')
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          entries=""
+          for f in contest.json events.json; do
+            if [ -s ".state/$f" ]; then entries="$entries$(printf '100644 blob %s\t%s' "$(git hash-object -w ".state/$f")" "$f")"$'\n'; fi
+          done
+          [ -n "$entries" ] || { echo "Nothing to back up yet."; exit 0; }
+          tree=$(printf '%s' "$entries" | git mktree)
+          parent=""; rc=0; git ls-remote --exit-code --heads origin contest-data >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then git fetch --quiet --depth=1 origin contest-data; parent=$(git rev-parse FETCH_HEAD)
+          elif [ "$rc" != 2 ]; then echo "::error::Could not reach the contest-data backup branch."; exit 1; fi
+          if [ -n "$parent" ] && [ "$(git rev-parse "$parent^{tree}")" = "$tree" ]; then echo "Backup already up to date."; exit 0; fi
+          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Pick'em standings backup (run ${{ github.run_id }})")
+          git push --quiet origin "$commit:refs/heads/contest-data"   # plain push: never forced, never main
+          echo "Standings backed up to the contest-data branch."

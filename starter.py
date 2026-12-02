@@ -32,6 +32,9 @@ JOBS = [
     # :52 keeps the pre-game check away from the main Kalshi scan (~:37-:46), which shares its Discord cache.
     ('Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', EVERY_DAY, range(10, 22), range(47, 60)),
 ]
+# Watchers that stay on for hours: while one is running or waiting, starting another only queues a run that GitHub
+# cancels later (it clutters the run list and can look "stuck in the queue" to the health check), so it is skipped.
+SKIP_IF_ACTIVE = {'crunch.yml'}
 
 
 def due(now):
@@ -54,7 +57,20 @@ def call(token, method, repo, file, body=None):
         return None
 
 
-def main(now=None, token=None, mode=None, call=call):
+def active(token, repo, file):
+    """True when the workflow has a run queued, waiting or in progress; None when GitHub can't be read."""
+    url = 'https://api.github.com/repos/%s/%s/actions/workflows/%s/runs?per_page=10' % (OWNER, repo, file)
+    req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                                               'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'OddsAndEnds-starter'})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            runs = json.loads(r.read().decode()).get('workflow_runs', [])
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    return any(r.get('status') != 'completed' for r in runs)
+
+
+def main(now=None, token=None, mode=None, call=call, active=active):
     token = token if token is not None else os.environ.get('STARTER_TOKEN', '')
     mode = (mode or os.environ.get('MODE') or 'run').lower()
     if not token:
@@ -69,6 +85,9 @@ def main(now=None, token=None, mode=None, call=call):
         return 0
     bad = 0
     for title, repo, file, *_ in jobs:
+        if method == 'POST' and file in SKIP_IF_ACTIVE and active(token, repo, file):
+            print('⏭️ %s: already running or waiting to start, not started again' % title)
+            continue
         status = call(token, method, repo, file, {'ref': 'main'} if method == 'POST' else None)
         good = status in ok
         bad += not good

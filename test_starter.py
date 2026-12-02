@@ -54,6 +54,17 @@ class Main(unittest.TestCase):
         self.assertEqual({c[2] for c in calls}, {'pregame.yml', 'contest.yml'})
         self.assertTrue(all(c[0] == 'POST' and c[3] == {'ref': 'main'} for c in calls))
 
+    def test_crunch_not_started_while_one_is_running_or_queued(self):
+        for busy, started in ((True, False), (False, True), (None, True)):   # None: GitHub unreadable, start anyway
+            calls, asked = [], []
+            rc = starter.main(now=at(2026, 11, 30, 10, 7), token='t', mode='run',
+                              call=lambda tok, m, r, f, b: calls.append(f) or 204,
+                              active=lambda tok, r, f: asked.append(f) or busy)
+            self.assertEqual(rc, 0)
+            self.assertEqual(asked, ['crunch.yml'])                          # only the watcher is checked
+            self.assertEqual('crunch.yml' in calls, started)
+            self.assertIn('contest.yml', calls)
+
     def test_failure_is_reported(self):
         rc = starter.main(now=at(2026, 11, 30, 10, 52), token='t', mode='run', call=lambda *a: 404)
         self.assertEqual(rc, 1)

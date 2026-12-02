@@ -5,6 +5,7 @@ and posts the leaderboard when a week is fully scored. Uses ESPN's public scoreb
 """
 import datetime as dt, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ESPN='https://site.api.espn.com/apis/site/v2/sports/football/nfl/'
 API='https://discord.com/api/v10'
@@ -13,6 +14,9 @@ CHANNEL_NAME=os.environ.get('CONTEST_CHANNEL','prediction-contest')
 MAX_POLLS=int(os.environ.get('MAX_POLLS','6') or 6)
 MIN_LEAD_H=3          # don't open a poll for a game starting within 3 hours
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()   # 🔔 Pick'em role from onboarding
+CENTRAL=ZoneInfo('America/Chicago')   # CDT (UTC-5) in summer and fall, CST (UTC-6) in winter
+NO_CONTEST_H=48      # a game still not final this long after its scheduled kickoff counts as no contest
+LEGACY_SEASON='2026' # standings saved before seasons were tracked all belong to the 2026 season
 
 def ping(msg):
     if not PING_ROLE_ID.isdigit(): return msg
@@ -74,6 +78,19 @@ def games(board):
 
 def kickoff(g): return dt.datetime.fromisoformat(g['kickoff'].replace('Z','+00:00'))
 
+def nfl_season(when):
+    """NFL season a date belongs to: the season that starts in September runs into February of the next year."""
+    return str(when.year if when.month>=3 else when.year-1)
+
+def season_of(week_key):
+    """Season of a week key ('2026-2-14' -> '2026')."""
+    return str(week_key).split('-')[0]
+
+def standings(s, season):
+    """[(uid, player, {'points','picks'})] for one season, best first."""
+    rows=[(uid,pl,pl['seasons'][season]) for uid,pl in s['players'].items() if season in pl.get('seasons',{})]
+    return sorted(rows,key=lambda r:(-r[2]['points'],r[2]['picks']))
+
 def pick_games(gs, now, n=MAX_POLLS):
     """Up to n upcoming games, closest point spreads first (most interesting), shown in kickoff order."""
     up=[g for g in gs if g['state']=='pre' and kickoff(g)-now>=dt.timedelta(hours=MIN_LEAD_H)]
@@ -85,6 +102,8 @@ def load_state(path=STATE_PATH):
     try: s=json.loads(Path(path).read_text())
     except (OSError,ValueError): s={}
     for k,v in (('polls',{}),('players',{}),('weeks',{}),('channel',None),('intro',False)): s.setdefault(k,v)
+    for pl in s['players'].values():   # older states kept one running total: it all belongs to the 2026 season
+        if 'seasons' not in pl: pl['seasons']={LEGACY_SEASON:{'points':pl.pop('points',0),'picks':pl.pop('picks',0)}}
     return s
 def save_state(s, path=STATE_PATH):
     Path(path).parent.mkdir(parents=True,exist_ok=True); Path(path).write_text(json.dumps(s,indent=1,sort_keys=True))
@@ -103,7 +122,7 @@ INTRO=('🏆 **Weekly Pick\'em is live!**\n'
 
 def poll_payload(g, week_label, now):
     a,h=g['away'],g['home']
-    when=kickoff(g).astimezone(dt.timezone(dt.timedelta(hours=-6)))
+    when=kickoff(g).astimezone(CENTRAL)
     hrs=max(1,int((kickoff(g)-now).total_seconds()//3600))
     q='🏈 %s: %s @ %s, who wins? (%s %s CT)'%(week_label,a['name'],h['name'],when.strftime('%a'),when.strftime('%-I:%M %p'))
     return {'poll':{'question':{'text':q[:300]},'answers':[{'poll_media':{'text':(a['full'] or a['name'])[:55]}},{'poll_media':{'text':(h['full'] or h['name'])[:55]}}],
@@ -122,6 +141,7 @@ def post_week(api, s, board, now):
     """Start a new week: pick its games and post the announcement. Polls themselves go out via post_due()."""
     wk=board.get('week',{}).get('number'); season=board.get('season',{}).get('year'); stype=board.get('season',{}).get('type')
     if wk is None: return 0
+    season=season or nfl_season(now.astimezone(CENTRAL))
     key='%s-%s-%s'%(season,stype,wk)
     if key in s['weeks']: return 0
     chosen=pick_games(games(board),now)
@@ -158,49 +178,66 @@ def voters(api, ch, msg, answer):
         if len(users)<100: return out
         after=users[-1]['id']
 
+NO_CONTEST=object()   # results_for() value for a game postponed or cancelled: the poll scores no points
+
 def score(api, s, results):
-    """Score unscored polls whose game is final. `results` maps ESPN event id -> winner abbreviation (None = tie)."""
+    """Score unscored polls whose game is final. `results` maps ESPN event id -> winner abbreviation (None = tie,
+    NO_CONTEST = not played within NO_CONTEST_H hours of kickoff). Points count toward the poll's own season."""
     done=0
     for mid,p in s['polls'].items():
         if p['scored'] or p['event'] not in results: continue
-        win=results[p['event']]; p['winner']=win
+        win=results[p['event']]
+        if win is NO_CONTEST: p['winner']=None; p['no_contest']=True; p['scored']=True; done+=1; continue   # nobody gains or loses
+        p['winner']=win; season=season_of(p['week'])
         for aid,abbr in p['answers'].items():
             for u in voters(api,s['channel'],mid,aid):
-                pl=s['players'].setdefault(u['id'],{'name':u.get('global_name') or u.get('username'),'points':0,'picks':0,'weeks':{}})
+                pl=s['players'].setdefault(u['id'],{'name':u.get('global_name') or u.get('username'),'seasons':{},'weeks':{}})
                 pl['name']=u.get('global_name') or u.get('username') or pl['name']
-                pl['picks']+=1; wk=pl['weeks'].setdefault(p['week'],0)
-                if win and abbr==win: pl['points']+=1; pl['weeks'][p['week']]=wk+1
+                rec=pl.setdefault('seasons',{}).setdefault(season,{'points':0,'picks':0})
+                rec['picks']+=1; wk=pl['weeks'].setdefault(p['week'],0)
+                if win and abbr==win: rec['points']+=1; pl['weeks'][p['week']]=wk+1
         p['scored']=True; done+=1
     return done
 
 def results_for(s, fetch_summary, now):
-    """Winners for polled games that have finished (looked up per event, so finished weeks still resolve)."""
+    """Winners for polled games that have finished (looked up per event, so finished weeks still resolve). A game still
+    not final NO_CONTEST_H hours after its scheduled kickoff (postponed, suspended, cancelled) gets NO_CONTEST, so one
+    such game can't hold up the week's results forever."""
     out={}
     for p in s['polls'].values():
         if p['scored'] or p['event'] in out: continue
-        if dt.datetime.fromisoformat(p['kickoff'].replace('Z','+00:00'))>now-dt.timedelta(hours=3): continue
+        ko=dt.datetime.fromisoformat(p['kickoff'].replace('Z','+00:00'))
+        if ko>now-dt.timedelta(hours=3): continue
+        stale=ko<=now-dt.timedelta(hours=NO_CONTEST_H)
         try: comp=fetch_summary(p['event'])['header']['competitions'][0]
-        except Exception: continue
-        if not comp.get('status',{}).get('type',{}).get('completed'): continue
+        except Exception:
+            if stale: out[p['event']]=NO_CONTEST
+            continue
+        if not comp.get('status',{}).get('type',{}).get('completed'):
+            if stale: out[p['event']]=NO_CONTEST
+            continue
         out[p['event']]=next((t['team']['abbreviation'] for t in comp.get('competitors',[]) if t.get('winner')),None)
     return out
 
 MEDALS=['🥇','🥈','🥉']
 def leaderboard(s, key, top=10):
     polls=[p for p in s['polls'].values() if p['week']==key]; label=s['weeks'][key]['label']
+    played=[p for p in polls if not p.get('no_contest')]
     lines=['🏆 **%s Pick\'em results**'%label,'']
     for p in polls:
-        w=p['winner']; lines.append('• %s: %s'%(p['title'],('**%s** won'%w) if w else 'tie, no points'))
+        w=p['winner']
+        if p.get('no_contest'): lines.append('• %s: no contest (the game was postponed or not finished within 2 days of kickoff), no points'%p['title'])
+        else: lines.append('• %s: %s'%(p['title'],('**%s** won'%w) if w else 'tie, no points'))
     wk=sorted(((pl['weeks'].get(key,0),uid) for uid,pl in s['players'].items() if key in pl['weeks']),reverse=True)
     if wk:
         best=wk[0][0]; champs=[uid for pts,uid in wk if pts==best]
-        lines+=['','🎉 Week winner%s: %s with **%d/%d**'%('s' if len(champs)>1 else '',', '.join('<@%s>'%u for u in champs),best,len(polls))]
-    season=sorted(s['players'].items(),key=lambda kv:(-kv[1]['points'],kv[1]['picks']))[:top]
+        lines+=['','🎉 Week winner%s: %s with **%d/%d**'%('s' if len(champs)>1 else '',', '.join('<@%s>'%u for u in champs),best,len(played))]
+    season=standings(s,season_of(key))[:top]
     if season:
-        lines+=['','📊 **Season leaderboard**']
-        for i,(uid,pl) in enumerate(season):
-            acc=' (%d%%)'%round(100*pl['points']/pl['picks']) if pl['picks'] else ''
-            lines.append('%s <@%s>: **%d** pt%s%s'%(MEDALS[i] if i<3 else '%d.'%(i+1),uid,pl['points'],'' if pl['points']==1 else 's',acc))
+        lines+=['','📊 **%s season leaderboard**'%season_of(key)]
+        for i,(uid,pl,rec) in enumerate(season):
+            acc=' (%d%%)'%round(100*rec['points']/rec['picks']) if rec['picks'] else ''
+            lines.append('%s <@%s>: **%d** pt%s%s'%(MEDALS[i] if i<3 else '%d.'%(i+1),uid,rec['points'],'' if rec['points']==1 else 's',acc))
     else: lines+=['','Nobody voted this week. New polls are coming, so get your picks in!']
     return {'content':'\n'.join(lines)[:2000],'allowed_mentions':{'parse':[]}}
 
@@ -210,9 +247,9 @@ def leaderboard_card(s, key, render=None):
     if not cardkit.enabled(): return None
     try:
         import cards
-        polls=[p for p in s['polls'].values() if p['week']==key]; label=s['weeks'][key]['label']
-        season=sorted(s['players'].values(),key=lambda pl:(-pl['points'],pl['picks']))[:5]
-        rows=[(pl.get('name') or 'Player',pl['points'],round(100*pl['points']/pl['picks']) if pl['picks'] else None) for pl in season]
+        polls=[p for p in s['polls'].values() if p['week']==key and not p.get('no_contest')]; label=s['weeks'][key]['label']
+        season=standings(s,season_of(key))[:5]
+        rows=[(pl.get('name') or 'Player',rec['points'],round(100*rec['points']/rec['picks']) if rec['picks'] else None) for _,pl,rec in season]
         wk=[pl['weeks'].get(key,0) for pl in s['players'].values() if key in pl['weeks']]
         line='Best this week: %d/%d'%(max(wk),len(polls)) if wk else ''
         name='pickem-%s.png'%key.replace(' ','-')
@@ -242,14 +279,24 @@ def post_leaderboards(api, s):
         w['leaderboard']=True; n+=1
     return n
 
-def run(api, now, get_board, get_summary, state_path=STATE_PATH):
-    s=load_state(state_path); rep={'new_week':0,'posted_polls':0,'scored':0,'leaderboards':0,'errors':[]}
+NO_STATE_WARNING=('No saved standings found (the cache and the contest-data backup are both empty). To avoid posting the '
+                  'intro and this week again, no new week is posted. If this really is a brand-new contest, run '
+                  '"Prediction contest" once with mode fresh.')
+
+def run(api, now, get_board, get_summary, state_path=STATE_PATH, allow_fresh=False):
+    """One scheduled run. With no saved state at all, new weeks (and the intro) are held back until allow_fresh."""
+    try: json.loads(Path(state_path).read_text()); missing=False
+    except (OSError,ValueError): missing=True
+    s=load_state(state_path); rep={'new_week':0,'posted_polls':0,'scored':0,'leaderboards':0,'errors':[],'warnings':[]}
+    if allow_fresh: s.pop('no_state',None)
+    elif missing: s['no_state']=True   # stays until a run with mode fresh, so the next run doesn't re-post either
     try:
         if not s['channel']: s['channel']=find_channel(api)
         if not s['channel']: rep['errors'].append('channel #%s not found (is the bot in the server and allowed to see it?)'%CHANNEL_NAME); return rep
         rep['scored']=score(api,s,results_for(s,get_summary,now))
         rep['leaderboards']=post_leaderboards(api,s)
-        rep['new_week']=post_week(api,s,get_board(),now)
+        if s.get('no_state'): rep['warnings'].append(NO_STATE_WARNING); print('::warning::'+NO_STATE_WARNING)
+        else: rep['new_week']=post_week(api,s,get_board(),now)
         rep['posted_polls']=post_due(api,s,now)
     except Exception as e: rep['errors'].append('%s: %s'%(type(e).__name__,e))
     finally: save_state(s,state_path)
@@ -278,7 +325,7 @@ def main():
         return
     tok=os.environ.get('DISCORD_BOT_TOKEN')
     if not tok: sys.exit('DISCORD_BOT_TOKEN is not set (Settings → Secrets and variables → Actions)')
-    rep=run(Discord(tok),dt.datetime.now(dt.timezone.utc),lambda:espn('scoreboard'),lambda eid:espn('summary?event=%s'%eid))
+    rep=run(Discord(tok),dt.datetime.now(dt.timezone.utc),lambda:espn('scoreboard'),lambda eid:espn('summary?event=%s'%eid),allow_fresh=mode=='fresh')
     print(json.dumps(rep))
     if rep['errors']: sys.exit('; '.join(rep['errors']))
 if __name__=='__main__': main()

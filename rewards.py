@@ -4,7 +4,7 @@ Called by contest.py right after a week's results are posted. Uses the contest b
 role must sit above these roles, which is automatic for roles it creates). Never breaks the contest: any failure is
 printed and skipped.
   * 🏆 Week N Champ (gold): the week's top scorer(s). The role is renamed each week and moves to the new winners.
-  * 🥇 Season Leader / 🥈 Season #2 / 🥉 Season #3 (gold, silver, bronze names): season points, ties share.
+  * 🥇 Season Leader / 🥈 Season #2 / 🥉 Season #3 (gold, silver, bronze names): this season's points, ties share.
   * 🔥 Hot Streak (ember): scored at or above the week's average in each of the last 3 finished weeks.
 Roles are found by a fixed tag kept in the state (their ids), so you can rename or recolor them in Discord safely.
 """
@@ -31,12 +31,18 @@ def winners(s, key):
     return {uid for p, uid in scores if p == best and best > 0}
 
 
-def podium(s):
-    """{'gold': {...}, 'silver': {...}, 'bronze': {...}} by season points (ties share a place, zero points get nothing)."""
-    pts = sorted({pl['points'] for pl in s['players'].values() if pl['points'] > 0}, reverse=True)
+def season_points(s, season):
+    """{uid: points} in one NFL season (week keys start with the season: '2026-2-14')."""
+    return {uid: pl['seasons'][season]['points'] for uid, pl in s['players'].items() if season in pl.get('seasons', {})}
+
+
+def podium(s, season):
+    """{'gold': {...}, 'silver': {...}, 'bronze': {...}} by this season's points (ties share a place, zero points get nothing)."""
+    points = season_points(s, season)
+    pts = sorted({p for p in points.values() if p > 0}, reverse=True)
     out = {'gold': set(), 'silver': set(), 'bronze': set()}
     for place, p in zip(('gold', 'silver', 'bronze'), pts[:3]):
-        out[place] = {uid for uid, pl in s['players'].items() if pl['points'] == p}
+        out[place] = {uid for uid, q in points.items() if q == p}
     return out
 
 
@@ -80,7 +86,7 @@ def apply(api, s, key, guild_id):
         elif tag == 'champ' and have[rid]['name'] != name:
             api('PATCH', '/guilds/%s/roles/%s' % (guild_id, rid), {'name': name})
     want = {'champ': winners(s, key), 'streak': hot_streak(s, key)}
-    want.update(podium(s))
+    want.update(podium(s, str(key).split('-')[0]))
     held = s.setdefault('reward_holders', {})
     report = {}
     for tag, people in want.items():
