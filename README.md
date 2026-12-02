@@ -3,8 +3,18 @@
 Weekly NFL Pick'em in Discord. Each week the bot posts polls for the closest-spread games (closing at kickoff),
 scores them from ESPN's final results, and posts the week winner and season leaderboard. Just for fun, no money.
 
-Runs every 3 hours on GitHub Actions; no always-on hosting. Needs the `DISCORD_BOT_TOKEN` secret and a
+Runs every 15 minutes on GitHub Actions; no always-on hosting. Needs the `DISCORD_BOT_TOKEN` secret and a
 `#prediction-contest` channel the bot can see, post in and read history in.
+
+- **Times** are shown in Central time with daylight saving (CDT in fall, CST in winter), so a 7:20 PM game reads 7:20 PM.
+- **Seasons:** points are kept per NFL season (September to February counts as the season it started in), and the
+  leaderboard shows the current season only. Points from before this change count toward 2026.
+- **Postponed games:** a game still not final 2 days after its scheduled kickoff counts as "no contest" (no points for
+  anyone), so the week's results still post.
+- **Standings backup:** after each run that changed something, the standings are also saved to the `contest-data`
+  branch (data only, never merge it). If GitHub's cache ever loses them, the next run restores them from there. If
+  both are empty, the bot posts no new week (so nothing is posted twice) and logs a warning; for a truly brand-new
+  contest, run "Prediction contest" once with mode `fresh`.
 
 ## Picture cards
 Crunch-time alerts (crunch time, overtime, upset watch, final) carry an Odds & Ends scoreboard picture: both teams'
@@ -32,7 +42,8 @@ public scoreboard. It never pings anyone.
 GitHub drops many scheduled runs, but runs started through the API always start. `starter.yml` is called by **one**
 cron-job.org job at :07, :22, :37 and :52 every hour (America/Chicago) and starts whichever scanners are due then
 (`starter.JOBS`): crunch time, meme radar, Pick'em polls, insider buys, congress trades and the Kalshi pre-game check.
-The scanners keep their own GitHub schedules as backups.
+The scanners keep their own GitHub schedules as backups. Crunch time is not started again while a watcher is already
+running or waiting, so no extra runs pile up and get cancelled.
 - Needs the repo secret `STARTER_TOKEN`: a fine-grained GitHub token with **Actions: Read and write** on
   prediction-contest, meme-radar, insider-buys, congress-trades and Kalshi-Formula-6.
 - Run "Odds & Ends starter" with mode `check` to confirm the token reaches every scanner (starts nothing).

@@ -2,12 +2,13 @@
 games; college football top-25 matchups) so they show in the server's events banner and members can tap Interested."""
 import datetime as dt, json, os, sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from contest import Discord, espn as espn_nfl
 import urllib.request
 
 ESPN='https://site.api.espn.com/apis/site/v2/sports/%s/scoreboard'
 STATE_PATH=Path(os.environ.get('EVENTS_STATE_PATH','.state/events.json'))
-CT=dt.timezone(dt.timedelta(hours=-6))
+CT=ZoneInfo('America/Chicago')   # Central time, daylight saving included (7:20 PM SNF stays 7:20 PM)
 LOCATION=os.environ.get('EVENT_LOCATION','#pick-talk')
 AHEAD=dt.timedelta(days=8); LENGTH=dt.timedelta(hours=3, minutes=30)
 
