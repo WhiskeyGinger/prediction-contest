@@ -74,10 +74,10 @@ channel: one 🩺 board edited in place, one ⚠️ alert per new problem (pings
 - If the board's "Checked" time is more than 2 hours old, the checker itself (or the starter) stopped.
 
 ## 📊 Live dashboard
-`dashboard.py`, run right after the hourly health check. The bot keeps four boards up to date in the public
+`dashboard.py`, run right after the hourly health check. The bot keeps five boards up to date in the public
 📊┃dashboard channel, editing the same messages every hour: 🩺 status (public wording), 📈 Kalshi picks (record
-and win % since Dec 2 by pick type, latest picks), 🐋 biggest Kalshi buys right now, 💼 insider and Congress track records vs the S&P 500. Public data only:
-practice tests and Meme radar stay private. Update `LIVE` when a Kalshi pick type is paused or turned back on;
+and win % since Dec 2 by pick type, latest picks), 🐋 biggest Kalshi buys right now, 💼 insider and Congress track records vs the S&P 500,
+🐸 Meme radar paper results (current version; its alerts stay in the private channel). Practice tests stay private. Update `LIVE` when a Kalshi pick type is paused or turned back on;
 `RECORD_SINCE` sets where the board's record starts.
 
 ## 🗂️ Server layout (one-time)

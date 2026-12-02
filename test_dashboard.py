@@ -20,6 +20,11 @@ TRADES = [{'label': 'Illinois to LOSE', 'kind': 'game', 'price': .02, 'status': 
            'opened_at': '2026-12-03T01:00:00+00:00'}]
 WHALES = {'whales': [{'dollars': 10281, 'team': 'Kansas City', 'price': .55, 'matchup': 'Kansas City vs Los Angeles R',
                       'at': iso(NOW - dt.timedelta(hours=2))}, {'dollars': 1200, 'team': 'Tinybuyer', 'price': .5, 'at': iso(NOW)}]}
+MEME = {'version': 'v2', 'version_text': 'bought right after the BUY post',
+        'scoreboard': {'trades': 3, 'closed': 2, 'open': 1, 'wins': 1, 'losses': 1, 'avg_return': .05, 'pnl': 1.0},
+        'graduate_scoreboard': {'trades': 0},
+        'v1_scoreboard': {'closed': 5, 'wins': 1, 'losses': 4, 'pnl': -15.55},
+        'practice_scoreboard': {'trades': 6, 'closed': 6, 'wins': 3, 'losses': 3, 'pnl': -0.89}}
 TRACK = {'alerts': [{'results': {'7': {'ret': .05, 'spy': .01}}}, {'results': {'7': {'ret': -.02, 'spy': .01}}}, {'results': {}}]}
 
 
@@ -31,6 +36,7 @@ class Dash(FakeHttp):
     def __call__(self, url, method='GET', body=None, headers=None, auth=None, timeout=20):
         if '/contents/paper_trades.json' in url: return 200, json.dumps(TRADES).encode(), {}
         if '/contents/reports/whales-report.json' in url: return 200, json.dumps(WHALES).encode(), {}
+        if 'meme-radar/radar-data/summary.json' in url: return 200, json.dumps(MEME).encode(), {}
         if '/contents/track.json' in url: return 200, json.dumps(TRACK).encode(), {}
         if url.startswith(health.DISCORD_API + '/channels/'):
             self.posts.append((method, url, body))
@@ -52,9 +58,9 @@ class Dashboard(unittest.TestCase):
         D.main(now=NOW, env={'DISCORD_BOT_TOKEN': 'b', 'STARTER_TOKEN': 't'}, http=h, state_path=self.state, health_path=self.hstate)
         return h
 
-    def test_posts_four_boards_then_edits(self):
+    def test_posts_five_boards_then_edits(self):
         h = self.go(Dash())
-        self.assertEqual([p[0] for p in h.posts], ['POST'] * 4)
+        self.assertEqual([p[0] for p in h.posts], ['POST'] * 5)
         text = json.dumps([p[2] for p in h.posts], ensure_ascii=False)
         self.assertIn('All systems running', text)
         self.assertIn('**Record:** 2–1 · 67% wins · 1 open', text)   # only picks since RECORD_SINCE
@@ -67,8 +73,12 @@ class Dashboard(unittest.TestCase):
         self.assertIn('❌ Wolves wins by over 1.5 @ 64¢ · −$9.85', text)
         self.assertIn('10.3K', text); self.assertNotIn('Tinybuyer', text)
         self.assertIn('beat it 1 of 2', text)
+        self.assertIn('🐸 Meme radar · paper results (v2)', text)
+        self.assertIn('1–1 · 50% wins · 1 open', text); self.assertIn('Avg +5.0% per trade · +$1.00', text)
+        self.assertNotIn('Graduates', text); self.assertNotIn('−$0.89', text)   # empty board and near-misses left out
+        self.assertIn('Earlier version (v1): alerts 1–4 (−$15.55)', text)
         h = self.go(Dash())
-        self.assertEqual([p[0] for p in h.posts], ['PATCH'] * 4)
+        self.assertEqual([p[0] for p in h.posts], ['PATCH'] * 5)
 
     def test_status_wording(self):
         self.hstate.write_text(json.dumps({'bad': {'📈 Kalshi main scan': 'x'}, 'checked_at': NOW.isoformat()}))
@@ -91,6 +101,10 @@ class Dashboard(unittest.TestCase):
         latest = emb['fields'][-1]['value']
         self.assertLessEqual(len(latest), 1024)
         self.assertIn('earlier picks', latest)
+
+    def test_meme_board_without_data(self):
+        self.assertIn('loading', D.meme_embed(None)['description'])
+        self.assertIn('No trades yet', D.meme_embed({'version': 'v2', 'scoreboard': {'trades': 0}})['description'])
 
     def test_needs_dashboard_channel(self):
         class NoDash(Dash):
