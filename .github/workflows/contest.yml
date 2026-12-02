@@ -29,6 +29,8 @@ jobs:
           restore-keys: contest-state-
       - name: Restore standings backup if the cache missed
         if: (inputs.mode || 'run') != 'audit'
+        env:
+          KEY: ${{ secrets.CONTEST_BACKUP_KEY }}
         run: |
           mkdir -p .state
           if [ -s .state/contest.json ] && [ -s .state/events.json ]; then echo "Saved state came from the cache."; exit 0; fi
@@ -37,8 +39,15 @@ jobs:
           if [ "$rc" != 0 ]; then echo "::error::Could not read the contest-data backup branch; stopping so nothing is posted twice."; exit 1; fi
           git fetch --quiet --depth=1 origin contest-data
           for f in contest.json events.json; do
-            if [ ! -s ".state/$f" ] && git cat-file -e "FETCH_HEAD:$f" 2>/dev/null; then
-              git show "FETCH_HEAD:$f" > ".state/$f"; echo "::warning::The cache had no $f, so it was restored from the contest-data backup branch."
+            [ -s ".state/$f" ] && continue
+            if git cat-file -e "FETCH_HEAD:$f.enc" 2>/dev/null; then          # encrypted backup (members' names are never public)
+              [ -n "$KEY" ] || { echo "::error::The backup is encrypted but the CONTEST_BACKUP_KEY secret is missing; stopping so nothing is posted twice."; exit 1; }
+              git show "FETCH_HEAD:$f.enc" > "/tmp/$f.enc"
+              openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in "/tmp/$f.enc" -out ".state/$f" \
+                || { echo "::error::Could not decrypt $f (wrong CONTEST_BACKUP_KEY?); stopping so nothing is posted twice."; rm -f ".state/$f"; exit 1; }
+              echo "::warning::The cache had no $f, so it was restored from the encrypted contest-data backup."
+            elif git cat-file -e "FETCH_HEAD:$f" 2>/dev/null; then              # older plain backup (before encryption)
+              git show "FETCH_HEAD:$f" > ".state/$f"; echo "::warning::The cache had no $f, so it was restored from the older plain backup."
             fi
           done
       - name: Run contest
@@ -59,26 +68,40 @@ jobs:
         with:
           path: .state
           key: contest-state-${{ github.run_id }}
-      - name: Back up standings to the contest-data branch
-        # After posting, so a backup problem never holds up polls or results. A failure here turns the run red (the
-        # health check then reports it); the cache above has already been saved.
+      - name: Back up standings to the contest-data branch (encrypted)
+        # The repo is public, so the backup is encrypted with the CONTEST_BACKUP_KEY secret: players' Discord names and
+        # points are never readable outside the bot. Only the latest backup is kept (one commit, replaced each time), so
+        # nothing older, including the plain backups from before encryption, stays on the branch.
+        # After posting, so a backup problem never holds up polls or results.
         if: always() && contains(fromJSON('["run", "fresh"]'), inputs.mode || 'run')
         env:
+          KEY: ${{ secrets.CONTEST_BACKUP_KEY }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
-          entries=""
+          if [ -z "$KEY" ]; then
+            echo "::warning::No backup made: add the CONTEST_BACKUP_KEY secret (Settings → Secrets and variables → Actions). Standings are only in the cache until then."
+            exit 0
+          fi
+          sums=""; entries=""
           for f in contest.json events.json; do
-            if [ -s ".state/$f" ]; then entries="$entries$(printf '100644 blob %s\t%s' "$(git hash-object -w ".state/$f")" "$f")"$'\n'; fi
+            [ -s ".state/$f" ] || continue
+            sums="$sums$f $(sha256sum ".state/$f" | cut -d' ' -f1)"$'\n'
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in ".state/$f" -out "/tmp/$f.enc"
+            entries="$entries$(printf '100644 blob %s\t%s' "$(git hash-object -w "/tmp/$f.enc")" "$f.enc")"$'\n'
           done
           [ -n "$entries" ] || { echo "Nothing to back up yet."; exit 0; }
-          tree=$(printf '%s' "$entries" | git mktree)
-          parent=""; rc=0; git ls-remote --exit-code --heads origin contest-data >/dev/null || rc=$?
-          if [ "$rc" = 0 ]; then git fetch --quiet --depth=1 origin contest-data; parent=$(git rev-parse FETCH_HEAD)
+          entries="$entries$(printf '100644 blob %s\t%s' "$(printf '%s' "$sums" | git hash-object -w --stdin)" "state.sha256")"$'\n'
+          rc=0; git ls-remote --exit-code --heads origin contest-data >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
+            git fetch --quiet --depth=1 origin contest-data
+            if git cat-file -e FETCH_HEAD:contest.json.enc 2>/dev/null && [ "$(git show FETCH_HEAD:state.sha256 2>/dev/null)" = "$(printf '%s' "$sums")" ]; then
+              echo "Backup already up to date."; exit 0
+            fi
           elif [ "$rc" != 2 ]; then echo "::error::Could not reach the contest-data backup branch."; exit 1; fi
-          if [ -n "$parent" ] && [ "$(git rev-parse "$parent^{tree}")" = "$tree" ]; then echo "Backup already up to date."; exit 0; fi
-          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Pick'em standings backup (run ${{ github.run_id }})")
-          git push --quiet origin "$commit:refs/heads/contest-data"   # plain push: never forced, never main
-          echo "Standings backed up to the contest-data branch."
+          tree=$(printf '%s' "$entries" | git mktree)
+          commit=$(git commit-tree "$tree" -m "Pick'em standings backup, encrypted (run ${{ github.run_id }})")
+          git push --quiet --force origin "$commit:refs/heads/contest-data"   # only this backup branch, never main
+          echo "Standings backed up (encrypted) to the contest-data branch."
