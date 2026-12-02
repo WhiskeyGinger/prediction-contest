@@ -5,8 +5,9 @@ channel whose name contains "dashboard", and edits the same messages every hour,
   1. 🩺 status: all scanners running, or how many are catching up (public wording, no internals);
   2. 📈 Kalshi picks: record and win % of every pick since RECORD_SINCE (all pick types) + the latest picks;
   3. 🐋 whale buys: the biggest $5K+ Kalshi buys in the last few hours;
-  4. 💼 smart money: insider-buy and Congress-trade track records (1 week / 30 / 90 days vs the S&P 500).
-Public data only: practice tests and Meme radar stay in their private channels. Read-only everywhere else.
+  4. 💼 smart money: insider-buy and Congress-trade track records (1 week / 30 / 90 days vs the S&P 500);
+  5. 🐸 Meme radar: paper results of the current version (alerts and graduates); the alerts stay in its private channel.
+Practice tests stay in their private channels. Read-only everywhere else.
 Message ids live in .state/dashboard.json (Actions cache, shared with the health check).
 """
 import datetime as dt
@@ -159,6 +160,50 @@ def _k(x):
     return '%.1fK' % (x / 1000) if x < 1e6 else '%.2fM' % (x / 1e6)
 
 
+MEME_ROWS = (('scoreboard', '🟢 Alerts'), ('graduate_scoreboard', '🎓 Graduates'))
+MEME_OLD = (('v1_scoreboard', 'alerts'), ('v1_graduate_scoreboard', 'graduates'))
+
+
+def meme_embed(summary):
+    """🐸 Meme radar's paper record for the current version (alerts and graduates), older versions as one note."""
+    if summary is None:
+        return {'title': '🐸 Meme radar · paper results', 'color': GOLD, 'description': 'Results are loading.'}
+    ver = summary.get('version') or ''
+    fields = []
+    for key, name in MEME_ROWS:
+        b = summary.get(key) or {}
+        if not b.get('trades'):
+            continue
+        val = record({'won': b.get('wins'), 'lost': b.get('losses'), 'open': b.get('open')})
+        if b.get('closed'):
+            val += '\nAvg %s per trade · %s' % (pct(b.get('avg_return') or 0), money(b.get('pnl') or 0))
+        fields.append({'name': name, 'value': val[:1024], 'inline': True})
+    lines = []
+    if not fields:
+        lines.append('No trades yet on the current rules. The radar is in strict safety mode, so few alerts is normal.')
+    old = ['%s %d–%d (%s)' % (n, b.get('wins', 0), b.get('losses', 0), money(b.get('pnl') or 0))
+           for k, n in MEME_OLD for b in [summary.get(k) or {}] if b.get('closed')]
+    if old:
+        lines.append('_Earlier version (v1): %s._' % ', '.join(old))
+    lines.append('$10 paper trades %s. Meme coins are very risky; this is a test, not advice.' %
+                 (summary.get('version_text') or 'on each alert'))
+    emb = {'title': '🐸 Meme radar · paper results%s' % (' (%s)' % ver if ver else ''), 'color': GOLD,
+           'description': '\n'.join(lines)[:4000]}
+    if fields:
+        emb['fields'] = fields
+    return emb
+
+
+def meme_json(http):
+    status, body, _ = http('https://raw.githubusercontent.com/%s/meme-radar/radar-data/summary.json' % OWNER, timeout=15)
+    if status != 200:
+        return None
+    try:
+        return json.loads(body.decode())
+    except ValueError:
+        return None
+
+
 def track_block(ledger, noun):
     if ledger is None:
         return 'Loading.'
@@ -245,11 +290,13 @@ def main(now=None, env=os.environ, http=None, state_path=STATE, health_path=HEAL
     whales = gh_json(http, 'Kalshi-Formula-6', 'reports/whales-report.json', 'research-data')
     insider = gh_json(http, 'insider-buys', 'track.json', 'data')
     congress = gh_json(http, 'congress-trades', 'track.json', 'data')
+    meme = meme_json(http)
     boards = [
         ('status', status_embed(hstate, now)),
         ('kalshi', kalshi_embed(trades if isinstance(trades, list) else None, chans.get('kalshi-picks'))),
         ('whales', whale_embed(whales, now, chans.get('whale-buys'))),
         ('money', money_embed(insider, congress, chans.get('insider-buys'), chans.get('congress-trades'))),
+        ('meme', meme_embed(meme)),
     ]
     try:
         state = json.loads(state_path.read_text())
