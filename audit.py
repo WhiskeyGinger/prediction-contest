@@ -16,7 +16,7 @@ def main():
          'has_icon':bool(guild.get('icon')),'has_banner':bool(guild.get('banner')),'has_splash':bool(guild.get('splash')),
          'system_channel':guild.get('system_channel_id'),'rules_channel':guild.get('rules_channel_id')}
     roles={r['id']:r for r in api('GET','/guilds/%s/roles'%gid)}
-    out['roles']=[{'name':r['name'],'pos':r['position'],'managed':r.get('managed'),'perms':bits(r['permissions']),'color':r.get('color'),'hoist':r.get('hoist')} for r in sorted(roles.values(),key=lambda r:-r['position'])]
+    out['roles']=[{'name':r['name'],'id':r['id'],'pos':r['position'],'managed':r.get('managed'),'perms':bits(r['permissions']),'color':r.get('color'),'hoist':r.get('hoist')} for r in sorted(roles.values(),key=lambda r:-r['position'])]
     chans=api('GET','/guilds/%s/channels'%gid); byid={c['id']:c for c in chans}
     def who(i): return roles[i]['name'] if i in roles else 'member:'+i
     out['channels']=[]
