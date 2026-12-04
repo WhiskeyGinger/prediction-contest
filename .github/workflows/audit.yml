@@ -1,0 +1,15 @@
+name: Server snapshot
+# Read-only look at the Discord server (channels, sections, permissions, roles, onboarding) for a review. Changes nothing.
+# The bot only sees private channels while it has Administrator.
+on:
+  workflow_dispatch:
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Snapshot
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: python3 audit.py

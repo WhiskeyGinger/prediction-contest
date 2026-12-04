@@ -73,5 +73,52 @@ class Plan(unittest.TestCase):
         self.assertEqual(dash['permission_overwrites'][0]['deny'], str(L.SEND))
 
 
+class Lab(unittest.TestCase):
+    def priv(self, cid, name, parent='p1'):
+        return {'id': cid, 'name': name, 'type': 0, 'parent_id': parent,
+                'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)}]}
+
+    def test_lab_name(self):
+        self.assertEqual(L.lab_name('🪤-resting-orders'), '🪤┃resting-orders')
+        self.assertEqual(L.lab_name('🩺┃system-status'), '🩺┃system-status')
+        self.assertEqual(L.lab_name('meme-radar'), 'meme-radar')
+
+    def test_private_channels_go_to_lab_public_extras_stay(self):
+        cs = chans() + [self.priv('x1', '🪤-resting-orders'), self.priv('x2', 'system-status'),
+                        {'id': 'x3', 'name': 'random-public', 'type': 0, 'parent_id': 'p1', 'permission_overwrites': []}]
+        lay = L.full_layout(cs, 'g')
+        self.assertEqual(lay[-1][1], L.LAB)
+        self.assertEqual(sorted(lay[-1][2]), [('x1', '🪤┃resting-orders'), ('x2', 'system-status')])
+        steps = L.plan(cs, lay)
+        self.assertIn(('create_category', L.LAB), steps)
+        self.assertIn(('rename', 'x1', '🪤-resting-orders', '🪤┃resting-orders'), steps)
+        self.assertFalse(any(s[1] == 'x3' for s in steps if len(s) > 1))
+
+    def test_no_private_channels_no_lab(self):
+        self.assertNotIn(L.LAB, [c[1] for c in L.full_layout(chans(), 'g')])
+
+    def test_apply_makes_lab_private_and_graduates_hook(self):
+        calls = []
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path == '/users/@me/guilds': return [{'id': 'g'}]
+            if method == 'GET' and path.endswith('/channels'): return chans() + [self.priv('x1', '🪤-resting-orders')]
+            if path == '/users/@me': return {'id': 'b'}
+            if '/members/' in path: return {'roles': ['r']}
+            if path.endswith('/roles'): return [{'id': 'g', 'permissions': '0'}, {'id': 'r', 'permissions': str(8), 'managed': True}]
+            if path.endswith('/webhooks') and method == 'GET': return []
+            if path.endswith('/webhooks'): return {'id': 'h', 'token': 'secret'}
+            if method == 'POST': return {'id': 'new%d' % len(calls)}
+            return {}
+        self.assertEqual(L.main(env={'DISCORD_BOT_TOKEN': 't', 'MODE': 'apply', 'OWNER_ID': 'u'}, api=api), 0)
+        lab = [c for c in calls if c[0] == 'POST' and (c[2] or {}).get('name') == L.LAB][0][2]
+        self.assertEqual(lab['permission_overwrites'][0], {'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)})
+        grad = [c for c in calls if c[0] == 'POST' and (c[2] or {}).get('name') == '🎓┃graduates'][0][2]
+        self.assertEqual(grad['permission_overwrites'][0]['deny'], str(L.SEND))
+        dm = [c for c in calls if c[0] == 'POST' and c[1].startswith('/channels/') and c[1].endswith('/messages')]
+        self.assertEqual(len(dm), 1)
+        self.assertIn('DISCORD_GRADUATES_WEBHOOK', dm[0][2]['content'])
+
+
 if __name__ == '__main__':
     unittest.main()
