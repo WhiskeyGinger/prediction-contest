@@ -1,6 +1,7 @@
 name: Server layout
 # One-time Discord channel cleanup (layout.py). plan = show what would change; apply = do it (the bot needs Manage
-# Channels for apply; you can turn it off again afterwards). Safe to run twice: done steps are skipped.
+# Channels for apply, and Administrator to see and move the private channels into 🔒 LAB; you can turn both off again
+# afterwards). Safe to run twice: done steps are skipped.
 on:
   workflow_dispatch:
     inputs:
@@ -17,4 +18,5 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           MODE: ${{ inputs.mode || 'plan' }}
+          OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
         run: python3 layout.py
