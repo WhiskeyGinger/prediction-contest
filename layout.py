@@ -53,7 +53,8 @@ LAYOUT = [
         ('1575711604778205324', '🎰┃lottery-value')]),
     (None, '━━ 🐸 CRYPTO ━━', [
         ('NEW:graduates', '🎓┃graduates'),
-        ('1578611799551377459', '🕵️┃rug-wallets')]),
+        ('1578611799551377459', '🕵️┃rug-wallets'),
+        ('1578908549679939625', '🧠┃smart-money')]),
     ('1575721416286797855', '━━ 💬 COMMUNITY ━━', [
         ('1575721873210343495', '💬┃general-chat'),
         ('1575722248491245648', '🗣️┃pick-talk'),
@@ -72,7 +73,7 @@ PRIVATE_SECTIONS = [
 ]
 PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 # Public channels that must be read-only for members (they can view, read history and react, not type).
-READ_ONLY = {'1578611799551377459'}
+READ_ONLY = {'1578611799551377459', '1578908549679939625'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
