@@ -1,5 +1,5 @@
 name: Practice channel
-# Makes a private Kalshi practice-test channel + webhook and DMs the webhook link to the owner (practice_channel.py).
+# Makes a private practice/test channel + webhook (Kalshi tests by default; any repo via like/repo) and DMs the webhook link to the owner (practice_channel.py).
 # plan = show what would happen; apply = do it (give the bot Administrator for a minute first). Safe to rerun.
 on:
   workflow_dispatch:
@@ -16,6 +16,12 @@ on:
       emoji:
         description: channel emoji
         default: ⭐
+      like:
+        description: existing private channel to copy (category + privacy)
+        default: resting-orders
+      repo:
+        description: GitHub repo the DM says to save the secret in
+        default: Kalshi-Formula-6
 jobs:
   channel:
     runs-on: ubuntu-latest
@@ -30,5 +36,6 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           SECRET: ${{ inputs.secret }}
           EMOJI: ${{ inputs.emoji }}
-          LIKE: resting-orders
+          LIKE: ${{ inputs.like || 'resting-orders' }}
+          REPO: ${{ inputs.repo || 'Kalshi-Formula-6' }}
         run: python3 practice_channel.py
