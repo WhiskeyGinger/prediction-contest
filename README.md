@@ -83,7 +83,7 @@ and win % since Dec 2 by pick type, latest picks), 🐋 biggest Kalshi buys righ
 ## 🗂️ Server layout (one-time)
 `layout.yml` / `layout.py`, run by hand: mode `plan` prints the changes, `apply` makes them (bot needs Manage Channels).
 Emoji-prefixed names (`📈┃kalshi-picks`), divider sections (START HERE, KALSHI, SMART MONEY, SPORTS, FREEBIES,
-COMMUNITY, plus 🐸 CRYPTO with 🎓┃graduates and a private 🔒 LAB at the bottom for every private test channel), a clean order,
+COMMUNITY, plus 🐸 CRYPTO with 🎓┃graduates and 🕵️┃rug-wallets, and private 🏠 PERSONAL, 🧪 TEST LAB and 🛠️ ADMIN sections at the bottom), a clean order,
 and the 📊┃dashboard channel. Give the bot Administrator for the run so it can see the private channels; if #graduates has no
 webhook, it adds one and DMs you the link to save in meme-radar as `DISCORD_GRADUATES_WEBHOOK`. `audit.yml` (Server snapshot)
 prints a read-only snapshot of the server. Matched by channel ID; webhooks keep working; safe to rerun.
