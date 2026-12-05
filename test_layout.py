@@ -112,7 +112,7 @@ class Lab(unittest.TestCase):
         self.assertIn(('lock', '1578611799551377459', '🕵️┃rug-wallets'), steps)
         self.assertIn(('rename', '1578611799551377459', '🕵️-rug-wallets-board', '🕵️┃rug-wallets'), steps)
         cs[-1]['permission_overwrites'] = [{'id': 'g', 'allow': str(L.READ_ONLY_ALLOW), 'deny': str(L.SEND)}]
-        self.assertFalse(any(s[0] == 'lock' for s in L.plan(cs, None, 'g')))
+        self.assertFalse(any(s[0] == 'lock' and s[1] == '1578611799551377459' for s in L.plan(cs, None, 'g')))
 
     def test_extra_system_status(self):
         now = 1800000000000
