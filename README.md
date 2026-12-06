@@ -121,10 +121,18 @@ the bot. `PICKEM_REWARDS=off` turns it off. Failures never block the results pos
 ## 🤖 Personal assistant (private)
 
 `assistant.py` runs your private **#my-assistant** channel (only you and the bot can see it). Talk to it like a person:
-questions (Claude API + web search), reminders that ping you, to-dos, bills, birthdays and notes. Every morning at 7 AM
-Central it posts a briefing: weather in Indiahoma, today's reminders, bills/dates in the next week, to-dos and your teams'
-games. The starter starts it in every 15-minute slot and each run stays on ~13.5 minutes, so replies come in seconds.
+questions (Claude API + web search), reminders that ping you, to-dos, bills (pay links, paid/unpaid tracking), birthdays,
+packages and notes. It also:
 
-Nothing personal lives in this public repo or its logs: your lists are kept in a JSON file attached to the assistant's
-memory message inside the private channel. Needs the `ANTHROPIC_API_KEY` secret for the AI brain (lists, reminders and
-the briefing work without it). Optional variable `ASSISTANT_MODEL` (default `claude-sonnet-5-5`).
+- reads your **Google Calendar** (secret iCal link, `assistant_cal.py`) and warns about clashes,
+- reads **Gmail** read-only over IMAP with an app password (`assistant_mail.py`): bills, payment confirmations, shipping
+  updates and appointments are added by themselves,
+- posts a **7 AM briefing** and a **Sunday 6 PM week-ahead**,
+- **nudges**: events and your teams' games 30 min ahead, hard-freeze warnings, National Weather Service alerts for
+  Indiahoma, bills due tomorrow (6 PM) and bills with no payment seen the morning after,
+- keeps a **long-term memory**: older chat is folded into a short summary instead of forgotten.
+
+It never pays, buys or sends anything. Logins you paste in the channel (calendar link, Gmail address + app password,
+Claude key) are saved as encrypted GitHub secrets (needs `SECRETS_TOKEN` or `STARTER_TOKEN` with Secrets: write) and your
+message is deleted. Nothing personal lives in this public repo or its logs: your lists are in a JSON file attached to
+the assistant's memory message inside the private channel. Optional variable `ASSISTANT_MODEL` (default `claude-sonnet-5-5`).

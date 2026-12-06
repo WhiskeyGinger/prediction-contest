@@ -12,10 +12,17 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+      - name: Install the secret-encryption library (to save logins you paste)
+        run: pip install --quiet pynacl
       - name: Assistant
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GOOGLE_CALENDAR_ICS: ${{ secrets.GOOGLE_CALENDAR_ICS }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          SECRETS_TOKEN: ${{ secrets.SECRETS_TOKEN }}
+          STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
           ASSISTANT_MODEL: ${{ vars.ASSISTANT_MODEL }}
           RUN_MINUTES: '13.5'
