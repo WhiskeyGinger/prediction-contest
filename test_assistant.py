@@ -60,6 +60,7 @@ class FakeDiscord:
                          {'id': '11', 'type': 0, 'name': '🩺┃system-status', 'parent_id': '99'}]
         self.files, self.posts, self.created, self.deleted, self.perms = {}, [], None, [], []
         self.next, self.inbox = 1000, []
+        self.reacted, self.reactions = [], {}
         self.bot_perms = 8                       # Administrator unless a test says otherwise
         self.refuse_parent = False
 
@@ -68,6 +69,8 @@ class FakeDiscord:
 
     def __call__(self, method, path, body=None):
         if path == '/users/@me': return {'id': 'BOT'}
+        if '/reactions/' in path and method == 'PUT': self.reacted.append(path); return {}
+        if '/reactions/' in path and method == 'GET': return self.reactions.get(path.split('/messages/')[1].split('/')[0], [])
         if path == '/users/@me/guilds': return [{'id': 'G'}]
         if path == '/guilds/G/channels' and method == 'GET': return self.channels
         if path == '/guilds/G': return {'owner_id': 'OWNER'}
@@ -394,7 +397,7 @@ class Loop(unittest.TestCase):
                     'pay_link': 'https://oge.com/pay'}}]}
             return {'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': '💵 OG&E electric $120.44 due Dec 15'}]}
         ctx = make_ctx(self.d, env={'ANTHROPIC_API_KEY': 'k', 'GMAIL_ADDRESS': 'a@gmail.com', 'GMAIL_APP_PASSWORD': 'abcd'},
-                       ask=ask, mail=lambda a, p, last: (8, mails))
+                       ask=ask, mail=lambda a, p, last, **k: (8, mails))
         self.tick(ctx=ctx)
         self.assertEqual(self.state['dates'][0]['pay_link'], 'https://oge.com/pay')
         self.assertEqual(self.state['mail_uid'], 8)
@@ -408,6 +411,103 @@ class Loop(unittest.TestCase):
         self.tick()
         self.assertEqual(self.d.posts[0]['content'], '<@OWNER> ⏰ take the trash out')
         self.assertEqual(self.d.posts[0]['allowed_mentions'], {'users': ['OWNER']})
+
+
+class Emails(unittest.TestCase):
+    def setUp(self):
+        self.d = FakeDiscord()
+        self.ch, _, _, self.state = A.ensure_channel(self.d, 'OWNER', 'BOT', self.d.fetch)
+        self.state['flags']['setup_posted'] = True; self.state['briefing_day'] = NOW.date().isoformat()
+        self.sent = []
+        self.ctx = make_ctx(self.d, env={'ANTHROPIC_API_KEY': 'k', 'GMAIL_ADDRESS': 'me@gmail.com', 'GMAIL_APP_PASSWORD': 'abcd'},
+                            ask=self.ask, send=lambda *a: self.sent.append(a),
+                            mail=lambda a, p, last, **k: (last, []))
+        self.ctx.cache['mail'] = None
+        self.state['mail_at'] = NOW.isoformat()
+
+    def ask(self, key, model, system, msgs, tools=None, max_tokens=1500):
+        if isinstance(msgs[-1]['content'], str) and ('email' in msgs[-1]['content'] or 'exam' in msgs[-1]['content']):
+            return {'stop_reason': 'tool_use', 'content': [{'type': 'tool_use', 'id': 'e1', 'name': 'draft_email', 'input': {
+                'to': 'info@completeeyecare.example', 'subject': 'Appointment request', 'body': 'Hi, I would like an exam. Thanks'}}]}
+        return {'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': "Here's the draft."}]}
+
+    def tick(self, mid, text, now=NOW):
+        self.d.inbox.append(owner_msg(mid, text))
+        A.tick(self.d, self.ch, 'OWNER', self.state, now, self.ctx)
+
+    def test_draft_needs_check_to_send(self):
+        self.tick(5000, 'ask complete eye care for an exam next week')
+        drafts = [p for p in self.d.posts if p.get('embeds') and 'Draft email' in p['embeds'][0]['title']]
+        self.assertEqual(len(drafts), 1)
+        self.assertIn('info@completeeyecare.example', drafts[0]['embeds'][0]['description'])
+        self.assertEqual(len(self.d.reacted), 2)                              # ✅ and ❌ added for one tap
+        self.assertEqual(self.sent, [])
+        self.tick(5001, 'yes')                                                # ambiguous: never sends
+        self.assertEqual(self.sent, [])
+        self.tick(5002, '✅')
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.sent[0][2:4], ('info@completeeyecare.example', 'Appointment request'))
+        self.assertIn('📤 Sent', self.d.posts[-1]['content'])
+        self.assertEqual(self.state['drafts'], [])
+        self.assertEqual(self.state['sent_mail'][0]['to'], 'info@completeeyecare.example')
+
+    def test_tap_reaction_to_send_and_cancel(self):
+        self.tick(5000, 'email the eye doctor')
+        mid = self.state['drafts'][0]['msg']
+        self.d.reactions[mid] = [{'id': 'BOT'}]
+        A.tick(self.d, self.ch, 'OWNER', self.state, NOW, self.ctx)
+        self.assertEqual(self.sent, [])                                      # the bot's own reaction doesn't count
+        self.d.reactions[mid] = [{'id': 'BOT'}, {'id': 'OWNER'}]
+        A.tick(self.d, self.ch, 'OWNER', self.state, NOW, self.ctx)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_cancel(self):
+        self.tick(5000, 'email the eye doctor')
+        self.tick(5001, 'cancel')
+        self.assertEqual((self.sent, self.state['drafts']), ([], []))
+
+    def test_without_gmail_keeps_draft(self):
+        self.ctx.gmail = ('', '')
+        self.tick(5000, 'email the eye doctor'); self.tick(5001, 'send')
+        self.assertEqual(self.sent, []); self.assertEqual(len(self.state['drafts']), 1)
+        self.assertIn('Gmail isn', self.d.posts[-1]['content'])
+
+    def test_bad_address_rejected_and_daily_cap(self):
+        self.assertIn('error', A.run_tool(self.state, 'draft_email', {'to': 'call them', 'subject': 's', 'body': 'b'}))
+        self.state['sent_mail'] = [{'to': 'x@y.com', 'date': NOW.isoformat()}] * A.MAX_SENDS_PER_DAY
+        self.tick(5000, 'email the eye doctor'); self.tick(5001, '✅')
+        self.assertEqual(self.sent, []); self.assertIn('more than', self.d.posts[-1]['content'])
+
+    def test_old_drafts_expire(self):
+        self.state['drafts'] = [{'id': 1, 'to': 'a@b.com', 'subject': 's', 'body': 'b', 'msg': '1', 'created': '2026-12-01T10:00'}]
+        A.tick(self.d, self.ch, 'OWNER', self.state, NOW, self.ctx)
+        self.assertEqual(self.state['drafts'], [])
+
+    def test_replies_always_read(self):
+        raw = b'From: Front Desk <info@eye.example>\r\nSubject: Re: hi\r\n\r\nWe can do Tuesday at 3.'
+
+        class Box:
+            def __init__(self, *a): pass
+            def login(self, *a): pass
+            def select(self, *a, **k): pass
+            def uid(self, cmd, *a):
+                if cmd == 'search': return 'OK', [b'9']
+                return 'OK', [(b'9 (BODY[] {1}', raw), b')']
+            def logout(self): pass
+        self.assertEqual(MAIL.fetch_new('a@gmail.com', 'p', 8, imap=Box)[1], [])              # not bill-like: skipped
+        got = MAIL.fetch_new('a@gmail.com', 'p', 8, imap=Box, always_from={'info@eye.example'})[1]
+        self.assertIn('Tuesday at 3', got[0]['text'])
+
+    def test_smtp_send(self):
+        calls = []
+
+        class S:
+            def __init__(self, host, port, timeout=0): calls.append((host, port))
+            def login(self, a, p): calls.append('login')
+            def send_message(self, m): calls.append((m['To'], m['Subject'], m.get_content().strip()))
+            def quit(self): pass
+        MAIL.send('me@gmail.com', 'pw', 'x@y.com', 'Hi', 'Body', smtp=S)
+        self.assertEqual(calls, [('smtp.gmail.com', 465), 'login', ('x@y.com', 'Hi', 'Body')])
 
 
 class Chunks(unittest.TestCase):

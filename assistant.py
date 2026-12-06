@@ -4,8 +4,10 @@ Started by the starter in every 15-minute slot; each run stays on ~13.5 minutes 
 seconds, so replies come in seconds. It:
   * answers anything you write there (Claude API + web search), keeps the conversation and a long-term memory,
   * keeps your to-dos, reminders, bills (with pay links and "paid" tracking), birthdays, notes and packages,
-  * reads your Google Calendar (secret iCal link) and Gmail (app password, read-only): bills, payment confirmations,
-    shipping updates and appointments are picked up by themselves,
+  * reads your Google Calendar (secret iCal link) and Gmail (app password): bills, payment confirmations,
+    shipping updates, appointments and replies to your emails are picked up by themselves,
+  * drafts emails for you (e.g. appointment requests) and sends one ONLY after you approve that exact draft (reply ✅ or
+    tap the ✅ reaction); at most 10 a day, drafts expire after 48 hours,
   * posts a 7 AM briefing and a Sunday 6 PM week-ahead,
   * nudges you: reminders, events and tip-offs 30 min before, freeze warnings, National Weather Service alerts for your
     town, bills due tomorrow and bills that look unpaid.
@@ -13,7 +15,7 @@ seconds, so replies come in seconds. It:
 Privacy: this repo is public, so NOTHING personal is stored here or printed in the log (only counts). Your lists live in
 a JSON file attached to the assistant's "memory" message inside the private channel (its id is in the channel topic).
 Logins you paste into the channel (calendar link, Gmail app password, Claude key) are saved as encrypted GitHub secrets
-and your message is deleted. It never pays, buys or sends anything.
+and your message is deleted. It never pays or buys anything, and sends nothing you haven't approved.
 
 Secrets: DISCORD_BOT_TOKEN, ANTHROPIC_API_KEY, GOOGLE_CALENDAR_ICS, GMAIL_ADDRESS, GMAIL_APP_PASSWORD; SECRETS_TOKEN or
 STARTER_TOKEN (to save pasted secrets). Variables: STATUS_PING_USER_ID, ASSISTANT_MODEL (default claude-sonnet-5-5).
@@ -25,6 +27,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from zoneinfo import ZoneInfo
@@ -47,7 +50,13 @@ WEEK_AHEAD = (6, 18)          # Sunday (weekday 6) at 6 PM
 BILL_NUDGE_HOUR = 18          # "due tomorrow" heads-up
 FREEZE_HOUR, FREEZE_F = 15, 28
 MODEL = 'claude-sonnet-5-5'
-HISTORY, KEEP_RECENT = 30, 14  # when the chat passes 30 messages, older ones are folded into long-term memory
+HISTORY, KEEP_RECENT = 30, 14
+MAX_SENDS_PER_DAY = 10
+DRAFT_HOURS = 48
+EMAIL_RE = re.compile(r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$')
+# Only unmistakable approvals count (a plain "yes" could be answering something else, so it never sends an email).
+APPROVE_RE = re.compile(r'^\s*(?:✅|☑️|✔️|send|send it|send the email|approve|approved)\s*(?:#?\s*(\d+))?\s*[.!]*\s*$', re.I)
+CANCEL_RE = re.compile(r'^\s*(?:❌|✖️|cancel|cancel it|don\'?t send|do not send)\s*(?:#?\s*(\d+))?\s*[.!]*\s*$', re.I)
 COLOR = 0x2ECC71
 
 VIEW, SEND, EMBED, ATTACH, HISTORY_PERM, REACT, MANAGE_MSG = 1 << 10, 1 << 11, 1 << 14, 1 << 15, 1 << 16, 1 << 6, 1 << 13
@@ -145,7 +154,7 @@ def chunks(text, size=1900):
 
 class Ctx:
     """Per-run settings, outside services and short-lived caches (never saved)."""
-    def __init__(self, env=None, fetch=fetch_json, fetch_text=fetch_text, ask=None, mail=None, save_secret=None):
+    def __init__(self, env=None, fetch=fetch_json, fetch_text=fetch_text, ask=None, mail=None, save_secret=None, send=None):
         env = env or {}
         self.key = (env.get('ANTHROPIC_API_KEY') or '').strip()
         self.model = (env.get('ASSISTANT_MODEL') or '').strip() or MODEL
@@ -155,6 +164,7 @@ class Ctx:
         self.fetch, self.fetch_text = fetch, fetch_text
         self.ask = ask or ask_claude
         self.mail = mail or assistant_mail.fetch_new
+        self.send = send or assistant_mail.send
         self.save_secret = save_secret or default_save_secret
         self.cache = {}
 
@@ -178,7 +188,7 @@ def default_save_secret(token, name, value):
 def blank_state():
     return {'v': 2, 'last_id': '0', 'next_id': 1, 'todos': [], 'reminders': [], 'dates': [], 'notes': [], 'packages': [],
             'history': [], 'long_memory': '', 'briefing_day': '', 'week_day': '', 'sent': {}, 'mail_uid': 0,
-            'mail_at': '', 'flags': {}}
+            'mail_at': '', 'drafts': [], 'sent_mail': [], 'flags': {}}
 
 
 def new_id(state):
@@ -294,7 +304,8 @@ def welcome_embed():
         '• **To-dos**: "add oil change to my list", "what\'s on my list?", "done with the oil change"\n'
         '• **Bills & dates**: "electric bill is due the 15th every month", "paid the electric", "Mom\'s birthday is March 3"\n'
         '• **Packages**: "track 1Z999AA10123456784, it\'s the new controller"\n'
-        '• **Notes**: "remember my truck takes 5W-30"\n\n'
+        '• **Notes**: "remember my truck takes 5W-30"\n'
+        '• **Emails**: "ask Complete Eye Care for an eye exam next week". I draft it, you reply ✅ and only then I send it\n\n'
         'I post your briefing every morning at 7 and a week-ahead every Sunday at 6 PM, and I nudge you before events, '
         'games, bills, freezes and weather alerts in %s.\n'
         '_This message is my memory: please don\'t delete it._' % TOWN['name'])}
@@ -466,6 +477,15 @@ TOOLS = [
          'id': {'type': 'integer'}, 'status': {'type': 'string'}, 'eta': {'type': 'string'},
          'delivered': {'type': 'boolean'}}, 'required': ['id', 'status']}},
     {'name': 'remove_package', 'description': 'Stop tracking packages by id.', 'input_schema': IDS},
+    {'name': 'draft_email', 'description': (
+        'Prepare an email from the user\'s Gmail (e.g. an appointment request to an office). It is NOT sent: it is shown '
+        'to the user, who must approve it with ✅. Never say an email was sent. Find the recipient\'s real address with web '
+        'search first (official site); if you cannot find one, give the phone number instead of guessing. Write it as the '
+        'user, short and polite, signed with their name and phone number; ask them for those first if you don\'t know them.'),
+     'input_schema': {'type': 'object', 'properties': {
+         'to': {'type': 'string'}, 'subject': {'type': 'string'}, 'body': {'type': 'string'},
+         'replaces': {'type': 'integer', 'description': 'id of an earlier draft this revision replaces'}},
+         'required': ['to', 'subject', 'body']}},
     {'name': 'save_note', 'description': 'Remember a fact about the user\'s life for later (sizes, preferences, numbers they give).',
      'input_schema': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}},
     {'name': 'remove_note', 'description': 'Forget notes by id.', 'input_schema': IDS},
@@ -548,6 +568,15 @@ def run_tool(state, name, args, today=None):
     if name == 'remove_package':
         n = len(state['packages']); state['packages'] = [p for p in state['packages'] if p['id'] not in ids]
         return 'removed %d' % (n - len(state['packages']))
+    if name == 'draft_email':
+        to = (args.get('to') or '').strip()
+        if not EMAIL_RE.match(to): return 'error: "%s" is not an email address' % to[:80]
+        if args.get('replaces'):
+            state['drafts'] = [d for d in state['drafts'] if d['id'] != args['replaces']]
+        i = new_id(state)
+        state['drafts'].append({'id': i, 'to': to, 'subject': (args.get('subject') or '')[:200], 'body': (args.get('body') or '')[:4000],
+                                'created': dt.datetime.now(CT).isoformat(timespec='minutes'), 'msg': ''})
+        return 'draft #%d saved and will be shown to the user for approval. It is NOT sent until they reply ✅.' % i
     if name == 'save_note':
         i = new_id(state); state['notes'].append({'id': i, 'text': args['text'][:500]}); return 'saved note #%d' % i
     if name == 'remove_note':
@@ -583,7 +612,8 @@ def system_prompt(state, now, ctx=None):
         'keep their to-dos, reminders, bills/dates, packages and notes; when they mention something to remember or a time, '
         'act on it and confirm in one line (resolve "Tuesday", "tomorrow", "in 2 hours" to an exact local time; default '
         '9:00 AM if only a day is given). When they say they paid a bill, use mark_paid. You cannot pay bills, buy things '
-        'or send messages for them; if asked, say so and offer reminders, pay links or autopay advice instead. Use web '
+        'for them; if asked, say so and offer reminders, pay links or autopay advice instead. You can draft emails with '
+        'draft_email (the user approves each one with ✅ before it goes out; say "here\'s the draft" never "sent"). Use web '
         'search for anything current (prices, news, hours, scores, weather beyond today). For money, legal or health '
         'questions give useful facts and say when a professional should weigh in. Watch for calendar clashes and mention them.\n\n'
         'Long-term memory of earlier conversations:\n%s\n\nTheir calendar (next 8 days):\n%s\n\n'
@@ -719,7 +749,7 @@ def setup_text(ctx):
         steps.append('**📅 Google Calendar**: on a computer open calendar.google.com → ⚙️ Settings → click your calendar '
                      'under "Settings for my calendars" → scroll to **Secret address in iCal format** → copy it and paste it here.')
     if not all(ctx.gmail):
-        steps.append('**📧 Gmail** (read-only; I never send, delete or mark anything): open myaccount.google.com/apppasswords '
+        steps.append('**📧 Gmail** (I never delete or mark anything, and only send emails you approve with ✅): open myaccount.google.com/apppasswords '
                      '(needs 2-Step Verification on) → name it "assistant" → Create. Paste here your Gmail address and the '
                      '16-letter password in one message, like `me@gmail.com abcd efgh ijkl mnop`.')
     if not steps: return None
@@ -936,7 +966,8 @@ def check_mail(state, now, ctx):
     """Read new bill/shipping/appointment mail and act on it. Returns a short note for the user, or None."""
     if not (ctx.key and all(ctx.gmail)): return None
     try:
-        last, mails = ctx.mail(ctx.gmail[0], ctx.gmail[1], state['mail_uid'])
+        recent = {x['to'] for x in state['sent_mail']}
+        last, mails = ctx.mail(ctx.gmail[0], ctx.gmail[1], state['mail_uid'], always_from=recent)
     except Exception as e:
         log('mail check failed:', type(e).__name__)
         if once(state, 'mailfail:' + now.date().isoformat(), now):
@@ -953,12 +984,110 @@ def check_mail(state, now, ctx):
         'one is there; autopay true if the email says it will be paid automatically), payment confirmations '
         '(mark_paid on the matching bill), orders/shipping/delivery updates (track_package or update_package; '
         'delivered=true when delivered), and appointments/reservations (add_date kind appointment, plus add_reminder a day '
-        'before at 6 PM). Ignore marketing, newsletters and anything else. Never invent amounts or dates. Then write one '
-        'short line per thing you did, starting with an emoji (💵 📦 ✅ 📅). If you did nothing, reply exactly NONE.\n\n'
-        'What is tracked now:\n%s' % (now.strftime('%A %B %d %Y'), summary(state, now.date())))
+        'before at 6 PM). Emails from someone the user recently emailed (%s) are replies: always report them in a line '
+        'starting with 📨 that says who replied and what they need or offer (e.g. times offered, what to bring), and if an '
+        'appointment is confirmed add it as above. Ignore marketing, newsletters and anything else. Never invent amounts '
+        'or dates. Then write one short line per thing you did or reply you saw, starting with an emoji (💵 📦 ✅ 📅 📨). '
+        'If there is nothing, reply exactly NONE.\n\n'
+        'What is tracked now:\n%s' % (now.strftime('%A %B %d %Y'), ', '.join(sorted({x['to'] for x in state['sent_mail']})) or 'nobody',
+                                     summary(state, now.date())))
     text, err = tool_loop(state, ctx, system, [{'role': 'user', 'content': body}], MAIL_TOOLS, now.date())
     if err or not text or text.strip().upper().startswith('NONE'): return None
     return '📧 **From your email:**\n' + text
+
+
+# --- emails you approve ------------------------------------------------------------------------------------------------
+CHECK, CROSS = '✅', '❌'
+
+
+def draft_embed(d):
+    return {'title': '📝 Draft email #%d (not sent yet)' % d['id'], 'color': 0xF1C40F,
+            'description': ('**To:** %s\n**Subject:** %s\n\n%s' % (d['to'], d['subject'], d['body']))[:4000],
+            'footer': {'text': 'Reply ✅ or tap ✅ to send it from your Gmail · ❌ to cancel · or tell me what to change'}}
+
+
+def post_drafts(api, ch, state):
+    for d in state['drafts']:
+        if d.get('msg'): continue
+        m = post(api, ch, '', embeds=[draft_embed(d)])
+        d['msg'] = m.get('id', '')
+        for emoji in (CHECK, CROSS):                  # one-tap approve / cancel (skipped if the bot can't react)
+            try: api('PUT', '/channels/%s/messages/%s/reactions/%s/@me' % (ch['id'], d['msg'], urllib.parse.quote(emoji)))
+            except RuntimeError: break
+
+
+def sends_today(state, now):
+    return sum(1 for x in state['sent_mail'] if x.get('date', '')[:10] == now.date().isoformat())
+
+
+def send_draft(api, ch, state, ctx, d, now):
+    state['drafts'] = [x for x in state['drafts'] if x['id'] != d['id']]
+    if not all(ctx.gmail):
+        state['drafts'].append(d)
+        post(api, ch, '📧 I can\'t send yet: Gmail isn\'t connected. Paste your Gmail address and app password here first; '
+                      'draft #%d is kept.' % d['id']); return
+    if sends_today(state, now) >= MAX_SENDS_PER_DAY:
+        state['drafts'].append(d)
+        post(api, ch, '✋ That would be more than %d emails today, so I\'m holding draft #%d. Approve it again tomorrow.' % (MAX_SENDS_PER_DAY, d['id'])); return
+    try:
+        ctx.send(ctx.gmail[0], ctx.gmail[1], d['to'], d['subject'], d['body'])
+    except Exception as e:
+        log('send failed:', type(e).__name__)
+        state['drafts'].append(dict(d, msg=d.get('msg', '')))
+        post(api, ch, '⚠️ Gmail didn\'t accept draft #%d (%s). Nothing was sent; reply ✅ to try again.' % (d['id'], type(e).__name__)); return
+    state['sent_mail'] = [x for x in state['sent_mail'] if x.get('date', '') >= (now.date() - dt.timedelta(days=60)).isoformat()]
+    state['sent_mail'].append({'to': d['to'].lower(), 'subject': d['subject'][:120], 'date': now.isoformat(timespec='minutes')})
+    log('email sent (1)')
+    post(api, ch, '📤 Sent to **%s**: "%s". I\'ll tell you when they reply.' % (d['to'], d['subject']))
+
+
+def pick_draft(state, num):
+    pending = [d for d in state['drafts'] if d.get('msg')]
+    if num: return next((d for d in pending if d['id'] == int(num)), None)
+    return pending[-1] if pending else None
+
+
+def approval(api, ch, state, ctx, text, now):
+    """Handle '✅' / 'send 3' / '❌' replies to drafts. True when the message was one of those."""
+    if not state['drafts']: return False
+    for rx, go in ((APPROVE_RE, True), (CANCEL_RE, False)):
+        m = rx.match(text or '')
+        if not m: continue
+        d = pick_draft(state, m.group(1))
+        if not d:
+            post(api, ch, 'I don\'t have a draft #%s waiting.' % m.group(1)); return True
+        if go: send_draft(api, ch, state, ctx, d, now)
+        else:
+            state['drafts'] = [x for x in state['drafts'] if x['id'] != d['id']]
+            post(api, ch, '🗑️ Draft #%d cancelled. Nothing was sent.' % d['id'])
+        return True
+    return False
+
+
+def check_reactions(api, ch, owner, state, ctx, now):
+    """One-tap approval: you tapping ✅ (send) or ❌ (cancel) on a draft."""
+    for d in [x for x in state['drafts'] if x.get('msg')][-3:]:
+        for emoji, go in ((CHECK, True), (CROSS, False)):
+            try: users = api('GET', '/channels/%s/messages/%s/reactions/%s' % (ch['id'], d['msg'], urllib.parse.quote(emoji))) or []
+            except RuntimeError: continue
+            if isinstance(users, list) and any(isinstance(u, dict) and u.get('id') == owner for u in users):
+                if go: send_draft(api, ch, state, ctx, d, now)
+                else:
+                    state['drafts'] = [x for x in state['drafts'] if x['id'] != d['id']]
+                    post(api, ch, '🗑️ Draft #%d cancelled. Nothing was sent.' % d['id'])
+                break
+
+
+def expire_drafts(state, now):
+    keep = []
+    for d in state['drafts']:
+        try:
+            made = dt.datetime.fromisoformat(d['created'])
+            made = made if made.tzinfo else made.replace(tzinfo=CT)
+            old = (now - made).total_seconds() > DRAFT_HOURS * 3600
+        except (KeyError, ValueError): old = True
+        if not old: keep.append(d)
+    state['drafts'] = keep
 
 
 # --- main loop ----------------------------------------------------------------------------------------------------------
@@ -988,6 +1117,8 @@ def handle(api, ch, owner, state, msg, ctx, now):
     found = pasted_secrets(text)
     if found:
         handle_secrets(api, ch, msg, found, ctx); return          # never sent to the AI or kept in history
+    if not imgs and approval(api, ch, state, ctx, re.sub(r'<@!?\d+>', '', text), now):
+        return                                                    # approving/cancelling a draft is decided here, never by the AI
     text = re.sub(r'<@!?\d+>', '', text).strip()
     if ctx.key:
         try: api('POST', '/channels/%s/typing' % ch['id'])
@@ -1001,6 +1132,7 @@ def handle(api, ch, owner, state, msg, ctx, now):
     for i, part in enumerate(chunks(reply)):
         extra = {'message_reference': {'message_id': msg['id'], 'fail_if_not_exists': False}} if i == 0 else {}
         post(api, ch, part, **extra)
+    post_drafts(api, ch, state)
 
 
 def tick(api, ch, owner, state, now, ctx):
@@ -1018,6 +1150,9 @@ def tick(api, ch, owner, state, now, ctx):
         log('Week-ahead posted.')
     for text, ping in nudges(state, now, ctx):
         post(api, ch, text, ping_owner=owner if ping else None)
+    expire_drafts(state, now)
+    if state['drafts']:
+        check_reactions(api, ch, owner, state, ctx, now)
     if not state['flags'].get('setup_posted'):
         state['flags']['setup_posted'] = True
         t = setup_text(ctx)
@@ -1027,7 +1162,7 @@ def tick(api, ch, owner, state, now, ctx):
         state['mail_at'] = now.isoformat()
         note = check_mail(state, now, ctx)
         if note:
-            for part in chunks(note): post(api, ch, part, ping_owner=owner if '💵' in part else None)
+            for part in chunks(note): post(api, ch, part, ping_owner=owner if ('💵' in part or '📨' in part) else None)
     new = api('GET', '/channels/%s/messages?after=%s&limit=50' % (ch['id'], state['last_id'])) or []
     for msg in sorted(new, key=lambda m: int(m['id'])):
         state['last_id'] = msg['id']

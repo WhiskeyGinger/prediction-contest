@@ -130,9 +130,12 @@ packages and notes. It also:
 - posts a **7 AM briefing** and a **Sunday 6 PM week-ahead**,
 - **nudges**: events and your teams' games 30 min ahead, hard-freeze warnings, National Weather Service alerts for
   Indiahoma, bills due tomorrow (6 PM) and bills with no payment seen the morning after,
-- keeps a **long-term memory**: older chat is folded into a short summary instead of forgotten.
+- keeps a **long-term memory**: older chat is folded into a short summary instead of forgotten,
+- **drafts emails** for you (e.g. "ask Complete Eye Care for an exam next week") and sends one from your Gmail only after
+  you approve that exact draft: reply `✅` / `send` / `send 12`, or tap the ✅ reaction (`❌` / `cancel` drops it). A plain
+  "yes" never sends. At most 10 a day; drafts expire after 48 hours; replies from people you emailed are always reported.
 
-It never pays, buys or sends anything. Logins you paste in the channel (calendar link, Gmail address + app password,
+It never pays or buys anything and sends no email you haven't approved. Logins you paste in the channel (calendar link, Gmail address + app password,
 Claude key) are saved as encrypted GitHub secrets (needs `SECRETS_TOKEN` or `STARTER_TOKEN` with Secrets: write) and your
 message is deleted. Nothing personal lives in this public repo or its logs: your lists are in a JSON file attached to
 the assistant's memory message inside the private channel. Optional variable `ASSISTANT_MODEL` (default `claude-sonnet-5-5`).

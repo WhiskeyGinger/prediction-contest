@@ -1,13 +1,17 @@
-"""Read new Gmail messages over IMAP (Gmail app password; read-only, nothing is marked as read or changed).
+"""Gmail over an app password: read new mail over IMAP (read-only: nothing is marked as read, moved or deleted) and send
+an email over SMTP, which the assistant only does after you approve that exact draft in your private channel.
 
 Only mail that looks like a bill, payment, order/shipping or appointment is passed on; everything else is skipped
 without being read further. Nothing from your mail is ever printed to the (public) log.
 """
 import email
 import email.policy
+import email.utils
 import html
 import imaplib
 import re
+import smtplib
+from email.message import EmailMessage
 
 KEYWORDS = re.compile(
     r'\b(bill|statement|invoice|amount due|payment|paid|autopay|auto-pay|due date|past due|balance|receipt|renewal|renew|'
@@ -55,7 +59,27 @@ def looks_useful(subject, sender, text):
     return bool(KEYWORDS.search(blob)) and not SKIP.search(subject or '')
 
 
-def fetch_new(address, password, last_uid, max_msgs=15, imap=imaplib.IMAP4_SSL):
+def send(address, password, to, subject, body, smtp=smtplib.SMTP_SSL):
+    """Send one plain-text email from your Gmail (it also appears in your Gmail 'Sent'). Returns the Message-ID."""
+    msg = EmailMessage()
+    msg['From'], msg['To'], msg['Subject'] = address, to, subject
+    msg['Message-ID'] = email.utils.make_msgid(domain=address.split('@')[-1])
+    msg.set_content(body)
+    server = smtp('smtp.gmail.com', 465, timeout=30)
+    try:
+        server.login(address, password)
+        server.send_message(msg)
+    finally:
+        try: server.quit()
+        except Exception: pass
+    return msg['Message-ID']
+
+
+def sender_address(sender):
+    return (email.utils.parseaddr(sender or '')[1] or '').lower()
+
+
+def fetch_new(address, password, last_uid, max_msgs=15, imap=imaplib.IMAP4_SSL, always_from=()):
     """(new last_uid, [ {'uid','from','subject','date','text','links'} ]) for useful new mail in the inbox.
     First run (last_uid 0): only remembers where the inbox is, reads nothing old."""
     box = imap('imap.gmail.com', 993)
@@ -74,7 +98,7 @@ def fetch_new(address, password, last_uid, max_msgs=15, imap=imaplib.IMAP4_SSL):
             msg = email.message_from_bytes(raw, policy=email.policy.default)
             subject, sender = str(msg.get('Subject', '')), str(msg.get('From', ''))
             text = text_of(msg)
-            if looks_useful(subject, sender, text):
+            if sender_address(sender) in always_from or looks_useful(subject, sender, text):   # replies to your emails always count
                 out.append({'uid': uid, 'from': sender[:120], 'subject': subject[:200], 'date': str(msg.get('Date', '')),
                             'text': text, 'links': links_of(msg)})
         return max(uids), out
