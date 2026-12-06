@@ -1,0 +1,22 @@
+name: Personal assistant
+# Your private #my-assistant channel (assistant.py). The starter starts this in every 15-minute slot; each run stays on
+# ~13.5 minutes and checks the channel every 8 seconds. Nothing personal is printed here: this repo is public.
+on:
+  workflow_dispatch:
+concurrency:
+  group: assistant
+  cancel-in-progress: false
+jobs:
+  assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assistant
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          ASSISTANT_MODEL: ${{ vars.ASSISTANT_MODEL }}
+          RUN_MINUTES: '13.5'
+        run: python3 assistant.py

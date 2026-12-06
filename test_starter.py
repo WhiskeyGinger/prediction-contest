@@ -11,7 +11,7 @@ def at(y, mo, d, h, mi):
 
 
 def names(now):
-    return sorted(j[0] for j in starter.due(now))
+    return sorted(j[0] for j in starter.due(now) if j[0] != 'Personal assistant')   # always due, tested below
 
 
 class Due(unittest.TestCase):
@@ -38,6 +38,11 @@ class Due(unittest.TestCase):
             if j[1] == 'Kalshi-Formula-6':
                 self.assertFalse(set(j[5]) & set(range(35, 46)))
 
+    def test_personal_assistant_in_every_slot(self):
+        for h in range(24):
+            for m in (7, 22, 37, 52):
+                self.assertIn('Personal assistant', [j[0] for j in starter.due(at(2026, 12, 6, h, m))])
+
     def test_utc_input_judged_in_central(self):
         self.assertIn('Crunch time', names(dt.datetime(2026, 12, 1, 1, 7, tzinfo=dt.timezone.utc)))  # 7:07 PM CST
 
@@ -51,7 +56,7 @@ class Main(unittest.TestCase):
         rc = starter.main(now=at(2026, 11, 30, 10, 52), token='t', mode='run',
                           call=lambda tok, m, r, f, b: calls.append((m, r, f, b)) or 204)
         self.assertEqual(rc, 0)
-        self.assertEqual({c[2] for c in calls}, {'pregame.yml', 'contest.yml'})
+        self.assertEqual({c[2] for c in calls}, {'pregame.yml', 'contest.yml', 'assistant.yml'})
         self.assertTrue(all(c[0] == 'POST' and c[3] == {'ref': 'main'} for c in calls))
 
     def test_crunch_not_started_while_one_is_running_or_queued(self):

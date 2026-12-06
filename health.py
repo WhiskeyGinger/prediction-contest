@@ -60,6 +60,8 @@ CHECKS = [
     ('🕵️ Rug intel', 'meme-radar', 'wallets.yml', ALL, (0, 24), 2.5, False, True),
     ("🔭 Mitch's trench test", 'meme-radar', 'mitch.yml', ALL, (0, 24), 2.5, True, True),
     ('🗿 Cult coins', 'meme-radar', 'cult.yml', ALL, (0, 24), 26, False, True),
+    # Owner's private assistant (added 2026-12-06): started in every slot, each run stays on ~13.5 min.
+    ('🤖 Personal assistant', 'prediction-contest', 'assistant.yml', ALL, (0, 24), 0.75, True, True),
 ]
 REPOS = sorted({c[1] for c in CHECKS})
 
@@ -92,9 +94,10 @@ SERVICES = [
     ('GamerPower', 'https://www.gamerpower.com/api/giveaways?platform=pc', 'Free games'),
     ('Epic Games', 'https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions', 'Free games'),
     ('Mega Millions', 'https://www.megamillions.com/', 'Lottery value'),
+    ('Claude API', 'https://api.anthropic.com/v1/models', 'Your personal assistant'),
 ]
 # Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
-PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins'}
+PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 

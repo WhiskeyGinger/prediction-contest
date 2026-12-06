@@ -31,6 +31,9 @@ JOBS = [
     ('Health check', 'prediction-contest', 'health.yml', EVERY_DAY, range(0, 24), range(15, 30)),
     # :52 keeps the pre-game check away from the main Kalshi scan (~:37-:46), which shares its Discord cache.
     ('Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', EVERY_DAY, range(10, 22), range(47, 60)),
+    # Your private assistant: every slot, around the clock. Each run stays on ~13.5 min; a start that lands while one is
+    # still finishing just waits its turn (concurrency group), so there is no gap.
+    ('Personal assistant', 'prediction-contest', 'assistant.yml', EVERY_DAY, range(0, 24), range(0, 60)),
 ]
 # Watchers that stay on for hours: while one is running or waiting, starting another only queues a run that GitHub
 # cancels later (it clutters the run list and can look "stuck in the queue" to the health check), so it is skipped.

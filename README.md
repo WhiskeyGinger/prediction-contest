@@ -117,3 +117,14 @@ The link never goes in the log.
 `rewards.py`, called when a week's results post: 🏆 Week N Champ (moves to each week's winners), 🥇🥈🥉 season top 3
 (gold, silver, bronze names) and 🔥 Hot Streak (above the weekly average three weeks running). Needs **Manage Roles** on
 the bot. `PICKEM_REWARDS=off` turns it off. Failures never block the results post.
+
+## 🤖 Personal assistant (private)
+
+`assistant.py` runs your private **#my-assistant** channel (only you and the bot can see it). Talk to it like a person:
+questions (Claude API + web search), reminders that ping you, to-dos, bills, birthdays and notes. Every morning at 7 AM
+Central it posts a briefing: weather in Indiahoma, today's reminders, bills/dates in the next week, to-dos and your teams'
+games. The starter starts it in every 15-minute slot and each run stays on ~13.5 minutes, so replies come in seconds.
+
+Nothing personal lives in this public repo or its logs: your lists are kept in a JSON file attached to the assistant's
+memory message inside the private channel. Needs the `ANTHROPIC_API_KEY` secret for the AI brain (lists, reminders and
+the briefing work without it). Optional variable `ASSISTANT_MODEL` (default `claude-sonnet-5-5`).
