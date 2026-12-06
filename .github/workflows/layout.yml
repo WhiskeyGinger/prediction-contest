@@ -1,6 +1,6 @@
 name: Server layout
 # One-time Discord channel cleanup (layout.py). plan = show what would change; apply = do it (the bot needs Manage
-# Channels for apply, and Administrator to see and move the private channels into 🔒 LAB; you can turn both off again
+# Channels for apply, and Administrator to see and sort the private channels into 🏠 PERSONAL, 🧪 TEST LAB and 🛠️ ADMIN; you can turn both off again
 # afterwards). Safe to run twice: done steps are skipped.
 on:
   workflow_dispatch:

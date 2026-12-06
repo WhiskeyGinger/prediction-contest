@@ -3,7 +3,7 @@ import practice_channel as P
 
 LIKE = {'id': 'r', 'name': '🪤-resting-orders', 'type': 0, 'parent_id': 'cat', 'position': 4,
         'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': '1024'}]}
-ENV = {'DISCORD_BOT_TOKEN': 't', 'OWNER_ID': '42', 'MODE': 'apply'}
+ENV = {'DISCORD_BOT_TOKEN': 't', 'OWNER_ID': '42', 'MODE': 'apply'}   # no GitHub token: the old DM-the-link path
 
 
 class FakeApi:
@@ -63,6 +63,34 @@ class PracticeChannel(unittest.TestCase):
         self.assertFalse(any(m == 'POST' for m, _, _ in api.calls))
 
 
+
+
+class AutoSaveSecret(unittest.TestCase):
+    def test_saved_to_github_and_dm_has_no_link(self):
+        import io, contextlib
+        saved = []
+        api = FakeApi([LIKE]); out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            r = P.main({**ENV, 'STARTER_TOKEN': 'gh', 'REPO': 'Kalshi-Formula-6', 'SECRET': 'DISCORD_TEST_X_WEBHOOK'}, api,
+                       save=lambda tok, repo, name, val: saved.append((tok, repo, name, val)))
+        self.assertEqual(r, 0)
+        self.assertEqual(saved, [('gh', 'Kalshi-Formula-6', 'DISCORD_TEST_X_WEBHOOK', 'https://discord.com/api/webhooks/w1/secrettoken')])
+        dm = next(b for m, p, b in api.calls if p == '/channels/dm/messages')['content']
+        self.assertIn('Nothing for you to do', dm); self.assertNotIn('secrettoken', dm); self.assertNotIn('secrettoken', out.getvalue())
+
+    def test_falls_back_to_dm_when_saving_fails(self):
+        api = FakeApi([LIKE])
+        self.assertEqual(P.main({**ENV, 'STARTER_TOKEN': 'gh'}, api, save=lambda *a: 'GitHub 403'), 0)
+        dm = next(b for m, p, b in api.calls if p == '/channels/dm/messages')['content']
+        self.assertIn('https://discord.com/api/webhooks/w1/secrettoken', dm)
+
+    def test_save_secret_encrypts_with_the_repo_key(self):
+        calls = []
+        def call(tok, method, path, body=None):
+            calls.append((method, path, body))
+            return {'key': 'PUBKEY', 'key_id': 'k1'} if method == 'GET' else {}
+        self.assertIsNone(P.save_secret('gh', 'meme-radar', 'S', 'v', call, lambda k, v: 'enc(%s,%s)' % (k, v)))
+        self.assertEqual(calls[1], ('PUT', '/repos/WhiskeyGinger/meme-radar/actions/secrets/S', {'encrypted_value': 'enc(PUBKEY,v)', 'key_id': 'k1'}))
 
 if __name__ == '__main__':
     unittest.main()

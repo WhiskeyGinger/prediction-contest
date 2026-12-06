@@ -87,12 +87,50 @@ class Lab(unittest.TestCase):
         cs = chans() + [self.priv('x1', '🪤-resting-orders'), self.priv('x2', 'system-status'),
                         {'id': 'x3', 'name': 'random-public', 'type': 0, 'parent_id': 'p1', 'permission_overwrites': []}]
         lay = L.full_layout(cs, 'g')
-        self.assertEqual(lay[-1][1], L.LAB)
-        self.assertEqual(sorted(lay[-1][2]), [('x1', '🪤┃resting-orders'), ('x2', 'system-status')])
+        secs = {name: chs for _, name, chs in lay}
+        self.assertEqual(secs[L.LAB], [('x1', '🪤┃resting-orders')])
+        self.assertEqual(secs['━━ 🛠️ ADMIN ━━'], [('x2', 'system-status')])
         steps = L.plan(cs, lay)
         self.assertIn(('create_category', L.LAB), steps)
         self.assertIn(('rename', 'x1', '🪤-resting-orders', '🪤┃resting-orders'), steps)
         self.assertFalse(any(s[1] == 'x3' for s in steps if len(s) > 1))
+
+    def test_sections_by_name(self):
+        cs = chans() + [self.priv('a', 'my-teams'), self.priv('b', 'bump'), self.priv('c', 'error-log'),
+                        self.priv('d', 'bot-dry-run'), self.priv('e', 'meme-radar')]
+        lay = L.full_layout(cs, 'g')
+        self.assertEqual([n for _, n, _ in lay[-3:]], ['━━ 🏠 PERSONAL ━━', L.LAB, '━━ 🛠️ ADMIN ━━'])
+        secs = {name: [c for c, _ in chs] for _, name, chs in lay}
+        self.assertEqual(secs['━━ 🏠 PERSONAL ━━'], ['a'])
+        self.assertEqual(sorted(secs[L.LAB]), ['d', 'e'])
+        self.assertEqual(sorted(secs['━━ 🛠️ ADMIN ━━']), ['b', 'c'])
+
+    def test_rug_board_locked_read_only(self):
+        cs = chans() + [{'id': '1578611799551377459', 'name': '🕵️-rug-wallets-board', 'type': 0, 'parent_id': 'c',
+                         'permission_overwrites': []}]
+        steps = L.plan(cs, None, 'g')
+        self.assertIn(('lock', '1578611799551377459', '🕵️┃rug-wallets'), steps)
+        self.assertIn(('rename', '1578611799551377459', '🕵️-rug-wallets-board', '🕵️┃rug-wallets'), steps)
+        cs[-1]['permission_overwrites'] = [{'id': 'g', 'allow': str(L.READ_ONLY_ALLOW), 'deny': str(L.SEND)}]
+        self.assertFalse(any(s[0] == 'lock' and s[1] == '1578611799551377459' for s in L.plan(cs, None, 'g')))
+
+    def test_extra_system_status(self):
+        now = 1800000000000
+        def sf(days_ago):
+            return str(int(now - days_ago * 86400000 - 1420070400000) << 22)
+        cs = [{'id': 'live', 'name': 'system-status', 'type': 0, 'last_message_id': sf(0.01)},
+              {'id': 'old', 'name': 'system-status', 'type': 0, 'last_message_id': sf(20)}]
+        hooks = {'live': [{'id': 'h'}], 'old': []}
+        api = lambda m, p, b=None: hooks[p.split('/')[2]]
+        out, note = L.extra_singles(api, cs, now)
+        self.assertEqual([o[0] for o in out], ['old'])
+        hooks['old'] = [{'id': 'h2'}]                     # both have webhooks: unclear, delete nothing
+        self.assertEqual(L.extra_singles(api, cs, now)[0], [])
+        hooks['old'] = []
+        cs[1]['last_message_id'] = sf(1)                  # recent post: keep it
+        out, note = L.extra_singles(api, cs, now)
+        self.assertEqual(out, [])
+        self.assertIn('kept', note)
 
     def test_no_private_channels_no_lab(self):
         self.assertNotIn(L.LAB, [c[1] for c in L.full_layout(chans(), 'g')])

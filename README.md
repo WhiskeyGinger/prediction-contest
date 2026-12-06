@@ -57,6 +57,8 @@ channel: one 🩺 board edited in place, one ⚠️ alert per new problem (pings
 ☀️ morning briefing at 8 AM Central.
 - **Scanners:** missed, failed, stuck or queued runs, watchers that stopped, and Discord delivery errors in the newest
   finished run's log (a green run that posted nothing).
+  The meme-radar side scanners (🧠 Smart money, 🕵️ Rug intel, 🔭 Mitch's trench test, 🗿 Cult coins) are checked too
+  (from 2026-12-06), but only on this private board: `PRIVATE_CHECKS` keeps them off the members' 📊 Live dashboard.
 - **🔁 Auto-restart:** a scanner that missed its run or failed is started again, once per problem (not stuck runs).
   Variable `STATUS_AUTO_RESTART=off` turns this off.
 - **🏆 Boards:** the Kalshi 🏆 practice leaderboard, every practice scoreboard, the 📊 track record, the 🐋 whale board
@@ -64,7 +66,8 @@ channel: one 🩺 board edited in place, one ⚠️ alert per new problem (pings
   missing or hasn't updated in 7.5 h turns red.
 - **System:** starter-token expiry (warns 14 days ahead), GitHub minutes used on the private Kalshi repo (warns at 75%
   or when on pace to pass the limit; variable `STATUS_MINUTES_LIMIT`, default 2000), Odds API credits (from the Kalshi
-  scan log), data freshness (Kalshi research data, Meme radar scoreboard), 12 outside services plus GitHub's and
+  scan log), data freshness (Kalshi research data, Meme radar scoreboard), 15 outside services (including Polymarket for the Kalshi 🧠 sharp bettors test, Jupiter for the meme 🤖 bot
+  dry run, and the /rugcheck Cloudflare worker) plus GitHub's and
   Discord's status pages (a service counts as down after two failed checks), and the Discord bot's permissions and
   channels.
 - **☀️ Briefing:** problems and restarts in the last 24 h, Kalshi live and practice results (which versions are ready
@@ -83,7 +86,7 @@ and win % since Dec 2 by pick type, latest picks), 🐋 biggest Kalshi buys righ
 ## 🗂️ Server layout (one-time)
 `layout.yml` / `layout.py`, run by hand: mode `plan` prints the changes, `apply` makes them (bot needs Manage Channels).
 Emoji-prefixed names (`📈┃kalshi-picks`), divider sections (START HERE, KALSHI, SMART MONEY, SPORTS, FREEBIES,
-COMMUNITY, plus 🐸 CRYPTO with 🎓┃graduates and a private 🔒 LAB at the bottom for every private test channel), a clean order,
+COMMUNITY, plus 🐸 CRYPTO with 🎓┃graduates and 🕵️┃rug-wallets, and private 🏠 PERSONAL, 🧪 TEST LAB and 🛠️ ADMIN sections at the bottom), a clean order,
 and the 📊┃dashboard channel. Give the bot Administrator for the run so it can see the private channels; if #graduates has no
 webhook, it adds one and DMs you the link to save in meme-radar as `DISCORD_GRADUATES_WEBHOOK`. `audit.yml` (Server snapshot)
 prints a read-only snapshot of the server. Matched by channel ID; webhooks keep working; safe to rerun.
@@ -95,10 +98,13 @@ All Discord server changes go through the bot, not by hand. `server-change.yml` 
 are never deleted. Private channels need the bot to have Administrator. New practice channels: see below.
 
 ## 🧪 New Kalshi practice channel
-`practice-channel.yml` / `practice_channel.py`, run by hand: mode `plan` shows, `apply` does (bot needs Administrator
-for a minute, since practice channels are private). Creates the channel (default `⭐-favorite-orders`) next to
-🪤-resting-orders with the same category and permissions, adds a webhook, and **DMs the webhook link** to the owner
-(`vars.STATUS_PING_USER_ID`) with the Kalshi-Formula-6 secret name to save it under. The link never goes in the log.
+`practice-channel.yml` / `practice_channel.py`: mode `plan` shows, `apply` does. Creates the channel (default
+`⭐-favorite-orders`) next to 🪤-resting-orders with the same category and permissions, adds a webhook, and **saves the
+webhook straight into the repo's GitHub secrets** (input `repo`, secret name `secret`), then DMs the owner that it's done.
+Hands-off since 2026-12-06: the bot role keeps **Manage Channels** and **Manage Webhooks** and has **View Channel** on the
+private practice category, so no Administrator toggling. Saving needs a token with **Secrets: Read and write** on the
+target repo (`SECRETS_TOKEN`, else `STARTER_TOKEN`); without one it falls back to DMing the link to save by hand.
+The link never goes in the log.
 
 ## ✨ First impression (one-time) and 👋 welcome cards
 - `setup.yml` / `setup.py`: mode `plan` shows, `apply` does (bot needs Administrator for a minute): uploads the house
