@@ -85,6 +85,12 @@ class Dashboard(unittest.TestCase):
         h = self.go(Dash())
         self.assertIn('1 of 11 scanners catching up', json.dumps(h.posts[0][2], ensure_ascii=False))
 
+    def test_private_scanners_stay_off_the_members_page(self):
+        self.hstate.write_text(json.dumps({'bad': {'🧠 Smart money': 'x'}, 'checked_at': NOW.isoformat()}))
+        h = self.go(Dash())
+        self.assertIn('All scanners running', json.dumps(h.posts[0][2], ensure_ascii=False))
+        self.assertTrue(health.PRIVATE_CHECKS <= {c[0] for c in health.CHECKS})
+
     def test_no_picks_yet(self):
         emb = D.kalshi_embed(TRADES[:1], None)
         self.assertIn('No picks yet since Dec 2', emb['description'])

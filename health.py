@@ -55,6 +55,11 @@ CHECKS = [
     ('🎮 Free games', 'free-game-alerts', 'free-games.yml', ALL, (0, 24), 3.5, False, True),
     ('🎰 Lottery value', 'lottery-value', 'lottery.yml', ALL, (0, 24), 26, False, True),
     ('🏈 Team tracker', 'team-tracker', 'tracker.yml', ALL, (0, 24), 12, True, True),
+    # meme-radar side scanners (added 2026-12-06). Started hourly (cult: daily 9:47 AM with two backups).
+    ('🧠 Smart money', 'meme-radar', 'smart.yml', ALL, (0, 24), 2.5, False, True),
+    ('🕵️ Rug intel', 'meme-radar', 'wallets.yml', ALL, (0, 24), 2.5, False, True),
+    ("🔭 Mitch's trench test", 'meme-radar', 'mitch.yml', ALL, (0, 24), 2.5, True, True),
+    ('🗿 Cult coins', 'meme-radar', 'cult.yml', ALL, (0, 24), 26, False, True),
 ]
 REPOS = sorted({c[1] for c in CHECKS})
 
@@ -77,6 +82,10 @@ SERVICES = [
     ('ESPN', 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard', "Pick'em, crunch time, team tracker"),
     ('GeckoTerminal', 'https://api.geckoterminal.com/api/v2/networks?page=1', 'Meme radar'),
     ('RugCheck', 'https://api.rugcheck.xyz/v1/stats/recent', 'Meme radar'),
+    ('Polymarket', 'https://data-api.polymarket.com/v2/leaderboard?category=sports&time_period=day&limit=1', 'Kalshi 🧠 sharp bettors'),
+    ('Jupiter', 'https://lite-api.jup.ag/swap/v1/quote?inputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+                '&outputMint=So11111111111111111111111111111111111111112&amount=1000000', 'Meme 🤖 bot dry run'),
+    ('/rugcheck command', 'https://rug-intel.sphelps693.workers.dev/', 'Discord /rugcheck (Cloudflare worker)'),
     ('SEC EDGAR', 'https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&count=1&output=atom', 'Insider buys'),
     ('House disclosures', 'https://disclosures-clerk.house.gov/', 'Congress trades'),
     ('Yahoo Finance', 'https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=1d&interval=1d', 'Insider buys, Congress trades'),
@@ -84,6 +93,8 @@ SERVICES = [
     ('Epic Games', 'https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions', 'Free games'),
     ('Mega Millions', 'https://www.megamillions.com/', 'Lottery value'),
 ]
+# Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
+PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 
