@@ -98,10 +98,13 @@ All Discord server changes go through the bot, not by hand. `server-change.yml` 
 are never deleted. Private channels need the bot to have Administrator. New practice channels: see below.
 
 ## 🧪 New Kalshi practice channel
-`practice-channel.yml` / `practice_channel.py`, run by hand: mode `plan` shows, `apply` does (bot needs Administrator
-for a minute, since practice channels are private). Creates the channel (default `⭐-favorite-orders`) next to
-🪤-resting-orders with the same category and permissions, adds a webhook, and **DMs the webhook link** to the owner
-(`vars.STATUS_PING_USER_ID`) with the Kalshi-Formula-6 secret name to save it under. The link never goes in the log.
+`practice-channel.yml` / `practice_channel.py`: mode `plan` shows, `apply` does. Creates the channel (default
+`⭐-favorite-orders`) next to 🪤-resting-orders with the same category and permissions, adds a webhook, and **saves the
+webhook straight into the repo's GitHub secrets** (input `repo`, secret name `secret`), then DMs the owner that it's done.
+Hands-off since 2026-12-06: the bot role keeps **Manage Channels** and **Manage Webhooks** and has **View Channel** on the
+private practice category, so no Administrator toggling. Saving needs a token with **Secrets: Read and write** on the
+target repo (`SECRETS_TOKEN`, else `STARTER_TOKEN`); without one it falls back to DMing the link to save by hand.
+The link never goes in the log.
 
 ## ✨ First impression (one-time) and 👋 welcome cards
 - `setup.yml` / `setup.py`: mode `plan` shows, `apply` does (bot needs Administrator for a minute): uploads the house
