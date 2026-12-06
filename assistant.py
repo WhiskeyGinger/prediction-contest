@@ -52,6 +52,8 @@ COLOR = 0x2ECC71
 
 VIEW, SEND, EMBED, ATTACH, HISTORY_PERM, REACT, MANAGE_MSG = 1 << 10, 1 << 11, 1 << 14, 1 << 15, 1 << 16, 1 << 6, 1 << 13
 ME_PERMS = VIEW | SEND | EMBED | ATTACH | HISTORY_PERM | REACT
+PERM_NAMES = [(VIEW, 'View'), (SEND, 'Send'), (EMBED, 'Embed Links'), (ATTACH, 'Attach Files'), (HISTORY_PERM, 'Read History'),
+              (REACT, 'Add Reactions'), (MANAGE_MSG, 'Manage Messages')]
 
 TEAMS = [  # same teams as team-tracker
     ('🏀', 'Thunder', ('Oklahoma City Thunder',), 'basketball/nba', ''),
@@ -95,7 +97,10 @@ class Discord:
                     except ValueError: wait = 1.0
                     self.sleep(min(wait, 30)); continue
                 if e.code >= 500 and a < 4: self.sleep(2 ** a); continue
-                raise RuntimeError('Discord %d on %s %s' % (e.code, method, re.sub(r'\d{6,}', 'N', path.split('?')[0]))) from None
+                try: why = json.loads(e.read() or b'{}')     # Discord's error code + message (no personal data)
+                except Exception: why = {}
+                raise RuntimeError('Discord %d on %s %s: %s %s' % (e.code, method, re.sub(r'\d{6,}', 'N', path.split('?')[0]),
+                                                                  why.get('code', ''), str(why.get('message', ''))[:80])) from None
             except (urllib.error.URLError, TimeoutError, OSError):
                 if a < 4: self.sleep(2 ** a); continue
                 raise RuntimeError('Discord unreachable on %s' % method) from None
@@ -192,6 +197,49 @@ def find_guild_channels(api):
     return best
 
 
+def bot_permissions(api, gid, bot_id):
+    """The bot's server-wide permission bits (everything if Administrator); None if Discord won't say."""
+    try:
+        member = api('GET', '/guilds/%s/members/%s' % (gid, bot_id))
+        roles = {r['id']: r for r in api('GET', '/guilds/%s/roles' % gid)}
+    except RuntimeError as e:
+        log('Could not read the bot\'s permissions:', str(e)[:120]); return None
+    perms = int(roles.get(gid, {}).get('permissions', 0))
+    for rid in member.get('roles', []):
+        perms |= int(roles.get(rid, {}).get('permissions', 0))
+    return (1 << 53) - 1 if perms & 8 else perms
+
+
+def create_private_channel(api, gid, chans, owner, bot_id):
+    """Create #my-assistant hidden from everyone but you. Discord only lets the bot hand out permissions it has itself
+    (asking for more is a 403), so the bot's entry asks for exactly what it has; if Discord still refuses, simpler
+    setups are tried. You are the server owner, so you always see it without an entry of your own."""
+    status = next((c for c in chans if c.get('type') == 0 and norm_channel(c.get('name')) == 'system-status'), None)
+    have = bot_permissions(api, gid, bot_id)
+    want = ME_PERMS | MANAGE_MSG
+    mine = want & have if have is not None else VIEW | SEND | EMBED | HISTORY_PERM
+    hide = {'id': gid, 'type': 0, 'allow': '0', 'deny': str(VIEW)}                       # @everyone: can't see it
+    log('Bot can grant itself: %s; missing: %s' % (
+        ', '.join(n for b, n in PERM_NAMES if mine & b) or 'nothing',
+        ', '.join(n for b, n in PERM_NAMES if want & b and not mine & b) or 'nothing'))
+    tries = []
+    for parent in ([status.get('parent_id')] if status and status.get('parent_id') else []) + [None]:
+        tries += [(parent, [hide, {'id': bot_id, 'type': 1, 'allow': str(mine), 'deny': '0'}]),
+                  (parent, [hide, {'id': bot_id, 'type': 1, 'allow': str(VIEW | SEND | HISTORY_PERM), 'deny': '0'}])]
+    last = None
+    for n, (parent, perms) in enumerate(tries, 1):
+        body = {'name': CHANNEL_NAME, 'type': 0, 'permission_overwrites': perms}
+        if parent: body['parent_id'] = parent
+        try:
+            ch = api('POST', '/guilds/%s/channels' % gid, body)
+            log('Channel created on setup %d of %d (%s category).' % (n, len(tries), 'status' if parent else 'no'))
+            return ch
+        except RuntimeError as e:
+            last = e
+            log('Setup %d refused: %s' % (n, str(e)[:160]))
+    raise RuntimeError('Could not create the private channel: %s' % last)
+
+
 def ensure_channel(api, owner, bot_id, fetch=None):
     """(channel, owner id, memory message id, state). Creates the private channel and its memory message on the first run."""
     fetch = fetch or fetch_json
@@ -200,13 +248,7 @@ def ensure_channel(api, owner, bot_id, fetch=None):
         owner = str(api('GET', '/guilds/%s' % gid).get('owner_id') or '')
     ch = next((c for c in chans if c.get('type') == 0 and norm_channel(c.get('name')) == CHANNEL_KEY), None)
     if not ch:
-        status = next((c for c in chans if c.get('type') == 0 and norm_channel(c.get('name')) == 'system-status'), None)
-        ch = api('POST', '/guilds/%s/channels' % gid, {
-            'name': CHANNEL_NAME, 'type': 0, 'parent_id': (status or {}).get('parent_id'),
-            'permission_overwrites': [
-                {'id': gid, 'type': 0, 'allow': '0', 'deny': str(VIEW)},                     # @everyone: can't see it
-                {'id': owner, 'type': 1, 'allow': str(ME_PERMS), 'deny': '0'},              # you
-                {'id': bot_id, 'type': 1, 'allow': str(ME_PERMS), 'deny': '0'}]})           # the bot
+        ch = create_private_channel(api, gid, chans, owner, bot_id)
         log('Created the private assistant channel.')
     mid = (re.search(r'memory (\d+)', ch.get('topic') or '') or [None, None])[1]
     state = None
@@ -228,8 +270,11 @@ def ensure_channel(api, owner, bot_id, fetch=None):
     for k, v in blank_state().items():
         state.setdefault(k, v)
     if not state['flags'].get('manage_msgs'):   # let the bot delete pasted logins (skipped quietly if not allowed)
+        have = bot_permissions(api, ch.get('guild_id') or '', bot_id) if ch.get('guild_id') else None
         try:
-            api('PUT', '/channels/%s/permissions/%s' % (ch['id'], bot_id), {'type': 1, 'allow': str(ME_PERMS | MANAGE_MSG), 'deny': '0'})
+            if have is not None and not have & MANAGE_MSG: raise RuntimeError('bot lacks Manage Messages')
+            api('PUT', '/channels/%s/permissions/%s' % (ch['id'], bot_id),
+                {'type': 1, 'allow': str((ME_PERMS | MANAGE_MSG) & (have if have is not None else -1)), 'deny': '0'})
             state['flags']['manage_msgs'] = True
         except RuntimeError:
             state['flags']['manage_msgs'] = 'no'

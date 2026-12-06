@@ -60,6 +60,8 @@ class FakeDiscord:
                          {'id': '11', 'type': 0, 'name': '🩺┃system-status', 'parent_id': '99'}]
         self.files, self.posts, self.created, self.deleted, self.perms = {}, [], None, [], []
         self.next, self.inbox = 1000, []
+        self.bot_perms = 8                       # Administrator unless a test says otherwise
+        self.refuse_parent = False
 
     def _id(self):
         self.next += 1; return str(self.next)
@@ -69,8 +71,14 @@ class FakeDiscord:
         if path == '/users/@me/guilds': return [{'id': 'G'}]
         if path == '/guilds/G/channels' and method == 'GET': return self.channels
         if path == '/guilds/G': return {'owner_id': 'OWNER'}
+        if path == '/guilds/G/members/BOT': return {'roles': ['R']}
+        if path == '/guilds/G/roles': return [{'id': 'G', 'permissions': '0'}, {'id': 'R', 'permissions': str(self.bot_perms)}]
         if path == '/guilds/G/channels' and method == 'POST':
-            self.created = dict(body, id='C'); self.channels.append(self.created); return self.created
+            have = (1 << 53) - 1 if self.bot_perms & 8 else self.bot_perms
+            for o in body.get('permission_overwrites', []):          # Discord: can't grant what you don't have
+                if int(o['allow']) & ~have or int(o['deny']) & ~have: raise RuntimeError('Discord 403 on POST: 50013 Missing Permissions')
+            if self.refuse_parent and body.get('parent_id'): raise RuntimeError('Discord 403 on POST: 50013 Missing Permissions')
+            self.created = dict(body, id='C', guild_id='G'); self.channels.append(self.created); return self.created
         if path == '/channels/C' and method == 'PATCH':
             self.created['topic'] = body['topic']; return self.created
         if path.startswith('/channels/C/permissions/'): self.perms.append(body); return {}
@@ -126,13 +134,22 @@ class Setup(unittest.TestCase):
         self.assertEqual(owner, 'OWNER')
         ow = {o['id']: o for o in d.created['permission_overwrites']}
         self.assertEqual(int(ow['G']['deny']) & A.VIEW, A.VIEW)
-        self.assertTrue(int(ow['OWNER']['allow']) & A.VIEW and int(ow['BOT']['allow']) & A.SEND)
+        self.assertTrue(int(ow['BOT']['allow']) & A.VIEW and int(ow['BOT']['allow']) & A.SEND)
         self.assertEqual(d.created['parent_id'], '99')
         self.assertIn('memory %s' % mid, d.created['topic'])
         self.assertTrue(int(d.perms[0]['allow']) & A.MANAGE_MSG)
         d.files[mid]['todos'].append({'id': 1, 'text': 'x'})
         _, _, mid2, state2 = A.ensure_channel(d, 'OWNER', 'BOT', d.fetch)
         self.assertEqual(mid2, mid); self.assertEqual(state2['todos'][0]['text'], 'x')
+
+    def test_bot_without_admin_only_grants_what_it_has(self):
+        d = FakeDiscord()
+        d.bot_perms = A.VIEW | A.SEND | A.EMBED | A.HISTORY_PERM | (1 << 4) | (1 << 29)   # + Manage Channels, Webhooks
+        d.refuse_parent = True                                                        # and can't manage that category
+        A.ensure_channel(d, 'OWNER', 'BOT', d.fetch)
+        self.assertNotIn('parent_id', d.created)
+        bot = next(o for o in d.created['permission_overwrites'] if o['id'] == 'BOT')
+        self.assertEqual(int(bot['allow']), A.VIEW | A.SEND | A.EMBED | A.HISTORY_PERM)
 
     def test_old_state_gets_new_fields(self):
         d = FakeDiscord()
