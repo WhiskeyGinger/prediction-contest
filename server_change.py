@@ -24,7 +24,7 @@ from layout import Discord
 
 CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap', 'kalshi-picks', 'whale-buys', 'paper-trades',
         'daily-summary', 'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
-        'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y'}
+        'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn'}
 TEXT, VOICE, FORUM = 0, 2, 15
 
 

@@ -221,6 +221,140 @@ class WeekCard(unittest.TestCase):
         self.assertIsNone(C.week_card([], [], now))
 
 
+class Watch(unittest.TestCase):
+    def test_classify(self):
+        self.assertEqual(C.classify('', 'NVDA'), ('stock', 'NVDA'))
+        self.assertEqual(C.classify('stock', 'brk.b'), ('stock', 'BRK.B'))
+        self.assertEqual(C.classify('', 'Steelers'), ('team', 'Steelers'))
+        self.assertEqual(C.classify('', '$pepe'), ('coin', '$PEPE'))
+        addr = '7otYg6BKhyTiSYtrHNx4ESqcMARYw5LcQ7jyW7VUazj3'
+        self.assertEqual(C.classify('', addr), ('coin', addr))
+        self.assertIsNone(C.classify('', 'ok'))
+
+    def test_commands(self):
+        k = kit(Api(MAIN))
+        self.assertIn('Following **NVDA**', k.watch_command('m1', 'follow NVDA'))
+        self.assertIn('already follow', k.watch_command('m1', 'follow nvda'.upper()))
+        k.watch_command('m1', 'follow Steelers')
+        self.assertIn('NVDA (stock), Steelers (team)', k.watch_command('m1', 'my list'))
+        self.assertIn('Stopped following', k.watch_command('m1', 'unfollow steelers'))
+        self.assertIsNone(k.watch_command('m1', 'what does follow mean in trading?'))
+
+    def test_scan_dms_matches_only_in_the_right_channels(self):
+        chans = [{'id': 'ib', 'type': 0, 'name': '💼┃insider-buys'}, {'id': 'gc', 'type': 0, 'name': '💬┃general-chat'},
+                 {'id': 'ct', 'type': 0, 'name': '⏱️┃crunch-time'}]
+        alerts = {'ib': [{'id': '11', 'embeds': [{'title': 'CEO buys $NVDA', 'fields': [{'name': 'Ticker', 'value': 'NVDA'}]}]},
+                         {'id': '12', 'content': 'AMD and NVDAX news'}],
+                  'ct': [{'id': '21', 'embeds': [{'title': 'Steelers 17 – Ravens 14, 2:00 left'}]}],
+                  'gc': [{'id': '31', 'content': 'I love NVDA'}]}
+        routes = {('GET', '/guilds/g/channels'): chans}
+        for cid, ms in alerts.items():
+            routes[('GET', '/channels/%s/messages' % cid)] = ms
+        whisk = Api(ME, {('POST', '/users/@me/channels'): {'id': 'dm1'}})
+        k = kit(Api(MAIN, routes), whisk)
+        k.state['watch'] = {'m1': [{'k': 'stock', 'v': 'NVDA'}, {'k': 'team', 'v': 'steelers'}]}
+        k.state['alert_last'] = {'ib': '0', 'ct': '0', 'gc': '0'}
+        k.watch_scan()
+        dms = [c[2]['content'] for c in whisk.calls if c[1] == '/channels/dm1/messages']
+        self.assertEqual(len(dms), 2)
+        self.assertIn('**NVDA** just showed up in <#ib>', dms[0])
+        self.assertIn('/g/ib/11', dms[0])
+        self.assertIn('**steelers**', dms[1])
+        self.assertEqual(k.state['dms']['m1'], 2)
+
+    def test_watch_reply_skips_the_ai(self):
+        now = sid(NOW * 1000 - 60000)
+        whisk = Api(ME, {('GET', '/channels/ask/messages'): [{'id': now, 'type': 0, 'author': {'id': 'm1'}, 'content': 'follow NVDA'}]})
+        ctx = Ctx([])
+        k = kit(Api(MAIN), whisk, ctx)
+        k.ask_ch = {'id': 'ask'}
+        k.ask()
+        self.assertEqual(ctx.asked, [])
+        self.assertTrue([c for c in whisk.calls if c[0] == 'POST'][0][2]['content'].startswith('👀 Following **NVDA**'))
+
+
+KPOST = {'embeds': [{'description': 'THE PICK\n> **Not: Indiana Hoosiers wins by over 1.5 — NO at 57¢**\n• Pinnacle says 61%'},
+                    {'description': '> **Over 144.5 total points — YES at 51¢**'}]}
+KTRADES = [{'label': 'Indiana Hoosiers wins by over 1.5', 'side': 'NO', 'price': 0.57, 'cost': 9.69,
+            'opened_at': '2026-12-07T22:52:00+00:00', 'status': 'won', 'pnl': 7.01},
+           {'label': 'Over 144.5 total points', 'side': 'YES', 'price': 0.51, 'cost': 10.2,
+            'opened_at': '2026-12-07T22:52:00+00:00', 'status': 'open', 'pnl': None}]
+POST_MS = dt.datetime(2026, 12, 7, 22, 53, tzinfo=dt.timezone.utc).timestamp() * 1000
+
+
+class League(unittest.TestCase):
+    def test_refs(self):
+        self.assertEqual(C.league_refs('kalshi-picks', KPOST), [('kalshi', 'Indiana Hoosiers wins by over 1.5', 'NO', 57),
+                                                                ('kalshi', 'Over 144.5 total points', 'YES', 51)])
+        g = {'components': [{'components': [{'url': 'https://pump.fun/coin/6S3eH3dMHHspgWDiPZ4wwcWS3dfqYzcEsUbjugUMpump'}]}]}
+        self.assertEqual(C.league_refs('graduates', g), [('meme', '6S3eH3dMHHspgWDiPZ4wwcWS3dfqYzcEsUbjugUMpump')])
+
+    def test_resolve_and_table(self):
+        refs = C.league_refs('kalshi-picks', KPOST)
+        self.assertEqual(C.resolve(refs[0], POST_MS, KTRADES, []), ('won', round(7.01 * 10 / 9.69, 2)))
+        self.assertEqual(C.resolve(refs[1], POST_MS, KTRADES, []), ('open', None))
+        meme = [{'mint': 'M1', 'at': '2026-12-07T22:52:30+00:00', 'result': 'lost', 'pnl': -3.0}]
+        self.assertEqual(C.resolve(('meme', 'M1'), POST_MS, [], meme), ('lost', -3.0))
+        league = {'m1': {'100': {'t': POST_MS, 'refs': [list(r) for r in refs]}, '200': {'t': POST_MS, 'refs': [['meme', 'M1']]}}}
+        self.assertEqual(C.league_table(league, {'m1': 'joe'}, KTRADES, meme), [('m1', 'joe', 1, 1, 1, round(7.23 - 3.0, 2))])
+
+    def test_scan_adds_target_then_records_tappers_in_time(self):
+        mid = sid(NOW * 1000 - 5 * 60000)
+        post = dict(KPOST, id=mid)
+        chans = [{'id': 'kp', 'type': 0, 'name': '📈┃kalshi-picks'}]
+        routes = {('GET', '/guilds/g/channels'): chans, ('GET', '/channels/kp/messages/%s/reactions' % mid):
+                  [{'id': 'm1', 'username': 'joe'}, {'id': 'bb', 'bot': True}],
+                  ('GET', '/channels/kp/messages'): [post]}
+        main = Api(MAIN, routes)
+        k = kit(main)
+        k.league_scan()
+        self.assertTrue(any(c[0] == 'PUT' and '/reactions/' in c[1] for c in main.calls))   # 🎯 added first
+        post['reactions'] = [{'me': True, 'emoji': {'name': '🎯'}, 'count': 2}]
+        k.league_scan()
+        self.assertEqual(list(k.state['league']), ['m1'])
+        self.assertEqual(len(k.state['league']['m1'][mid]['refs']), 2)
+
+    def test_late_taps_dont_count(self):
+        mid = sid(NOW * 1000 - 90 * 60000)                       # Kalshi window is 60 minutes
+        post = dict(KPOST, id=mid, reactions=[{'me': True, 'emoji': {'name': '🎯'}}])
+        main = Api(MAIN, {('GET', '/guilds/g/channels'): [{'id': 'kp', 'type': 0, 'name': '📈┃kalshi-picks'}],
+                          ('GET', '/channels/kp/messages'): [post]})
+        k = kit(main)
+        k.league_scan()
+        self.assertEqual(k.state['league'], {})
+
+    def test_board_and_my_league(self):
+        main = Api(MAIN, {('GET', '/guilds/g/roles'): []})
+        k = kit(main)
+        k.league_ch = {'id': 'lg'}
+        k._ledgers = (NOW, (KTRADES, []))
+        k.state['league'] = {'m1': {'100': {'t': POST_MS, 'refs': [list(r) for r in C.league_refs('kalshi-picks', KPOST)]}}}
+        k.state['names'] = {'m1': 'joe'}
+        k.league_board()
+        board = [c[2] for c in main.calls if c[1] == '/channels/lg/messages'][0]
+        self.assertIn('🥇 **joe** · 1–0 · +$7.23 · 1 open', board['embeds'][0]['description'])
+        self.assertTrue(any(c[0] == 'PUT' and c[1].startswith('/guilds/g/members/m1/roles/') for c in main.calls))
+        self.assertIn('**1–0**, +$7.23 on $10 picks, 1 still open', k.league_command('m1', 'my league'))
+        self.assertIsNone(k.league_command('m1', 'what is the league?'))
+
+
+class Lessons(unittest.TestCase):
+    def test_one_lesson_each_sunday_in_order(self):
+        sunday = dt.datetime(2026, 12, 13, 11, 0, tzinfo=C.CT).timestamp()
+        main = Api(MAIN)
+        k = kit(main)
+        k.learn_ch = {'id': 'ln'}
+        k.clock = lambda: sunday
+        k.lesson(); k.lesson()
+        posts = [c[2] for c in main.calls if c[1] == '/channels/ln/messages']
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0]['embeds'][0]['title'], '📚 Lesson 1 · What is Kalshi?')
+        k.clock = lambda: sunday + 7 * 86400
+        k.lesson()
+        self.assertIn('Lesson 2', [c[2] for c in main.calls if c[1] == '/channels/ln/messages'][1]['embeds'][0]['title'])
+        self.assertTrue(all(len(b) <= 4000 and len(t) <= 1024 for _, b, t in C.LESSONS))
+
+
 class Protect(unittest.TestCase):
     def test_plan_makes_missing_rules_and_skips_kinds_discord_limits(self):
         wanted = P.rules('ml', ['c1'])

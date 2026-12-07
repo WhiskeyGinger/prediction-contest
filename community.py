@@ -15,6 +15,16 @@
   * 🔗 Invite rewards (every 5 min): counts whose invite links bring people in; roles 🥉 Recruiter (3),
     🥈 Ambassador (10), 🥇 Top Recruiter (25) with a shout-out in #general-chat. (Members need Create Invite: Server
     change action=invites turns it on.)
+  * 👀 Watchlists (commands every few seconds, matching every 2 min): in #❓┃ask-whisk3y a member types
+    "follow NVDA", "follow Steelers", "follow $PEPE" or a coin/wallet address ("unfollow …", "my list"). When it shows
+    up in an alert (stocks: insider and Congress buys; teams: Kalshi picks, crunch time, live scores; coins and wallets:
+    the 🐸 CRYPTO channels), Whisk3y DMs them a link. Free (no AI), up to 20 items and 30 DMs a day per member.
+  * 🏁 Paper league (every 2 min): the bot puts a 🎯 under each Kalshi pick post and each 🎓 graduate alert. A member
+    who taps 🎯 in time (1 hour for Kalshi, 10 minutes for graduates, so nobody joins after the result is clear)
+    follows those picks with $10 paper each; their profit is the scanner's own result. A leaderboard is kept in
+    #🏁┃league (top member gets 🏁 League Leader); "my league" in #❓┃ask-whisk3y shows your own record.
+  * 📚 Weekly lesson (Sundays from 10 AM Central) → #📚┃learn: one short beginner lesson a week (what Kalshi is, how
+    to read a pick, limit orders, paper trading, meme coin risks, rug pulls, insider buys…), in order, then repeats.
   * 📸 Weekly share card (Sundays from 6 PM Central) → 🥃┃whisk3y: a picture card of the week's results plus a ready-made
     caption, for the owner to post on X, TikTok or Instagram.
   * 🗳️ Weekly poll (Mondays from 10 AM Central) → #💡┃suggestions: "What should Odds & Ends build next?"; last week's
@@ -40,7 +50,7 @@ VIEW, SEND, EMBED, HISTORY, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 16, 1 << 6
 START_HERE, COMMUNITY_SECTION = '━━ 📌 START HERE ━━', '━━ 💬 COMMUNITY ━━'
 ASK = ('ask-whisk3y', '❓┃ask-whisk3y', COMMUNITY_SECTION,
        '❓ Ask Whisk3y anything about this server: what a channel does, how picks and paper trades work, what a term means. '
-       'Answers in a few seconds. Not financial advice.')
+       '👀 Type "follow NVDA", "follow Steelers" or "follow $PEPE" to get a DM when it shows up in an alert. Not financial advice.')
 SUPPORT = ('support', '🎫┃support', START_HERE,
            '🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.')
 SUPPORT_INTRO = ('🎫 **Need help?** Write your question or report in this channel. I\'ll open a **private ticket** right away that only '
@@ -49,6 +59,58 @@ LEVELS = [(25, '💬 Chatter', 0x5DADE2), (100, '⭐ Regular', 0xF2C230), (500, 
 RECRUIT = [(3, '🥉 Recruiter', 0xCD8A4E), (10, '🥈 Ambassador', 0xC9D1D9), (25, '🥇 Top Recruiter', 0xF2C230)]
 XP_GAP = 60                                          # seconds: at most one XP per member per minute
 ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
+WATCH_MAX, DM_MAX = 20, 30
+LEARN = ('learn', '📚┃learn', START_HERE,
+         '📚 One short lesson a week for beginners: prediction markets, reading our picks, paper trading, meme coins. Ask follow-ups in #❓┃ask-whisk3y.')
+LESSONS = [
+    ('What is Kalshi?', 'Kalshi is a legal US market where you buy **YES** or **NO** on real events ("Will the Lions win by 3+?"). '
+     'A contract pays **$1** if you\'re right and **$0** if not, so the price is the crowd\'s chance: **57¢ = 57%**.',
+     'If you buy YES at 57¢ and it happens, you get $1 back: a 43¢ profit. If it doesn\'t, you lose the 57¢.'),
+    ('How to read one of our Kalshi picks', 'Each pick compares two chances: what **sharp sportsbooks** (Pinnacle, the sharpest in the world) '
+     'say, and what **Kalshi\'s price** says. When Pinnacle says 61% and Kalshi sells it at 57%, that 4¢ gap is the "value".',
+     'Value is small on purpose. The edge comes from repeating it many times, not from one big win.'),
+    ('Limit orders, not market orders', 'A **limit order** says "buy, but never above 57¢". A **market order** says "buy at any price", '
+     'and on a thin market you can pay far more. Our picks always give a **max buy price**: never pay above it.',
+     'If the order hasn\'t filled by game time, cancel it. Missing a pick is fine; overpaying isn\'t.'),
+    ('What "paper trading" means', 'Every pick we post is "bought" with a pretend $10 at the posted price, fees included, and settled '
+     'when the game ends. It\'s how we test honestly: wins **and** losses are tracked, nothing is deleted.',
+     'Want to try yourself? Tap 🎯 under a pick to join the 🏁 paper league.'),
+    ('Why one result means nothing', 'A pick with 60% chance still loses 4 times in 10. Judging a system by one night is like judging a '
+     'coin by one flip. What matters is the record over **hundreds** of picks, and whether we beat the closing price.',
+     'Tip: watch the record, not the last pick.'),
+    ('Bankroll basics', 'Never risk money you need. Pros bet the **same small amount** each time (1 "unit", e.g. 1–2% of their bankroll) '
+     'and never chase losses by betting bigger.', 'Our picks use 1 unit = $10 so the record is easy to follow.'),
+    ('Insider buys: why they matter', 'When a CEO or director buys their **own company\'s stock with their own money**, they\'re telling you '
+     'they think it\'s cheap. Selling can mean anything (taxes, a house); buying usually means one thing.',
+     'Bigger buys, several insiders at once and CEOs count more. It\'s a clue, not a guarantee.'),
+    ('Congress trades', 'Members of Congress must report stock trades within 45 days. We post them so you can see what lawmakers buy and sell.',
+     'The report comes weeks late, so the price may already have moved. Treat it as research, not a signal to copy.'),
+    ('What is a meme coin?', 'Meme coins are crypto tokens with no business behind them: the price is pure attention. Most go to **zero**, '
+     'a few go up 10x or more. On Solana, thousands launch every day on Pump.fun.', 'Only ever use money you can lose completely.'),
+    ('Rug pulls and how we spot them', 'A **rug pull** is when the people behind a coin dump it on buyers. Warning signs: a few wallets '
+     'holding most of the supply, groups of linked wallets, unlocked liquidity, wallets with a history of rugs.',
+     'That\'s what 🕵️ rug-wallets tracks, and why our 🎓 graduate alerts run safety checks first.'),
+    ('Smart money and proven creators', '🧠 **Smart money** = wallets that keep buying coins early before they run. 🏅 **Proven creators** = '
+     'coin makers whose coins keep doing well. Both are data we collect to make the scanners smarter over time.',
+     'Following one wallet blindly is risky; patterns across many are what count.'),
+    ('Our rules for every alert', 'Everything here is **research and paper-tracked, never financial advice**. We show losses, explain '
+     'every pick, and say when something is still a test (🧪).', 'Questions? Ask in #❓┃ask-whisk3y. Problems? #🎫┃support.'),
+]
+TARGET = '🎯'
+LEAGUE_WINDOW = {'kalshi-picks': 60, 'graduates': 10}          # minutes after posting that 🎯 still counts
+LEAGUE = ('league', '🏁┃league', COMMUNITY_SECTION,
+          '🏁 Paper league: tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes) to follow it with $10 '
+          'paper. Leaderboard below, updated automatically. Not real money, not advice.')
+LEADER_ROLE = ('🏁 League Leader', 0x3BA55C)
+MY_LEAGUE = re.compile(r'^\s*(my\s+league|league|my\s+record)\s*\??\s*$', re.I)
+PICK_LINE = re.compile(r'\*\*(?:Not: )?(.+?) — (YES|NO) at (\d+)¢\*\*')
+PUMP_MINT = re.compile(r'pump\.fun/(?:coin/)?([1-9A-HJ-NP-Za-km-z]{32,44})')
+WATCH_CHANNELS = {'stock': {'insider-buys', 'congress-trades'},
+                  'team': {'kalshi-picks', 'crunch-time', 'live-scores', 'pickem-contest'},
+                  'coin': {'graduates', 'rug-wallets', 'smart-money', 'proven-creators'}}
+WATCH_CMD = re.compile(r'^\s*(follow|unfollow|watch|unwatch)\s+(?:(stock|team|coin|wallet)\s+)?(.{1,60}?)\s*$', re.I)
+LIST_CMD = re.compile(r'^\s*(my\s+(?:list|watchlist|follows)|watchlist|following)\s*\??\s*$', re.I)
+ADDRESS = re.compile(r'^[1-9A-HJ-NP-Za-km-z]{32,44}$')
 IDEAS = [('✈️', 'Flight deal alerts'), ('🏷️', 'Price-drop watchlist'), ('🤖', 'Daily AI news briefing'), ('💼', 'Job board'),
          ('📊', 'Daily stock market movers'), ('🎟️', 'Ticket price drops for big games')]
 AUDIT = {20: '👢 {t} was kicked', 22: '🔨 {t} was banned', 23: '♻️ {t} was unbanned', 28: '🤖 bot {t} was added',
@@ -73,9 +135,103 @@ def level_for(xp, ladder=None):
     return out
 
 
+def classify(kind, text):
+    """('stock'|'team'|'coin', value) for a follow request, or None if it can't be followed."""
+    t = text.strip().strip('.!?')
+    if kind in ('coin', 'wallet') or ADDRESS.match(t) or t.startswith('$') and kind != 'stock':
+        return ('coin', t if ADDRESS.match(t) else '$' + t.lstrip('$').upper()) if len(t.lstrip('$')) >= 2 else None
+    if kind == 'stock' or re.fullmatch(r'[A-Z]{1,5}(\.[A-Z])?', t):
+        return ('stock', t.upper()) if re.fullmatch(r'[A-Za-z]{1,5}(\.[A-Za-z])?', t) else None
+    return ('team', t) if len(t) >= 3 else None
+
+
+def alert_text(m):
+    """Everything a member could see in an alert: text, embeds, link and button URLs."""
+    parts = [m.get('content') or '']
+    for e in m.get('embeds') or []:
+        parts += [e.get('title') or '', e.get('description') or '', e.get('url') or '', (e.get('author') or {}).get('name') or '']
+        parts += ['%s %s' % (f.get('name', ''), f.get('value', '')) for f in e.get('fields') or []]
+    for row in m.get('components') or []:
+        parts += [b.get('url') or '' for b in row.get('components') or []]
+    return '\n'.join(parts)
+
+
+def watch_hits(item, text):
+    kind, v = item['k'], item['v']
+    if kind == 'stock':
+        return re.search(r'(?<![A-Za-z0-9])\$?%s(?![A-Za-z0-9])' % re.escape(v), text) is not None
+    if kind == 'team':
+        return re.search(r'(?<![A-Za-z])%s(?![A-Za-z])' % re.escape(v), text, re.I) is not None
+    if ADDRESS.match(v):
+        return v in text
+    return re.search(r'(?<![A-Za-z0-9])%s(?![A-Za-z0-9])' % re.escape(v), text, re.I) is not None
+
+
+def league_refs(chan_key, m):
+    """What a 🎯 on this post follows: [('kalshi', label, side, cents)] or [('meme', mint)]."""
+    if chan_key == 'kalshi-picks':
+        return [('kalshi', a, b, int(c)) for e in m.get('embeds') or [] for a, b, c in PICK_LINE.findall(e.get('description') or '')]
+    found = PUMP_MINT.findall(alert_text(m))
+    return [('meme', found[0])] if found else []
+
+
+def resolve(ref, at_ms, kalshi_trades, meme_rows):
+    """(status, pnl per $10) of one followed pick from the scanner's own ledger; ('missing', None) if not found."""
+    if ref[0] == 'kalshi':
+        _, label, side, cents = ref
+        best = None
+        for t in kalshi_trades:
+            if t.get('label') != label or t.get('side') != side or round(100 * (t.get('price') or 0)) != cents:
+                continue
+            try:
+                gap = abs(dt.datetime.fromisoformat(t['opened_at']).timestamp() * 1000 - at_ms)
+            except (KeyError, ValueError):
+                continue
+            if gap < 3 * 3600 * 1000 and (best is None or gap < best[0]):
+                best = (gap, t)
+        if not best:
+            return 'missing', None
+        t = best[1]
+        if t.get('status') in ('won', 'lost') and t.get('pnl') is not None:
+            return t['status'], round(t['pnl'] * 10.0 / (t.get('cost') or 10), 2)
+        return 'open', None
+    rows = [r for r in meme_rows if r.get('mint') == ref[1]]
+    if not rows:
+        return 'missing', None
+    r = min(rows, key=lambda r: abs(_ms(r['at']) - at_ms))
+    return (r['result'], r['pnl']) if r['result'] in ('won', 'lost') else ('open', None)
+
+
+def _ms(iso):
+    try:
+        return dt.datetime.fromisoformat(iso.replace('Z', '+00:00')).timestamp() * 1000
+    except (ValueError, AttributeError):
+        return 0
+
+
+def league_table(league, names, kalshi_trades, meme_rows):
+    """[(uid, name, wins, losses, open, profit)] best first."""
+    out = []
+    for uid, entries in league.items():
+        w = l = o = 0
+        pnl = 0.0
+        for e in entries.values():
+            for ref in e['refs']:
+                st, p = resolve(tuple(ref), e['t'], kalshi_trades, meme_rows)
+                if st == 'won':
+                    w += 1; pnl += p
+                elif st == 'lost':
+                    l += 1; pnl += p
+                elif st == 'open':
+                    o += 1
+        out.append((uid, names.get(uid, 'member'), w, l, o, round(pnl, 2)))
+    return sorted(out, key=lambda r: (-r[5], -(r[2] + r[3])))
+
+
 def blank():
     return {'audit_last': None, 'members': None, 'xp': {}, 'chan_last': {}, 'poll_week': None, 'poll_msg': None,
-            'invites': None, 'recruits': {}, 'card_week': None}
+            'invites': None, 'recruits': {}, 'card_week': None, 'watch': {}, 'alert_last': {}, 'dms': {},
+            'league': {}, 'names': {}, 'board_msg': None, 'leader': None, 'lesson_week': None, 'lesson_no': 0}
 
 
 class Community:
@@ -86,7 +242,8 @@ class Community:
         self.ask_daily = int(env.get('ASK_DAILY_MAX') or ASK_DAILY)
         self.env = env
         self.state, self.state_mid, self.modlog = blank(), None, None
-        self.ask_ch = self.support_ch = self.whisk_ch = None
+        self.ask_ch = self.support_ch = self.whisk_ch = self.league_ch = self.learn_ch = None
+        self.last_board = 0
         self.done = set()                                # message ids handled in this run
         self.members_ok = True
         self.last_slow = 0
@@ -96,18 +253,28 @@ class Community:
         self.whisk_ch = whisk_ch
         self.modlog = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'mod-log'), None)
         self.ask_ch = self.ensure(chans, ASK, slow=30)
+        if self.ask_ch and 'follow' not in (self.ask_ch.get('topic') or ''):
+            try:
+                self.main('PATCH', '/channels/%s' % self.ask_ch['id'], {'topic': ASK[3]})
+            except RuntimeError:
+                pass
         self.support_ch = self.ensure(chans, SUPPORT, slow=60, intro=SUPPORT_INTRO)
+        self.league_ch = self.ensure(chans, LEAGUE, slow=0, read_only=True)
+        self.learn_ch = self.ensure(chans, LEARN, slow=0, read_only=True)
         if self.modlog:
             self.load_state()
 
-    def ensure(self, chans, spec, slow, intro=None):
+    def ensure(self, chans, spec, slow, intro=None, read_only=False):
         key, name, section, topic = spec
         c = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == key), None)
         if c:
             return c
         cat = next((x for x in chans if x.get('type') == 4 and x['name'] == section), None)
-        body = {'name': name, 'type': 0, 'topic': topic, 'rate_limit_per_user': slow,
-                'permission_overwrites': [{'id': self.me, 'type': 1, 'allow': str(VIEW | SEND | EMBED | HISTORY | REACT), 'deny': '0'}]}
+        ow = [{'id': self.me, 'type': 1, 'allow': str(VIEW | SEND | EMBED | HISTORY | REACT), 'deny': '0'}]
+        if read_only:
+            ow.insert(0, {'id': self.gid, 'type': 0, 'allow': str(VIEW | HISTORY | REACT), 'deny': str(SEND)})
+            ow.append({'id': self.main_id(), 'type': 1, 'allow': str(VIEW | SEND | EMBED | HISTORY), 'deny': '0'})
+        body = {'name': name, 'type': 0, 'topic': topic, 'rate_limit_per_user': slow, 'permission_overwrites': ow}
         if cat:
             body['parent_id'] = cat['id']
         c = self.main('POST', '/guilds/%s/channels' % self.gid, body)
@@ -200,6 +367,8 @@ class Community:
         for m in msgs:
             if (m.get('author') or {}).get('id') == self.me and m.get('message_reference'):
                 answered.add(m['message_reference'].get('message_id'))
+                if (m.get('content') or '').startswith(('👀', '🏁')):
+                    continue                                 # watchlist replies don't use the AI or count toward the cap
                 if dt.datetime.fromtimestamp(snow_ms(m['id']) / 1000, CT).date() == day:
                     today += 1
                     who = ((m.get('referenced_message') or {}).get('author') or {}).get('id')
@@ -215,6 +384,10 @@ class Community:
             if not q:
                 continue
             ref = {'message_id': m['id'], 'fail_if_not_exists': False}
+            w = self.watch_command(a.get('id'), q) or self.league_command(a.get('id'), q)
+            if w:
+                self.reply(m, w, ref)
+                continue
             if today >= self.ask_daily and a.get('id') != self.owner:
                 self.reply(m, '⏳ I\'ve answered a lot of questions today. Ask me again tomorrow, or check the 📌 START HERE channels!', ref)
                 continue
@@ -225,6 +398,186 @@ class Community:
             today += 1
             per[a.get('id')] = per.get(a.get('id'), 0) + 1
             self.log('member question answered')
+
+    def watch_command(self, uid, q):
+        """Reply text for follow / unfollow / my list, or None when the message isn't one of those."""
+        lst = self.state['watch'].setdefault(uid, [])
+        if LIST_CMD.match(q):
+            if not lst:
+                return '👀 You\'re not following anything yet. Try `follow NVDA`, `follow Steelers` or `follow $PEPE`.'
+            return '👀 You follow: ' + ', '.join('%s (%s)' % (i['v'] if len(i['v']) < 20 else i['v'][:6] + '…', i['k']) for i in lst)
+        m = WATCH_CMD.match(q)
+        if not m:
+            return None
+        verb, kind, what = m.group(1).lower(), (m.group(2) or '').lower(), m.group(3)
+        item = classify(kind, what)
+        if not item:
+            return '👀 I couldn\'t tell what to follow. Try `follow stock NVDA`, `follow team Steelers` or `follow coin $PEPE`.'
+        entry = {'k': item[0], 'v': item[1]}
+        if verb in ('unfollow', 'unwatch'):
+            keep = [i for i in lst if i['v'].lower() != entry['v'].lower()]
+            self.state['watch'][uid] = keep
+            return '👀 Stopped following %s.' % entry['v'] if len(keep) < len(lst) else '👀 You weren\'t following %s.' % entry['v']
+        if any(i['v'].lower() == entry['v'].lower() for i in lst):
+            return '👀 You already follow %s.' % entry['v']
+        if len(lst) >= WATCH_MAX:
+            return '👀 That\'s %d already, the most you can follow. `unfollow` something first.' % WATCH_MAX
+        lst.append(entry)
+        where = {'stock': 'insider and Congress buys', 'team': 'Kalshi picks, crunch time and live scores', 'coin': 'the 🐸 CRYPTO alerts'}[entry['k']]
+        self.save_state()
+        return '👀 Following **%s** (%s). I\'ll DM you when it shows up in %s. Make sure DMs from server members are on.' % (entry['v'], entry['k'], where)
+
+    def league_command(self, uid, q):
+        if not MY_LEAGUE.match(q):
+            return None
+        mine = {uid: self.state['league'].get(uid) or {}}
+        if not mine[uid]:
+            return '🏁 You haven\'t followed any picks yet. Tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes).'
+        k, m = self.ledgers()
+        _, _, w, l, o, pnl = league_table(mine, self.state['names'], k, m)[0]
+        return '🏁 Your paper league: **%d–%d**, %s on $10 picks, %d still open. Leaderboard: <#%s>' % (
+            w, l, ('+$%.2f' % pnl) if pnl >= 0 else ('−$%.2f' % -pnl), o, self.league_ch['id'] if self.league_ch else '')
+
+    def ledgers(self):
+        """(Kalshi paper trades, meme rows), cached for 10 minutes."""
+        if getattr(self, '_ledgers', None) and self.clock() - self._ledgers[0] < 600:
+            return self._ledgers[1]
+        import record as R
+        try:
+            k = json.loads(R.gh_raw((self.env.get('STARTER_TOKEN') or '').strip(), 'Kalshi-Formula-6', 'paper_trades.json', 'research-data'))
+        except (urllib.error.URLError, ValueError, OSError):
+            k = []
+        try:
+            m = R.meme_rows(R.get(R.MEME_LEDGER))
+        except (urllib.error.URLError, OSError):
+            m = []
+        self._ledgers = (self.clock(), (k, m))
+        return k, m
+
+    def league_scan(self):
+        """Put 🎯 under new pick posts and record who tapped it in time."""
+        chans = self.main('GET', '/guilds/%s/channels' % self.gid) or []
+        now_ms = self.clock() * 1000
+        me_main = self.main_id()
+        for c in chans:
+            key = norm_channel(c.get('name'))
+            if key not in LEAGUE_WINDOW or c.get('type') not in (0, 5):
+                continue
+            window = LEAGUE_WINDOW[key] * 60000
+            for m in self.main('GET', '/channels/%s/messages?limit=25' % c['id']) or []:
+                t = snow_ms(m['id'])
+                if now_ms - t > window + 150000:              # a little grace: this check runs every 2 minutes
+                    continue
+                refs = league_refs(key, m)
+                if not refs:
+                    continue
+                emoji = urllib.request.quote(TARGET)
+                if not any(r.get('me') and (r.get('emoji') or {}).get('name') == TARGET for r in m.get('reactions') or []):
+                    try:
+                        self.main('PUT', '/channels/%s/messages/%s/reactions/%s/@me' % (c['id'], m['id'], emoji))
+                    except RuntimeError:
+                        pass
+                    continue
+                users = self.main('GET', '/channels/%s/messages/%s/reactions/%s?limit=100' % (c['id'], m['id'], emoji)) or []
+                for u in users:
+                    if u.get('bot') or u.get('id') == me_main:
+                        continue
+                    entries = self.state['league'].setdefault(u['id'], {})
+                    if m['id'] not in entries:
+                        entries[m['id']] = {'t': t, 'refs': [list(r) for r in refs]}
+                        self.state['names'][u['id']] = u.get('global_name') or u.get('username') or 'member'
+                        self.log('league: a member followed a post')
+
+    def league_board(self):
+        if not self.league_ch or not self.state['league'] or self.clock() - self.last_board < 600:
+            return
+        self.last_board = self.clock()
+        k, m = self.ledgers()
+        table = league_table(self.state['league'], self.state['names'], k, m)
+        rows = [r for r in table if r[2] + r[3] >= 1][:15]
+        medal = ['🥇', '🥈', '🥉']
+        lines = ['%s **%s** · %d–%d · %s%s' % (medal[i] if i < 3 else '`%2d`' % (i + 1), name[:24], w, l,
+                 ('+$%.2f' % p) if p >= 0 else ('−$%.2f' % -p), (' · %d open' % o) if o else '') for i, (uid, name, w, l, o, p) in enumerate(rows)]
+        waiting = sum(1 for r in table if r[2] + r[3] == 0)
+        embed = {'title': '🏁 Paper league · leaderboard', 'color': 0x3BA55C,
+                 'description': ('\n'.join(lines) or 'No results yet: the first followed picks are still open.') + (
+                     '\n\n%d more member%s waiting on their first result.' % (waiting, '' if waiting == 1 else 's') if waiting else ''),
+                 'fields': [{'name': 'How to play', 'value': 'Tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes) to '
+                             'follow it with $10 paper. Your result is the pick\'s real result. Type `my league` in #❓┃ask-whisk3y for yours.'}],
+                 'footer': {'text': 'Paper only · not real money · not advice · updates every 10 minutes'}}
+        body = {'embeds': [embed], 'allowed_mentions': {'parse': []}}
+        mid = self.state.get('board_msg')
+        try:
+            if mid:
+                self.main('PATCH', '/channels/%s/messages/%s' % (self.league_ch['id'], mid), body)
+            else:
+                raise RuntimeError('no board yet')
+        except RuntimeError:
+            self.state['board_msg'] = self.main('POST', '/channels/%s/messages' % self.league_ch['id'], body).get('id')
+        leader = rows[0][0] if rows and rows[0][5] > 0 else None
+        if leader != self.state.get('leader'):
+            try:
+                roles = {r['name']: r for r in self.main('GET', '/guilds/%s/roles' % self.gid) or []}
+                role = roles.get(LEADER_ROLE[0]) or self.main('POST', '/guilds/%s/roles' % self.gid,
+                                                              {'name': LEADER_ROLE[0], 'color': LEADER_ROLE[1], 'hoist': True})
+                if self.state.get('leader'):
+                    self.main('DELETE', '/guilds/%s/members/%s/roles/%s' % (self.gid, self.state['leader'], role['id']))
+                if leader:
+                    self.main('PUT', '/guilds/%s/members/%s/roles/%s' % (self.gid, leader, role['id']))
+                self.state['leader'] = leader
+            except RuntimeError as e:
+                self.log('league leader role not moved: %s' % str(e)[:100])
+
+    def lesson(self):
+        now = dt.datetime.fromtimestamp(self.clock(), CT)
+        week = '%d-W%02d' % now.isocalendar()[:2]
+        if not self.learn_ch or now.weekday() != 6 or now.hour < 10 or self.state.get('lesson_week') == week:
+            return
+        n = self.state.get('lesson_no', 0) % len(LESSONS)
+        title, body, tip = LESSONS[n]
+        self.main('POST', '/channels/%s/messages' % self.learn_ch['id'], {'embeds': [{
+            'title': '📚 Lesson %d · %s' % (n + 1, title), 'description': body, 'color': 0xD4A017,
+            'fields': [{'name': '💡 Good to know', 'value': tip}],
+            'footer': {'text': 'A new lesson every Sunday · research only, not financial advice'}}], 'allowed_mentions': {'parse': []}})
+        self.state['lesson_week'], self.state['lesson_no'] = week, n + 1
+        self.log('weekly lesson posted')
+
+    def watch_scan(self):
+        """DM members whose follows appear in new alerts."""
+        if not any(self.state['watch'].values()):
+            return
+        chans = self.main('GET', '/guilds/%s/channels' % self.gid) or []
+        last = self.state['alert_last']
+        day = dt.datetime.fromtimestamp(self.clock(), CT).date().isoformat()
+        if self.state['dms'].get('day') != day:
+            self.state['dms'] = {'day': day}
+        for c in chans:
+            key = norm_channel(c.get('name'))
+            kinds = [k for k, names in WATCH_CHANNELS.items() if key in names]
+            if c.get('type') not in (0, 5) or not kinds:
+                continue
+            if c['id'] not in last:
+                newest = self.main('GET', '/channels/%s/messages?limit=1' % c['id']) or []
+                last[c['id']] = newest[0]['id'] if newest else '0'
+                continue
+            msgs = sorted(self.main('GET', '/channels/%s/messages?after=%s&limit=50' % (c['id'], last[c['id']])) or [], key=lambda m: int(m['id']))
+            for m in msgs:
+                last[c['id']] = m['id']
+                text = alert_text(m)
+                for uid, items in self.state['watch'].items():
+                    hits = [i for i in items if i['k'] in kinds and watch_hits(i, text)]
+                    if hits and self.state['dms'].get(uid, 0) < DM_MAX:
+                        self.dm(uid, '👀 **%s** just showed up in <#%s>: https://discord.com/channels/%s/%s/%s' % (
+                            ', '.join(i['v'] for i in hits), c['id'], self.gid, c['id'], m['id']))
+
+    def dm(self, uid, text):
+        try:
+            ch = self.whisk('POST', '/users/@me/channels', {'recipient_id': uid})
+            self.whisk('POST', '/channels/%s/messages' % ch['id'], {'content': text[:1900], 'allowed_mentions': {'parse': []}})
+            self.state['dms'][uid] = self.state['dms'].get(uid, 0) + 1
+            self.log('watchlist DM sent')
+        except RuntimeError as e:
+            self.log('watchlist DM failed: %s' % str(e)[:80])
 
     def reply(self, m, text, ref):
         self.whisk('POST', '/channels/%s/messages' % self.ask_ch['id'],
@@ -285,11 +638,12 @@ class Community:
 
     # --- every 5 minutes: mod log, levels, poll ----------------------------------------------------------------------
     def slow(self, force=False):
-        if not force and self.clock() - self.last_slow < 300:
+        if not force and self.clock() - self.last_slow < 120:
             return
         self.last_slow = self.clock()
         before = json.dumps(self.state, sort_keys=True)
-        for job in (self.audit, self.invites, self.members, self.levels, self.poll, self.weekly_card):
+        for job in (self.audit, self.invites, self.members, self.levels, self.poll, self.weekly_card, self.watch_scan,
+                    self.league_scan, self.league_board, self.lesson):
             try:
                 job()
             except RuntimeError as e:
