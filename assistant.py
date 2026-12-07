@@ -35,7 +35,6 @@ from zoneinfo import ZoneInfo
 import assistant_cal
 import assistant_mail
 from health import norm_channel
-from whisk3y import parse_cmd as whisk3y_cmd
 
 API = 'https://discord.com/api/v10'
 UA = 'DiscordBot (https://github.com/WhiskeyGinger/prediction-contest, 1.0)'
@@ -704,6 +703,8 @@ def plain_commands(state, text, today):
 # --- pasted logins -> encrypted GitHub secrets -------------------------------------------------------------------------
 ICS_RE = re.compile(r'https://calendar\.google\.com/calendar/ical/\S+?\.ics')
 KEY_RE = re.compile(r'\bsk-ant-[A-Za-z0-9_\-]{20,}')
+# a Discord bot token pasted for the 🥃 Whisk3y bot (three dot-separated parts)
+BOT_TOKEN_RE = re.compile(r'\b[A-Za-z\d_-]{24,30}\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{27,45}\b')
 # only a short message that is just "address + 16-letter app password" (so normal chat mentioning an email is never eaten)
 GMAIL_RE = re.compile(r'^\W*(?:gmail\W+)?([A-Za-z0-9._%+\-]+@(?:gmail|googlemail)\.com)[\s,:;/|-]+'
                       r'(?:(?:app\s*)?password\W+)?([a-z]{4} ?[a-z]{4} ?[a-z]{4} ?[a-z]{4})\W*$', re.I)
@@ -716,6 +717,8 @@ def pasted_secrets(text):
     if m: out.append(('GOOGLE_CALENDAR_ICS', m.group(0), 'Google Calendar link'))
     m = KEY_RE.search(text or '')
     if m: out.append(('ANTHROPIC_API_KEY', m.group(0), 'Claude API key'))
+    m = BOT_TOKEN_RE.search(text or '')
+    if m: out.append(('WHISK3Y_BOT_TOKEN', m.group(0), 'Whisk3y bot token'))
     m = GMAIL_RE.search(text or '')
     if m:
         out.append(('GMAIL_ADDRESS', m.group(1), 'Gmail address'))
@@ -1118,13 +1121,6 @@ def handle(api, ch, owner, state, msg, ctx, now):
     found = pasted_secrets(text)
     if found:
         handle_secrets(api, ch, msg, found, ctx); return          # never sent to the AI or kept in history
-    w = None if imgs else whisk3y_cmd(text)
-    if w:                                                         # "do 2" / "skip 2": an answer to Whisk3y's report
-        nums = 'everything' if w[1] == 'all' else ', '.join('#%d' % n for n in w[1])
-        post(api, ch, ('👍 Got it: Whisk3y will do %s on its next check (within 2 hours) and confirm here.' if w[0] == 'do'
-                       else '👌 Got it: Whisk3y will skip %s.') % nums,
-             message_reference={'message_id': msg['id'], 'fail_if_not_exists': False})
-        return
     if not imgs and approval(api, ch, state, ctx, re.sub(r'<@!?\d+>', '', text), now):
         return                                                    # approving/cancelling a draft is decided here, never by the AI
     text = re.sub(r'<@!?\d+>', '', text).strip()

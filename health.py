@@ -62,6 +62,8 @@ CHECKS = [
     ('🗿 Cult coins', 'meme-radar', 'cult.yml', ALL, (0, 24), 26, False, True),
     # Owner's private assistant (added 2026-12-06): started in every slot, each run stays on ~13.5 min.
     ('🤖 Personal assistant', 'prediction-contest', 'assistant.yml', ALL, (0, 24), 0.75, True, True),
+    # 🥃 Whisk3y bot (added 2026-12-07, private): started in every slot, each run stays on ~13.5 min.
+    ('🥃 Whisk3y bot', 'prediction-contest', 'whisk3y-bot.yml', ALL, (0, 24), 0.75, True, True),
     # 🏈 Fantasy football (added 2026-12-06, private): started every 15 min 7 AM-10 PM.
     ('🏈 Fantasy football', 'prediction-contest', 'fantasy.yml', ALL, (7, 23), 0.75, False, True),
 ]
@@ -101,7 +103,7 @@ SERVICES = [
 ]
 # Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
 PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
-                  '🏈 Fantasy football'}
+                  '🏈 Fantasy football', '🥃 Whisk3y bot'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 

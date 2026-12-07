@@ -2,11 +2,11 @@
 
 ACTION=peek    CHANNELS="graduates, rug-wallets"  LIMIT=10   print the latest posts of PUBLIC channels as members see them
                (text, embed titles and fields, buttons). Private channels are refused: this repo's logs are public.
-ACTION=post    TEXT="..."  ITEMS='["Make #sharp-bettors private", ...]'   post Whisk3y's report in #my-assistant (only the
-               owner sees it). Items are numbered; the owner replies "do 2" / "do 1,3" / "do all" / "skip 2".
-ACTION=inbox   print ONLY the owner's Whisk3y replies (do/skip + numbers) since the latest report, and which numbers
-               Whisk3y already confirmed. Nothing else from the private channel is printed.
-ACTION=done    TEXT="✅ #2 done: #sharp-bettors is now private"   post a short confirmation in #my-assistant.
+ACTION=post    TEXT="..."  ITEMS='["Make #sharp-bettors private", ...]'   post Whisk3y's report in the private 🥃┃whisk3y
+               channel, as the Whisk3y bot. Items are numbered; the owner replies "do 2" / "do 1,3" / "do all" / "skip 2".
+ACTION=inbox   print ONLY the owner's do/skip replies since the latest report, the numbers already confirmed, and the
+               📝 jobs the owner queued through the Whisk3y bot that aren't done yet. Nothing else is printed.
+ACTION=done    TEXT="✅ #2 done: …" or "✅ Job #3 done: …"   post a short confirmation in 🥃┃whisk3y.
 """
 import json
 import os
@@ -21,7 +21,9 @@ MARK = 'Whisk3y report'            # footer text that marks a report
 GOLD = 0xD4A017
 PRIVATE_VIEW = 1 << 10
 CMD = re.compile(r'^\s*(?:<@!?\d+>\s*)?(do|skip)\s+((?:all)|#?\d+(?:\s*(?:,|and|&|\s)\s*#?\d+)*)\s*[.!]*\s*$', re.I)
-DONE = re.compile(r'#(\d+)')
+DONE = re.compile(r'^✅ #(\d+)')
+JOB = re.compile(r'^📝 Job #(\d+)[^:]*:\s*(.*)', re.S)
+JOB_DONE = re.compile(r'^(?:✅|⚠️) Job #(\d+)')
 
 
 def parse_cmd(text):
@@ -95,11 +97,11 @@ def peek(api, names, limit):
     return 0
 
 
-def assistant_channel(api):
+def report_channel(api):
     gid, chans = guild(api)
-    c = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'my-assistant'), None)
+    c = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'whisk3y'), None)
     if not c:
-        raise RuntimeError('#my-assistant not found')
+        raise RuntimeError('the 🥃┃whisk3y channel doesn\'t exist yet (the Whisk3y bot makes it on its first run)')
     return c
 
 
@@ -114,7 +116,7 @@ def report_embed(text, items):
 
 
 def post_report(api, text, items, owner=''):
-    c = assistant_channel(api)
+    c = report_channel(api)
     body = {'embeds': [report_embed(text, items)], 'allowed_mentions': {'users': [owner]} if owner else {'parse': []}}
     if owner and items:
         body['content'] = '<@%s> Whisk3y needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
@@ -129,12 +131,13 @@ def is_report(m, bot_id):
 
 def inbox(api, owner):
     """The owner's do/skip replies since the latest report, and the numbers already confirmed. Prints nothing else."""
-    c = assistant_channel(api)
+    c = report_channel(api)
     bot_id = api('GET', '/users/@me')['id']
     msgs = sorted(api('GET', '/channels/%s/messages?limit=100' % c['id']) or [], key=lambda m: int(m['id']))
     start = max((i for i, m in enumerate(msgs) if is_report(m, bot_id)), default=None)
     if start is None:
-        print('INBOX_JSON ' + json.dumps({'report': None, 'do': [], 'skip': [], 'confirmed': []}))
+        print('INBOX_JSON ' + json.dumps({'report': None, 'do': [], 'skip': [], 'confirmed': [], 'jobs': open_jobs(msgs, bot_id)},
+                                         ensure_ascii=False))
         return 0
     rep = msgs[start]['embeds'][0]
     items = [line for f in rep.get('fields') or [] if f.get('name') == 'Need your OK' for line in f['value'].split('\n')]
@@ -149,15 +152,31 @@ def inbox(api, owner):
                 nums = set(range(1, n_items + 1)) if cmd[1] == 'all' else {n for n in cmd[1] if 1 <= n <= n_items}
                 (do if cmd[0] == 'do' else skip).update(nums)
                 (skip if cmd[0] == 'do' else do).difference_update(nums)
-        elif a == bot_id and text.startswith('✅'):
-            confirmed.update(int(n) for n in DONE.findall(text))
+        elif a == bot_id and DONE.match(text):
+            confirmed.add(int(DONE.match(text).group(1)))
     print('INBOX_JSON ' + json.dumps({'report': msgs[start]['timestamp'], 'items': items, 'do': sorted(do - confirmed),
-                                      'skip': sorted(skip), 'confirmed': sorted(confirmed)}, ensure_ascii=False))
+                                      'skip': sorted(skip), 'confirmed': sorted(confirmed), 'jobs': open_jobs(msgs, bot_id)},
+                                     ensure_ascii=False))
     return 0
 
 
+def open_jobs(msgs, bot_id):
+    """📝 jobs the owner queued through the Whisk3y bot that have no ✅/⚠️ Job #N confirmation yet."""
+    jobs, closed = {}, set()
+    for m in msgs:
+        if (m.get('author') or {}).get('id') != bot_id:
+            continue
+        text = m.get('content') or ''
+        j, d = JOB.match(text), JOB_DONE.match(text)
+        if j:
+            jobs[int(j.group(1))] = j.group(2)[:1500]
+        elif d:
+            closed.add(int(d.group(1)))
+    return [{'job': n, 'text': t} for n, t in sorted(jobs.items()) if n not in closed]
+
+
 def done(api, text):
-    c = assistant_channel(api)
+    c = report_channel(api)
     text = text if text.startswith('✅') else '✅ ' + text
     api('POST', '/channels/%s/messages' % c['id'], {'content': text[:1900], 'allowed_mentions': {'parse': []}})
     print('confirmation posted')
@@ -168,8 +187,10 @@ def main(env=os.environ, api=None):
     if not env.get('DISCORD_BOT_TOKEN'):
         print('DISCORD_BOT_TOKEN is missing.')
         return 1
-    api = api or Discord(env['DISCORD_BOT_TOKEN'])
     action = (env.get('ACTION') or '').strip().lower()
+    # Reports, replies and confirmations come from the Whisk3y bot itself when it exists; peek uses the Odds & Ends bot.
+    who = (env.get('WHISK3Y_BOT_TOKEN') or '').strip() if action in ('post', 'inbox', 'done') else ''
+    api = api or Discord(who or env['DISCORD_BOT_TOKEN'])
     owner = (env.get('OWNER_ID') or '').strip()
     if action == 'peek':
         names = [n.strip() for n in (env.get('CHANNELS') or '').split(',') if n.strip()]

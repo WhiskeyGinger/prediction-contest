@@ -1,7 +1,7 @@
 name: Whisk3y
 # Bot-side tools of Whisk3y, the owner's server assistant (whisk3y.py). peek = print the latest posts of PUBLIC channels
-# (private ones are refused: this repo's logs are public); post = Whisk3y's report in #my-assistant; inbox = the owner's
-# "do 2" / "skip 2" replies since the last report (nothing else is printed); done = a short ✅ confirmation there.
+# (private ones are refused: this repo's logs are public); post = Whisk3y's report in 🥃┃whisk3y (as the Whisk3y bot); inbox = the owner's
+# "do 2" / "skip 2" replies since the last report (nothing else is printed); done = a short ✅ confirmation there. inbox also lists 📝 jobs the owner queued through the Whisk3y bot.
 on:
   workflow_dispatch:
     inputs:
@@ -32,6 +32,7 @@ jobs:
       - name: Whisk3y
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          WHISK3Y_BOT_TOKEN: ${{ secrets.WHISK3Y_BOT_TOKEN }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
           ACTION: ${{ inputs.action }}
           CHANNELS: ${{ inputs.channels }}

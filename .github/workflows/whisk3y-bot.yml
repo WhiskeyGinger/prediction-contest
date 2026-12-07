@@ -1,0 +1,29 @@
+name: Whisk3y bot
+# 🥃 Whisk3y, the owner's server assistant as its own Discord bot (whisk3y_bot.py), in the private 🥃┃whisk3y channel.
+# The starter starts this in every 15-minute slot; each run stays on ~13.5 minutes and checks the channel every 5 seconds.
+# Nothing said in the channel is printed here: this repo is public.
+on:
+  workflow_dispatch:
+concurrency:
+  group: whisk3y-bot
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: read
+jobs:
+  whisk3y:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Whisk3y
+        env:
+          WHISK3Y_BOT_TOKEN: ${{ secrets.WHISK3Y_BOT_TOKEN }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          WHISK3Y_MODEL: ${{ vars.WHISK3Y_MODEL }}
+          RUN_MINUTES: '13.5'
+        run: python3 whisk3y_bot.py

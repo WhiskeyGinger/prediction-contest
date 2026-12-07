@@ -56,7 +56,7 @@ class Peek(unittest.TestCase):
 
 class Inbox(unittest.TestCase):
     def run_inbox(self, msgs):
-        api = Api([ch('a', '🤖┃my-assistant')], {'a': msgs})
+        api = Api([ch('a', '🥃┃whisk3y')], {'a': msgs})
         import io, contextlib
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -97,18 +97,27 @@ class Security(unittest.TestCase):
         self.assertNotIn('joe', json.dumps(out))
 
 
-class AssistantHook(unittest.TestCase):
-    def test_reply_is_acknowledged_and_not_sent_to_the_ai(self):
+class Jobs(unittest.TestCase):
+    def test_open_jobs(self):
+        b = {'id': 'bot'}
+        msgs = [{'id': '1', 'author': b, 'content': "📝 Job #1 for Whisk3y's next check (within 2 hours): fix the lottery card"},
+                {'id': '2', 'author': b, 'content': "📝 Job #2 for Whisk3y's next check (within 2 hours): add a topic"},
+                {'id': '3', 'author': b, 'content': '✅ Job #1 done: PR #50'},
+                {'id': '4', 'author': {'id': 'me'}, 'content': '📝 Job #9: fake from the owner is ignored'}]
+        self.assertEqual(W.open_jobs(msgs, 'bot'), [{'job': 2, 'text': 'add a topic'}])
+        self.assertIsNone(W.DONE.match('✅ Job #1 done'))          # job confirmations never count as report items
+
+
+class PastedToken(unittest.TestCase):
+    def test_whisk3y_token_is_saved_not_chatted(self):
         import assistant as A
-        posts = []
-        A.post, old = (lambda api, ch, text, **k: posts.append(text)), A.post
-        try:
-            state = A.blank_state()
-            A.handle(None, {'id': 'a'}, 'me', state, {'id': '9', 'content': 'do 2, 3'}, None, None)
-        finally:
-            A.post = old
-        self.assertEqual(posts, ['👍 Got it: Whisk3y will do #2, #3 on its next check (within 2 hours) and confirm here.'])
-        self.assertEqual(state['history'], [])
+        tok = 'MTQ2NDEzMDAwOTIyMzY2MzcxNQ.GaBcDe.' + 'x' * 38
+        self.assertIn(('WHISK3Y_BOT_TOKEN', tok, 'Whisk3y bot token'), A.pasted_secrets('here: ' + tok))
+        self.assertEqual(A.pasted_secrets('meet at 10.30 on www.example.com'), [])
+
+    def test_assistant_no_longer_answers_for_whisk3y(self):
+        import assistant as A
+        self.assertFalse(hasattr(A, 'whisk3y_cmd'))
 
 
 if __name__ == '__main__':
