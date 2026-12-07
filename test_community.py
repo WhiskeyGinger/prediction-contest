@@ -188,6 +188,39 @@ class Poll(unittest.TestCase):
         self.assertTrue(all(len(a['poll_media']['text']) <= 55 for a in polls[0]['poll']['answers']))
 
 
+class Invites(unittest.TestCase):
+    def test_first_run_seeds_then_credits_inviters_and_gives_roles(self):
+        invs = [{'code': 'abc', 'uses': 1, 'inviter': {'id': 'm1', 'username': 'joe'}},
+                {'code': 'dis', 'uses': 9, 'inviter': {'id': 'bot', 'bot': True}},
+                {'code': 'own', 'uses': 0, 'inviter': {'id': OWNER}}]
+        chans = [{'id': 'gc', 'type': 0, 'name': '💬┃general-chat'}]
+        main = Api(MAIN, {('GET', '/guilds/g/invites'): lambda b: invs, ('GET', '/guilds/g/channels'): chans, ('GET', '/guilds/g/roles'): []})
+        k = kit(main)
+        k.invites()
+        self.assertEqual(k.state['recruits'], {})
+        invs[0]['uses'] = 4; invs[1]['uses'] = 15; invs[2]['uses'] = 5
+        k.invites()
+        self.assertEqual(k.state['recruits'], {'m1': 3})                     # bots and the owner don't count
+        self.assertIn("🔗 joe's invite brought in 3 new members (3 total)", [c[2]['content'] for c in main.calls if c[1] == '/channels/ml/messages'][0])
+        self.assertTrue(any(c[0] == 'POST' and c[1] == '/guilds/g/roles' and c[2]['name'] == '🥉 Recruiter' for c in main.calls))
+        self.assertIn('🥉 Recruiter', [c[2]['content'] for c in main.calls if c[1] == '/channels/gc/messages'][0])
+
+
+class WeekCard(unittest.TestCase):
+    def test_card_and_caption(self):
+        now = dt.datetime(2026, 12, 13, 19, 0, tzinfo=C.CT)
+        rows = [{'src': 'kalshi', 'result': 'won', 'pnl': 9.5, 'closed': '2026-12-12T03:00:00+00:00', 'at': '2026-12-11', 'what': 'Lions by 3+', 'cost': 10},
+                {'src': 'kalshi', 'result': 'lost', 'pnl': -10, 'closed': '2026-12-10T03:00:00+00:00', 'at': '2026-12-09', 'what': 'Over 45', 'cost': 10},
+                {'src': 'meme', 'result': 'won', 'pnl': 5, 'closed': '2026-12-12T00:00:00+00:00', 'at': '2026-12-12', 'what': '$FROG', 'cost': 10},
+                {'src': 'kalshi', 'result': 'won', 'pnl': 50, 'closed': '2026-11-01T00:00:00+00:00', 'at': '2026-11-01', 'what': 'old', 'cost': 10}]
+        caption, page = C.week_card([r for r in rows if r['src'] == 'kalshi'], [r for r in rows if r['src'] == 'meme'], now, 12)
+        self.assertIn('Kalshi picks 1–1, meme signals 1–0, +$4.50', caption)
+        self.assertIn('Best call: Lions by 3+ (+$9.50)', caption)
+        self.assertIn('Join 12 members', caption)
+        self.assertIn('WEEK OF DEC 07', page)
+        self.assertIsNone(C.week_card([], [], now))
+
+
 class Protect(unittest.TestCase):
     def test_plan_makes_missing_rules_and_skips_kinds_discord_limits(self):
         wanted = P.rules('ml', ['c1'])

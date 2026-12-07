@@ -3,6 +3,7 @@
 ACTION=delete    CHANNELS="weather-v2, weather-v3"   delete those text channels
 ACTION=rename    CHANNELS="old-name"  NEW_NAME="🧪-new-name"   rename one channel
 ACTION=topic     CHANNELS="name"  TEXT="..."   set a channel's topic
+ACTION=invites  let members (@everyone) create invite links (needed for invite rewards).
 ACTION=protect  set up Discord's AutoMod rules (protect.py): scams, spam, mention raids, slurs; alerts in #mod-log.
 ACTION=join-option  CHANNELS="graduates"  NEW_NAME="🐸 Meme coin alerts"  ROLE="Meme Alerts"  TEXT="description"
                  add an option to the join menu (Onboarding question "What are you here for?"): picking it gives ROLE
@@ -111,6 +112,17 @@ def main(env=os.environ, api=None):
         cs = api('GET', '/guilds/%s/channels' % g['id'])
         if chans is None or matches(cs, 'kalshi-picks'):
             gid, chans = g['id'], cs
+    if action == 'invites':                            # 🔗 let members make invite links (for invite rewards)
+        roles = api('GET', '/guilds/%s/roles' % gid)
+        ev = next(r for r in roles if r['id'] == gid)
+        perms = int(ev['permissions'])
+        print('Plan:\n  %s' % ('members can already create invites' if perms & 1 else 'let members (@everyone) create invite links'))
+        if perms & 1 or mode != 'apply':
+            print('\nNothing to change.' if perms & 1 else '\nPlan only. Run again with mode = apply to do it.')
+            return 0
+        api('PATCH', '/guilds/%s/roles/%s' % (gid, gid), {'permissions': str(perms | 1)})
+        print('Done: members can now create invite links.')
+        return 0
     if action == 'protect':                            # 🛡️ AutoMod rules (protect.py); no channel names needed
         import protect
         return protect.run(api, gid, chans, mode, norm_channel)
