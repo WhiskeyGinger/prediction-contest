@@ -15,6 +15,10 @@
   * 🔗 Invite rewards (every 5 min): counts whose invite links bring people in; roles 🥉 Recruiter (3),
     🥈 Ambassador (10), 🥇 Top Recruiter (25) with a shout-out in #general-chat. (Members need Create Invite: Server
     change action=invites turns it on.)
+  * 👀 Watchlists (commands every few seconds, matching every 2 min): in #❓┃ask-whisk3y a member types
+    "follow NVDA", "follow Steelers", "follow $PEPE" or a coin/wallet address ("unfollow …", "my list"). When it shows
+    up in an alert (stocks: insider and Congress buys; teams: Kalshi picks, crunch time, live scores; coins and wallets:
+    the 🐸 CRYPTO channels), Whisk3y DMs them a link. Free (no AI), up to 20 items and 30 DMs a day per member.
   * 📸 Weekly share card (Sundays from 6 PM Central) → 🥃┃whisk3y: a picture card of the week's results plus a ready-made
     caption, for the owner to post on X, TikTok or Instagram.
   * 🗳️ Weekly poll (Mondays from 10 AM Central) → #💡┃suggestions: "What should Odds & Ends build next?"; last week's
@@ -40,7 +44,7 @@ VIEW, SEND, EMBED, HISTORY, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 16, 1 << 6
 START_HERE, COMMUNITY_SECTION = '━━ 📌 START HERE ━━', '━━ 💬 COMMUNITY ━━'
 ASK = ('ask-whisk3y', '❓┃ask-whisk3y', COMMUNITY_SECTION,
        '❓ Ask Whisk3y anything about this server: what a channel does, how picks and paper trades work, what a term means. '
-       'Answers in a few seconds. Not financial advice.')
+       '👀 Type "follow NVDA", "follow Steelers" or "follow $PEPE" to get a DM when it shows up in an alert. Not financial advice.')
 SUPPORT = ('support', '🎫┃support', START_HERE,
            '🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.')
 SUPPORT_INTRO = ('🎫 **Need help?** Write your question or report in this channel. I\'ll open a **private ticket** right away that only '
@@ -49,6 +53,13 @@ LEVELS = [(25, '💬 Chatter', 0x5DADE2), (100, '⭐ Regular', 0xF2C230), (500, 
 RECRUIT = [(3, '🥉 Recruiter', 0xCD8A4E), (10, '🥈 Ambassador', 0xC9D1D9), (25, '🥇 Top Recruiter', 0xF2C230)]
 XP_GAP = 60                                          # seconds: at most one XP per member per minute
 ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
+WATCH_MAX, DM_MAX = 20, 30
+WATCH_CHANNELS = {'stock': {'insider-buys', 'congress-trades'},
+                  'team': {'kalshi-picks', 'crunch-time', 'live-scores', 'pickem-contest'},
+                  'coin': {'graduates', 'rug-wallets', 'smart-money', 'proven-creators'}}
+WATCH_CMD = re.compile(r'^\s*(follow|unfollow|watch|unwatch)\s+(?:(stock|team|coin|wallet)\s+)?(.{1,60}?)\s*$', re.I)
+LIST_CMD = re.compile(r'^\s*(my\s+(?:list|watchlist|follows)|watchlist|following)\s*\??\s*$', re.I)
+ADDRESS = re.compile(r'^[1-9A-HJ-NP-Za-km-z]{32,44}$')
 IDEAS = [('✈️', 'Flight deal alerts'), ('🏷️', 'Price-drop watchlist'), ('🤖', 'Daily AI news briefing'), ('💼', 'Job board'),
          ('📊', 'Daily stock market movers'), ('🎟️', 'Ticket price drops for big games')]
 AUDIT = {20: '👢 {t} was kicked', 22: '🔨 {t} was banned', 23: '♻️ {t} was unbanned', 28: '🤖 bot {t} was added',
@@ -73,9 +84,41 @@ def level_for(xp, ladder=None):
     return out
 
 
+def classify(kind, text):
+    """('stock'|'team'|'coin', value) for a follow request, or None if it can't be followed."""
+    t = text.strip().strip('.!?')
+    if kind in ('coin', 'wallet') or ADDRESS.match(t) or t.startswith('$') and kind != 'stock':
+        return ('coin', t if ADDRESS.match(t) else '$' + t.lstrip('$').upper()) if len(t.lstrip('$')) >= 2 else None
+    if kind == 'stock' or re.fullmatch(r'[A-Z]{1,5}(\.[A-Z])?', t):
+        return ('stock', t.upper()) if re.fullmatch(r'[A-Za-z]{1,5}(\.[A-Za-z])?', t) else None
+    return ('team', t) if len(t) >= 3 else None
+
+
+def alert_text(m):
+    """Everything a member could see in an alert: text, embeds, link and button URLs."""
+    parts = [m.get('content') or '']
+    for e in m.get('embeds') or []:
+        parts += [e.get('title') or '', e.get('description') or '', e.get('url') or '', (e.get('author') or {}).get('name') or '']
+        parts += ['%s %s' % (f.get('name', ''), f.get('value', '')) for f in e.get('fields') or []]
+    for row in m.get('components') or []:
+        parts += [b.get('url') or '' for b in row.get('components') or []]
+    return '\n'.join(parts)
+
+
+def watch_hits(item, text):
+    kind, v = item['k'], item['v']
+    if kind == 'stock':
+        return re.search(r'(?<![A-Za-z0-9])\$?%s(?![A-Za-z0-9])' % re.escape(v), text) is not None
+    if kind == 'team':
+        return re.search(r'(?<![A-Za-z])%s(?![A-Za-z])' % re.escape(v), text, re.I) is not None
+    if ADDRESS.match(v):
+        return v in text
+    return re.search(r'(?<![A-Za-z0-9])%s(?![A-Za-z0-9])' % re.escape(v), text, re.I) is not None
+
+
 def blank():
     return {'audit_last': None, 'members': None, 'xp': {}, 'chan_last': {}, 'poll_week': None, 'poll_msg': None,
-            'invites': None, 'recruits': {}, 'card_week': None}
+            'invites': None, 'recruits': {}, 'card_week': None, 'watch': {}, 'alert_last': {}, 'dms': {}}
 
 
 class Community:
@@ -96,6 +139,11 @@ class Community:
         self.whisk_ch = whisk_ch
         self.modlog = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'mod-log'), None)
         self.ask_ch = self.ensure(chans, ASK, slow=30)
+        if self.ask_ch and 'follow' not in (self.ask_ch.get('topic') or ''):
+            try:
+                self.main('PATCH', '/channels/%s' % self.ask_ch['id'], {'topic': ASK[3]})
+            except RuntimeError:
+                pass
         self.support_ch = self.ensure(chans, SUPPORT, slow=60, intro=SUPPORT_INTRO)
         if self.modlog:
             self.load_state()
@@ -200,6 +248,8 @@ class Community:
         for m in msgs:
             if (m.get('author') or {}).get('id') == self.me and m.get('message_reference'):
                 answered.add(m['message_reference'].get('message_id'))
+                if (m.get('content') or '').startswith('👀'):
+                    continue                                 # watchlist replies don't use the AI or count toward the cap
                 if dt.datetime.fromtimestamp(snow_ms(m['id']) / 1000, CT).date() == day:
                     today += 1
                     who = ((m.get('referenced_message') or {}).get('author') or {}).get('id')
@@ -215,6 +265,10 @@ class Community:
             if not q:
                 continue
             ref = {'message_id': m['id'], 'fail_if_not_exists': False}
+            w = self.watch_command(a.get('id'), q)
+            if w:
+                self.reply(m, w, ref)
+                continue
             if today >= self.ask_daily and a.get('id') != self.owner:
                 self.reply(m, '⏳ I\'ve answered a lot of questions today. Ask me again tomorrow, or check the 📌 START HERE channels!', ref)
                 continue
@@ -225,6 +279,71 @@ class Community:
             today += 1
             per[a.get('id')] = per.get(a.get('id'), 0) + 1
             self.log('member question answered')
+
+    def watch_command(self, uid, q):
+        """Reply text for follow / unfollow / my list, or None when the message isn't one of those."""
+        lst = self.state['watch'].setdefault(uid, [])
+        if LIST_CMD.match(q):
+            if not lst:
+                return '👀 You\'re not following anything yet. Try `follow NVDA`, `follow Steelers` or `follow $PEPE`.'
+            return '👀 You follow: ' + ', '.join('%s (%s)' % (i['v'] if len(i['v']) < 20 else i['v'][:6] + '…', i['k']) for i in lst)
+        m = WATCH_CMD.match(q)
+        if not m:
+            return None
+        verb, kind, what = m.group(1).lower(), (m.group(2) or '').lower(), m.group(3)
+        item = classify(kind, what)
+        if not item:
+            return '👀 I couldn\'t tell what to follow. Try `follow stock NVDA`, `follow team Steelers` or `follow coin $PEPE`.'
+        entry = {'k': item[0], 'v': item[1]}
+        if verb in ('unfollow', 'unwatch'):
+            keep = [i for i in lst if i['v'].lower() != entry['v'].lower()]
+            self.state['watch'][uid] = keep
+            return '👀 Stopped following %s.' % entry['v'] if len(keep) < len(lst) else '👀 You weren\'t following %s.' % entry['v']
+        if any(i['v'].lower() == entry['v'].lower() for i in lst):
+            return '👀 You already follow %s.' % entry['v']
+        if len(lst) >= WATCH_MAX:
+            return '👀 That\'s %d already, the most you can follow. `unfollow` something first.' % WATCH_MAX
+        lst.append(entry)
+        where = {'stock': 'insider and Congress buys', 'team': 'Kalshi picks, crunch time and live scores', 'coin': 'the 🐸 CRYPTO alerts'}[entry['k']]
+        self.save_state()
+        return '👀 Following **%s** (%s). I\'ll DM you when it shows up in %s. Make sure DMs from server members are on.' % (entry['v'], entry['k'], where)
+
+    def watch_scan(self):
+        """DM members whose follows appear in new alerts."""
+        if not any(self.state['watch'].values()):
+            return
+        chans = self.main('GET', '/guilds/%s/channels' % self.gid) or []
+        last = self.state['alert_last']
+        day = dt.datetime.fromtimestamp(self.clock(), CT).date().isoformat()
+        if self.state['dms'].get('day') != day:
+            self.state['dms'] = {'day': day}
+        for c in chans:
+            key = norm_channel(c.get('name'))
+            kinds = [k for k, names in WATCH_CHANNELS.items() if key in names]
+            if c.get('type') not in (0, 5) or not kinds:
+                continue
+            if c['id'] not in last:
+                newest = self.main('GET', '/channels/%s/messages?limit=1' % c['id']) or []
+                last[c['id']] = newest[0]['id'] if newest else '0'
+                continue
+            msgs = sorted(self.main('GET', '/channels/%s/messages?after=%s&limit=50' % (c['id'], last[c['id']])) or [], key=lambda m: int(m['id']))
+            for m in msgs:
+                last[c['id']] = m['id']
+                text = alert_text(m)
+                for uid, items in self.state['watch'].items():
+                    hits = [i for i in items if i['k'] in kinds and watch_hits(i, text)]
+                    if hits and self.state['dms'].get(uid, 0) < DM_MAX:
+                        self.dm(uid, '👀 **%s** just showed up in <#%s>: https://discord.com/channels/%s/%s/%s' % (
+                            ', '.join(i['v'] for i in hits), c['id'], self.gid, c['id'], m['id']))
+
+    def dm(self, uid, text):
+        try:
+            ch = self.whisk('POST', '/users/@me/channels', {'recipient_id': uid})
+            self.whisk('POST', '/channels/%s/messages' % ch['id'], {'content': text[:1900], 'allowed_mentions': {'parse': []}})
+            self.state['dms'][uid] = self.state['dms'].get(uid, 0) + 1
+            self.log('watchlist DM sent')
+        except RuntimeError as e:
+            self.log('watchlist DM failed: %s' % str(e)[:80])
 
     def reply(self, m, text, ref):
         self.whisk('POST', '/channels/%s/messages' % self.ask_ch['id'],
@@ -285,11 +404,11 @@ class Community:
 
     # --- every 5 minutes: mod log, levels, poll ----------------------------------------------------------------------
     def slow(self, force=False):
-        if not force and self.clock() - self.last_slow < 300:
+        if not force and self.clock() - self.last_slow < 120:
             return
         self.last_slow = self.clock()
         before = json.dumps(self.state, sort_keys=True)
-        for job in (self.audit, self.invites, self.members, self.levels, self.poll, self.weekly_card):
+        for job in (self.audit, self.invites, self.members, self.levels, self.poll, self.weekly_card, self.watch_scan):
             try:
                 job()
             except RuntimeError as e:

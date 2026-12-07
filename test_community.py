@@ -221,6 +221,58 @@ class WeekCard(unittest.TestCase):
         self.assertIsNone(C.week_card([], [], now))
 
 
+class Watch(unittest.TestCase):
+    def test_classify(self):
+        self.assertEqual(C.classify('', 'NVDA'), ('stock', 'NVDA'))
+        self.assertEqual(C.classify('stock', 'brk.b'), ('stock', 'BRK.B'))
+        self.assertEqual(C.classify('', 'Steelers'), ('team', 'Steelers'))
+        self.assertEqual(C.classify('', '$pepe'), ('coin', '$PEPE'))
+        addr = '7otYg6BKhyTiSYtrHNx4ESqcMARYw5LcQ7jyW7VUazj3'
+        self.assertEqual(C.classify('', addr), ('coin', addr))
+        self.assertIsNone(C.classify('', 'ok'))
+
+    def test_commands(self):
+        k = kit(Api(MAIN))
+        self.assertIn('Following **NVDA**', k.watch_command('m1', 'follow NVDA'))
+        self.assertIn('already follow', k.watch_command('m1', 'follow nvda'.upper()))
+        k.watch_command('m1', 'follow Steelers')
+        self.assertIn('NVDA (stock), Steelers (team)', k.watch_command('m1', 'my list'))
+        self.assertIn('Stopped following', k.watch_command('m1', 'unfollow steelers'))
+        self.assertIsNone(k.watch_command('m1', 'what does follow mean in trading?'))
+
+    def test_scan_dms_matches_only_in_the_right_channels(self):
+        chans = [{'id': 'ib', 'type': 0, 'name': '💼┃insider-buys'}, {'id': 'gc', 'type': 0, 'name': '💬┃general-chat'},
+                 {'id': 'ct', 'type': 0, 'name': '⏱️┃crunch-time'}]
+        alerts = {'ib': [{'id': '11', 'embeds': [{'title': 'CEO buys $NVDA', 'fields': [{'name': 'Ticker', 'value': 'NVDA'}]}]},
+                         {'id': '12', 'content': 'AMD and NVDAX news'}],
+                  'ct': [{'id': '21', 'embeds': [{'title': 'Steelers 17 – Ravens 14, 2:00 left'}]}],
+                  'gc': [{'id': '31', 'content': 'I love NVDA'}]}
+        routes = {('GET', '/guilds/g/channels'): chans}
+        for cid, ms in alerts.items():
+            routes[('GET', '/channels/%s/messages' % cid)] = ms
+        whisk = Api(ME, {('POST', '/users/@me/channels'): {'id': 'dm1'}})
+        k = kit(Api(MAIN, routes), whisk)
+        k.state['watch'] = {'m1': [{'k': 'stock', 'v': 'NVDA'}, {'k': 'team', 'v': 'steelers'}]}
+        k.state['alert_last'] = {'ib': '0', 'ct': '0', 'gc': '0'}
+        k.watch_scan()
+        dms = [c[2]['content'] for c in whisk.calls if c[1] == '/channels/dm1/messages']
+        self.assertEqual(len(dms), 2)
+        self.assertIn('**NVDA** just showed up in <#ib>', dms[0])
+        self.assertIn('/g/ib/11', dms[0])
+        self.assertIn('**steelers**', dms[1])
+        self.assertEqual(k.state['dms']['m1'], 2)
+
+    def test_watch_reply_skips_the_ai(self):
+        now = sid(NOW * 1000 - 60000)
+        whisk = Api(ME, {('GET', '/channels/ask/messages'): [{'id': now, 'type': 0, 'author': {'id': 'm1'}, 'content': 'follow NVDA'}]})
+        ctx = Ctx([])
+        k = kit(Api(MAIN), whisk, ctx)
+        k.ask_ch = {'id': 'ask'}
+        k.ask()
+        self.assertEqual(ctx.asked, [])
+        self.assertTrue([c for c in whisk.calls if c[0] == 'POST'][0][2]['content'].startswith('👀 Following **NVDA**'))
+
+
 class Protect(unittest.TestCase):
     def test_plan_makes_missing_rules_and_skips_kinds_discord_limits(self):
         wanted = P.rules('ml', ['c1'])
