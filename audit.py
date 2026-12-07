@@ -1,6 +1,14 @@
 """Read-only snapshot of the server's setup (channels, permissions, roles, onboarding) for a review. Changes nothing."""
-import json, os
+import json, os, time
 from contest import Discord
+
+
+def age_days(snowflake, now=None):
+    """Days since a Discord id (e.g. a channel's last_message_id) was made; None if there is none."""
+    if not snowflake:
+        return None
+    now = time.time() * 1000 if now is None else now
+    return round((now - ((int(snowflake) >> 22) + 1420070400000)) / 86400000, 1)
 
 NAMES={0:'VIEW_AUDIT',10:'VIEW',11:'SEND',14:'EMBED',15:'ATTACH',16:'HISTORY',17:'MENTION_EVERYONE',6:'ADD_REACTIONS',0x0:'CREATE_INVITE',3:'ADMIN',5:'MANAGE_GUILD',4:'MANAGE_CHANNELS',28:'MANAGE_ROLES',13:'MANAGE_MESSAGES',49:'POLLS',40:'TIMEOUT',29:'MANAGE_WEBHOOKS',22:'SPEAK'}
 NAMES={1<<b:n for b,n in NAMES.items() if n!='VIEW_AUDIT'}; NAMES[1]='CREATE_INVITE'
@@ -23,7 +31,13 @@ def main():
     for c in sorted(chans,key=lambda c:(byid.get(c.get('parent_id'),{}).get('position',c['position'] if c['type']==4 else -1),c['type']!=4,c['position'])):
         out['channels'].append({'name':c['name'],'type':TYPES.get(c['type'],c['type']),'id':c['id'],'category':byid.get(c.get('parent_id'),{}).get('name'),
             'topic':c.get('topic'),'slowmode':c.get('rate_limit_per_user'),'nsfw':c.get('nsfw'),
+            'last_post_days':age_days(c.get('last_message_id')) if c['type']!=4 else None,
             'overwrites':[{'who':who(o['id']),'allow':bits(o['allow']),'deny':bits(o['deny'])} for o in c.get('permission_overwrites',[])]})
+    try:   # webhooks per channel (Manage Webhooks): orphans and duplicates show up here
+        hooks={}
+        for h in api('GET','/guilds/%s/webhooks'%gid): hooks.setdefault(h.get('channel_id'),[]).append(h.get('name'))
+        for c in out['channels']: c['webhooks']=hooks.get(c['id'],[]) if c['type']!='category' else None
+    except Exception as e: out['webhooks']='unavailable: %s'%str(e)[:120]
     for path,key in (('/guilds/%s/onboarding','onboarding'),('/guilds/%s/welcome-screen','welcome_screen')):
         try: out[key]=api('GET',path%gid)
         except Exception as e: out[key]='unavailable: %s'%str(e)[:120]
