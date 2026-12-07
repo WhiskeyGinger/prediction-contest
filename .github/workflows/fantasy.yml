@@ -1,0 +1,44 @@
+name: Fantasy football
+# 🏈 #fantasy-football (private): Tuesday waiver board + fantasy playoff schedules, and inactive alerts before every
+# NFL kickoff (fantasy.py). Started every 15 minutes by the Odds & Ends starter (cron-job.org); GitHub's own schedule is
+# a backup. Exits in seconds when nothing is due. Free data only (nflverse, Sleeper, ESPN, expert columns).
+on:
+  schedule:
+    - cron: "11 14-23,0-4 * * *"     # hourly backup ~8 AM–11 PM Central
+  push:
+    branches: [claude/fantasy-football]   # TEMP: preview run on the PR branch (removed before merge)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run, preview (prints the boards, posts nothing) or now (post the waiver + schedule boards now)
+        default: run
+concurrency:
+  group: fantasy
+  cancel-in-progress: false
+jobs:
+  board:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_fantasy
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: fantasy-state-${{ github.run_id }}
+          restore-keys: fantasy-state-
+      - name: Fantasy football
+        env:
+          DISCORD_FANTASY_WEBHOOK: ${{ secrets.DISCORD_FANTASY_WEBHOOK }}   # optional: else the bot uses the channel's own webhook
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          FANTASY_PLAYOFF_WEEKS: ${{ vars.FANTASY_PLAYOFF_WEEKS || '15,16,17' }}
+          MODE: ${{ github.event_name == 'push' && 'preview' || inputs.mode || 'run' }}
+        run: python fantasy.py
+      - uses: actions/cache/save@v4
+        if: always() && github.event_name != 'push'
+        with:
+          path: .state
+          key: fantasy-state-${{ github.run_id }}
