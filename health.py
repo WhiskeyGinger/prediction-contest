@@ -64,6 +64,8 @@ CHECKS = [
     ('🤖 Personal assistant', 'prediction-contest', 'assistant.yml', ALL, (0, 24), 0.75, True, True),
     # 🥃 Whisk3y bot (added 2026-12-07, private): started in every slot, each run stays on ~13.5 min.
     ('🥃 Whisk3y bot', 'prediction-contest', 'whisk3y-bot.yml', ALL, (0, 24), 0.75, True, True),
+    # 📒 Track record page (added 2026-12-07): rebuilt hourly (published only when RECORD_PUBLISH=on).
+    ('📒 Track record', 'prediction-contest', 'record.yml', ALL, (0, 24), 1.75, False, True),
     # 🏈 Fantasy football (added 2026-12-06, private): started every 15 min 7 AM-10 PM.
     ('🏈 Fantasy football', 'prediction-contest', 'fantasy.yml', ALL, (7, 23), 0.75, False, True),
 ]
@@ -103,7 +105,7 @@ SERVICES = [
 ]
 # Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
 PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
-                  '🏈 Fantasy football', '🥃 Whisk3y bot'}
+                  '🏈 Fantasy football', '🥃 Whisk3y bot', '📒 Track record'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 

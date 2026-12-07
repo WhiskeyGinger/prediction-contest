@@ -11,7 +11,7 @@ def at(y, mo, d, h, mi):
 
 
 def names(now):
-    return sorted(j[0] for j in starter.due(now) if j[0] not in ('Personal assistant', 'Fantasy football', 'Whisk3y bot'))   # every slot, tested below
+    return sorted(j[0] for j in starter.due(now) if j[0] not in ('Personal assistant', 'Fantasy football', 'Whisk3y bot', 'Track record'))   # every slot, tested below
 
 
 class Due(unittest.TestCase):

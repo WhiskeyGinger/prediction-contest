@@ -12,6 +12,11 @@
     just them and the owner, moves their message in, removes it from the channel and tells the owner in 🥃┃whisk3y.
   * ⭐ Levels (every 5 min): 1 XP per message in 💬 COMMUNITY (at most one a minute), roles 💬 Chatter (25),
     ⭐ Regular (100), 👑 Legend (500), with a shout-out in #general-chat.
+  * 🔗 Invite rewards (every 5 min): counts whose invite links bring people in; roles 🥉 Recruiter (3),
+    🥈 Ambassador (10), 🥇 Top Recruiter (25) with a shout-out in #general-chat. (Members need Create Invite: Server
+    change action=invites turns it on.)
+  * 📸 Weekly share card (Sundays from 6 PM Central) → 🥃┃whisk3y: a picture card of the week's results plus a ready-made
+    caption, for the owner to post on X, TikTok or Instagram.
   * 🗳️ Weekly poll (Mondays from 10 AM Central) → #💡┃suggestions: "What should Odds & Ends build next?"; last week's
     result goes to the owner in 🥃┃whisk3y.
 
@@ -41,6 +46,7 @@ SUPPORT = ('support', '🎫┃support', START_HERE,
 SUPPORT_INTRO = ('🎫 **Need help?** Write your question or report in this channel. I\'ll open a **private ticket** right away that only '
                  'you and the owner can see, and move your message there. (Your message disappears from here; that\'s normal.)')
 LEVELS = [(25, '💬 Chatter', 0x5DADE2), (100, '⭐ Regular', 0xF2C230), (500, '👑 Legend', 0xB57EDC)]
+RECRUIT = [(3, '🥉 Recruiter', 0xCD8A4E), (10, '🥈 Ambassador', 0xC9D1D9), (25, '🥇 Top Recruiter', 0xF2C230)]
 XP_GAP = 60                                          # seconds: at most one XP per member per minute
 ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
 IDEAS = [('✈️', 'Flight deal alerts'), ('🏷️', 'Price-drop watchlist'), ('🤖', 'Daily AI news briefing'), ('💼', 'Job board'),
@@ -59,16 +65,17 @@ def account_days(uid, now_ms):
     return int((now_ms - snow_ms(uid)) / 86400000)
 
 
-def level_for(xp):
+def level_for(xp, ladder=None):
     out = None
-    for need, name, color in LEVELS:
+    for need, name, color in ladder or LEVELS:
         if xp >= need:
             out = (need, name, color)
     return out
 
 
 def blank():
-    return {'audit_last': None, 'members': None, 'xp': {}, 'chan_last': {}, 'poll_week': None, 'poll_msg': None}
+    return {'audit_last': None, 'members': None, 'xp': {}, 'chan_last': {}, 'poll_week': None, 'poll_msg': None,
+            'invites': None, 'recruits': {}, 'card_week': None}
 
 
 class Community:
@@ -77,6 +84,7 @@ class Community:
         self.ctx, self.log, self.clock = ctx, log, clock
         env = env or {}
         self.ask_daily = int(env.get('ASK_DAILY_MAX') or ASK_DAILY)
+        self.env = env
         self.state, self.state_mid, self.modlog = blank(), None, None
         self.ask_ch = self.support_ch = self.whisk_ch = None
         self.done = set()                                # message ids handled in this run
@@ -281,7 +289,7 @@ class Community:
             return
         self.last_slow = self.clock()
         before = json.dumps(self.state, sort_keys=True)
-        for job in (self.audit, self.members, self.levels, self.poll):
+        for job in (self.audit, self.invites, self.members, self.levels, self.poll, self.weekly_card):
             try:
                 job()
             except RuntimeError as e:
@@ -396,18 +404,86 @@ class Community:
                     'content': '🎉 <@%s> just reached **%s** (%d messages)! Thanks for being part of Odds & Ends.' % (uid, role_name, need),
                     'allowed_mentions': {'users': [uid]}})
 
-    def give_level(self, uid, role_name, color):
+    def give_level(self, uid, role_name, color, ladder=None):
         roles = self.main('GET', '/guilds/%s/roles' % self.gid) or []
         by = {r['name']: r for r in roles}
         if role_name not in by:
             by[role_name] = self.main('POST', '/guilds/%s/roles' % self.gid, {'name': role_name, 'color': color, 'hoist': False, 'mentionable': False})
         self.main('PUT', '/guilds/%s/members/%s/roles/%s' % (self.gid, uid, by[role_name]['id']))
-        for _, other, _ in LEVELS:                               # keep only the highest level role
+        for _, other, _ in ladder or LEVELS:                     # keep only the highest role of this ladder
             if other != role_name and other in by:
                 try:
                     self.main('DELETE', '/guilds/%s/members/%s/roles/%s' % (self.gid, uid, by[other]['id']))
                 except RuntimeError:
                     pass
+
+    def invites(self):
+        try:
+            invs = self.main('GET', '/guilds/%s/invites' % self.gid) or []
+        except RuntimeError as e:
+            self.log('invites unreadable: %s' % str(e)[:100])
+            return
+        now = {i['code']: (i.get('uses') or 0, (i.get('inviter') or {}).get('id'), (i.get('inviter') or {}).get('bot'),
+                           (i.get('inviter') or {}).get('global_name') or (i.get('inviter') or {}).get('username'))
+               for i in invs}
+        old = self.state.get('invites')
+        self.state['invites'] = {c: v[0] for c, v in now.items()}
+        if old is None:
+            return                                           # first run: start counting from now
+        rec, lines, ups = self.state['recruits'], [], []
+        for code, (uses, uid, bot, name) in now.items():
+            inc = uses - old.get(code, 0)
+            if inc <= 0 or not uid or bot or uid == self.owner:
+                continue
+            before = rec.get(uid, 0)
+            rec[uid] = before + inc
+            lines.append('🔗 %s\'s invite brought in %d new member%s (%d total)' % (name, inc, '' if inc == 1 else 's', rec[uid]))
+            old_lv, new_lv = level_for(before, RECRUIT), level_for(rec[uid], RECRUIT)
+            if new_lv and new_lv != old_lv:
+                ups.append((uid, new_lv))
+        self.say_modlog(lines)
+        chans = (self.main('GET', '/guilds/%s/channels' % self.gid) or []) if ups else []
+        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'general-chat'), None)
+        for uid, (need, role_name, color) in ups:
+            try:
+                self.give_level(uid, role_name, color, RECRUIT)
+            except RuntimeError as err:
+                self.log('recruit role not given: %s' % str(err)[:100])
+            if general:
+                self.main('POST', '/channels/%s/messages' % general['id'], {
+                    'content': '🔗 <@%s> is now a **%s**: %d people joined through their invite. Thank you for growing Odds & Ends!' % (uid, role_name, need),
+                    'allowed_mentions': {'users': [uid]}})
+
+    def weekly_card(self):
+        now = dt.datetime.fromtimestamp(self.clock(), CT)
+        week = '%d-W%02d' % now.isocalendar()[:2]
+        if now.weekday() != 6 or now.hour < 18 or self.state.get('card_week') == week or not self.whisk_ch:
+            return
+        import record as R
+        try:
+            kalshi = R.kalshi_rows(json.loads(R.gh_raw((self.env.get('STARTER_TOKEN') or '').strip(), 'Kalshi-Formula-6', 'paper_trades.json', 'research-data')))
+        except (urllib.error.URLError, ValueError, OSError):
+            kalshi = []
+        try:
+            meme = R.meme_rows(R.get(R.MEME_LEDGER))
+        except (urllib.error.URLError, OSError):
+            meme = []
+        live_k, cur_m, _ = R.split(kalshi, meme)
+        card = week_card(live_k, cur_m, now, sum(1 for _ in (self.state.get('members') or {})))
+        self.state['card_week'] = week
+        if not card:
+            return
+        text, html_page = card
+        import cardkit
+        png = cardkit.render(html_page, name='week.png')
+        body = {'content': '📸 **This week\'s share card** is ready. Long-press the picture to save it, then post it with this caption:\n\n' + text,
+                'allowed_mentions': {'parse': []}}
+        if png and hasattr(self.whisk, 'upload'):
+            body['embeds'] = [{'image': {'url': 'attachment://week.png'}, 'color': 0xD4A017}]
+            self.whisk.upload('/channels/%s/messages' % self.whisk_ch['id'], body, [('week.png', png)])
+        else:
+            self.whisk('POST', '/channels/%s/messages' % self.whisk_ch['id'], body)
+        self.log('weekly share card posted')
 
     def poll(self):
         now = dt.datetime.fromtimestamp(self.clock(), CT)
@@ -439,3 +515,28 @@ class Community:
             'allowed_mentions': {'parse': []}})
         self.state['poll_week'], self.state['poll_msg'] = week, msg.get('id')
         self.log('weekly poll posted')
+
+
+def week_card(kalshi, meme, now, members=0):
+    """(caption, card html) for the week ending `now`, or None when nothing settled this week."""
+    import cardkit
+    import record as R
+    since = (now - dt.timedelta(days=7)).astimezone(dt.timezone.utc).isoformat()
+    week = [r for r in kalshi + meme if r['result'] in ('won', 'lost') and r['pnl'] is not None and (r['closed'] or r['at']) >= since]
+    if not week:
+        return None
+    k = R.stats([r for r in week if r['src'] == 'kalshi'])
+    m = R.stats([r for r in week if r['src'] == 'meme'])
+    best = max(week, key=lambda r: r['pnl'])
+    total = round(k['pnl'] + m['pnl'], 2)
+    tiles = [('KALSHI PICKS', '%d–%d' % (k['wins'], k['losses']), ''), ('MEME SIGNALS', '%d–%d' % (m['wins'], m['losses']), ''),
+             ('WEEK ON PAPER', R.money(total), 'up' if total >= 0 else 'down')]
+    head = 'Best call: %s' % best['what'][:28]
+    line = '%s on a $10 paper pick. Every result tracked.' % R.money(best['pnl'])
+    page = cardkit.standard('WEEKLY', 'WEEK OF %s' % (now - dt.timedelta(days=6)).strftime('%b %d').upper(), head, line, tiles,
+                            pill='RESULTS', foot_left='Odds & Ends · paper-tracked · not advice')
+    caption = ('This week at Odds & Ends: Kalshi picks %d–%d, meme signals %d–%d, %s on $10 paper picks. Best call: %s (%s). '
+               'Free alerts for prediction markets, insider buys, Congress trades, sports and more. Paper-tracked, not advice.%s' % (
+                   k['wins'], k['losses'], m['wins'], m['losses'], R.money(total), best['what'], R.money(best['pnl']),
+                   ' Join %d members.' % members if members else ''))
+    return caption, page

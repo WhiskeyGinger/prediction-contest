@@ -9,7 +9,7 @@ on:
         description: plan or apply
         default: plan
       action:
-        description: delete, rename, topic, join-option (add a join-menu choice) or protect (AutoMod rules)
+        description: delete, rename, topic, join-option (add a join-menu choice) protect (AutoMod rules) or invites (let members make invite links)
         default: delete
       channels:
         description: channel names, comma-separated (emoji prefix not needed)
