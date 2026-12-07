@@ -572,6 +572,17 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
         ctx.save = lambda text: save_memory(api, ch, ctx.mem_id, text)
     except RuntimeError as e:
         log('Memory unavailable this run: %s' % str(e)[:120])
+    community = None
+    try:                                           # 🏘️ mod log, member questions, tickets, levels, weekly poll
+        if (env.get('COMMUNITY') or '').lower() == 'off':
+            raise RuntimeError('switched off')
+        import community as C
+        from assistant import Discord as FileDiscord
+        community = C.Community(FileDiscord(env['DISCORD_BOT_TOKEN']), api, owner, me, gid, ctx, log, env=env)
+        community.setup(main_api('GET', '/guilds/%s/channels' % gid) or [], ch)
+    except RuntimeError as e:
+        log('Community kit off this run: %s' % str(e)[:150])
+        community = None
     minutes = float(env.get('RUN_MINUTES') or 13.5)
     poll = float(env.get('POLL_SECONDS') or 5)
     end = time.monotonic() + minutes * 60
@@ -583,6 +594,14 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
             log('Check failed:', str(e)[:120])
         except Exception as e:
             log('Check failed: %s' % type(e).__name__)
+        if community:
+            for job in (community.fast, community.slow):
+                try:
+                    job()
+                except RuntimeError as e:
+                    log('Community %s failed: %s' % (job.__name__, str(e)[:120]))
+                except Exception as e:
+                    log('Community %s failed: %s' % (job.__name__, type(e).__name__))
         if time.monotonic() + poll >= end:
             break
         sleep(poll)

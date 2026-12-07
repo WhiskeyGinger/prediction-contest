@@ -25,5 +25,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
           WHISK3Y_MODEL: ${{ vars.WHISK3Y_MODEL }}
+          ASK_DAILY_MAX: ${{ vars.ASK_DAILY_MAX }}
           RUN_MINUTES: '13.5'
         run: python3 whisk3y_bot.py

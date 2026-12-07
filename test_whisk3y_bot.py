@@ -179,7 +179,7 @@ class Owner(unittest.TestCase):
         main = M(chans, me=MAIN)
         api = Api(chans, {'w': [{'id': '100', 'author': {'id': OWNER}, 'content': 'do 2', 'type': 0},
                                 {'id': '90', 'author': {'id': ME}, 'content': 'hello'}]})
-        B.main(env={'WHISK3Y_BOT_TOKEN': 'x', 'DISCORD_BOT_TOKEN': 'y', 'RUN_MINUTES': '0', 'POLL_SECONDS': '1'},
+        B.main(env={'WHISK3Y_BOT_TOKEN': 'x', 'DISCORD_BOT_TOKEN': 'y', 'RUN_MINUTES': '0', 'POLL_SECONDS': '1', 'COMMUNITY': 'off'},
                api=api, main_api=main, sleep=lambda s: None, ctx=Ctx(main, []))
         self.assertTrue(any(c[0] == 'POST' and 'Got it' in (c[2] or {}).get('content', '') for c in api.calls))
 

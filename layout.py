@@ -37,7 +37,8 @@ LAYOUT = [
         ('1575720547289927740', '📜┃rules'),
         ('NEW:dashboard', '📊┃dashboard'),
         ('1464130009844158472', '📣┃updates'),
-        ('1575908492089233638', '🗞️┃weekly-recap')]),
+        ('1575908492089233638', '🗞️┃weekly-recap'),
+        ('NAME:support', '🎫┃support')]),
     ('1575139659816902777', '━━ 📈 KALSHI ━━', [
         ('1575139777232244736', '📈┃kalshi-picks'),
         ('1576456895546392707', '🐋┃whale-buys'),
@@ -63,7 +64,8 @@ LAYOUT = [
         ('1575722248491245648', '🗣️┃pick-talk'),
         ('1575722330678894735', '🏅┃wins-and-losses'),
         ('1575722409837731900', '💡┃suggestions'),
-        ('1575722496634781697', '🎲┃off-topic')]),
+        ('1575722496634781697', '🎲┃off-topic'),
+        ('NAME:ask-whisk3y', '❓┃ask-whisk3y')]),
 ]
 # Private sections at the bottom (hidden from everyone; you and the bot only). Every private text channel the bot can
 # see that LAYOUT doesn't place lands in one of these by name; anything not listed goes to 🧪 TEST LAB, so new practice

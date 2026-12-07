@@ -1,0 +1,441 @@
+"""🏘️ Community kit, run inside the 🥃 Whisk3y bot's loop (whisk3y_bot.py). Five jobs:
+
+  * 📋 Mod log (every 5 min) → #mod-log: joins (with account age: brand-new accounts are a raid sign), leaves, kicks,
+    bans, timeouts, role and channel changes, new webhooks and bots — anything not done by the owner or our bot.
+    Joins and leaves need the Odds & Ends bot's **Server Members Intent**. (Deleted or edited messages can't be logged:
+    that needs an always-online bot.) Discord's own AutoMod alerts land in #mod-log by themselves (protect.py).
+  * ❓ Ask Whisk3y (every few seconds) → #❓┃ask-whisk3y: any member asks, Whisk3y answers in plain English with
+    read-only lookups (what a channel does, how picks and paper trades work, current results). Never advice, never
+    changes anything, never mentions private channels. Capped per day (ASK_DAILY_MAX, default 40; 5 per member) since
+    each answer uses the Claude API key.
+  * 🎫 Tickets (every few seconds) → #🎫┃support: a member writes there; the Odds & Ends bot opens a private thread with
+    just them and the owner, moves their message in, removes it from the channel and tells the owner in 🥃┃whisk3y.
+  * ⭐ Levels (every 5 min): 1 XP per message in 💬 COMMUNITY (at most one a minute), roles 💬 Chatter (25),
+    ⭐ Regular (100), 👑 Legend (500), with a shout-out in #general-chat.
+  * 🗳️ Weekly poll (Mondays from 10 AM Central) → #💡┃suggestions: "What should Odds & Ends build next?"; last week's
+    result goes to the owner in 🥃┃whisk3y.
+
+State (XP, member list, last audit entry) is a JSON file attached to one message in the private #mod-log; its id is in
+#mod-log's topic. Nothing members write is printed in this public repo's log.
+"""
+import datetime as dt
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+from zoneinfo import ZoneInfo
+
+from health import norm_channel
+
+CT = ZoneInfo('America/Chicago')
+STATE_FILE = 'community-state.json'
+STATE_RE = re.compile(r'state (\d+)')
+VIEW, SEND, EMBED, HISTORY, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 16, 1 << 6
+START_HERE, COMMUNITY_SECTION = '━━ 📌 START HERE ━━', '━━ 💬 COMMUNITY ━━'
+ASK = ('ask-whisk3y', '❓┃ask-whisk3y', COMMUNITY_SECTION,
+       '❓ Ask Whisk3y anything about this server: what a channel does, how picks and paper trades work, what a term means. '
+       'Answers in a few seconds. Not financial advice.')
+SUPPORT = ('support', '🎫┃support', START_HERE,
+           '🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.')
+SUPPORT_INTRO = ('🎫 **Need help?** Write your question or report in this channel. I\'ll open a **private ticket** right away that only '
+                 'you and the owner can see, and move your message there. (Your message disappears from here; that\'s normal.)')
+LEVELS = [(25, '💬 Chatter', 0x5DADE2), (100, '⭐ Regular', 0xF2C230), (500, '👑 Legend', 0xB57EDC)]
+XP_GAP = 60                                          # seconds: at most one XP per member per minute
+ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
+IDEAS = [('✈️', 'Flight deal alerts'), ('🏷️', 'Price-drop watchlist'), ('🤖', 'Daily AI news briefing'), ('💼', 'Job board'),
+         ('📊', 'Daily stock market movers'), ('🎟️', 'Ticket price drops for big games')]
+AUDIT = {20: '👢 {t} was kicked', 22: '🔨 {t} was banned', 23: '♻️ {t} was unbanned', 28: '🤖 bot {t} was added',
+         10: '➕ channel #{t} was created', 12: '🗑️ channel #{t} was deleted', 30: '➕ role {t} was created',
+         32: '🗑️ role {t} was deleted', 50: '🪝 webhook {t} was created', 52: '🗑️ webhook {t} was deleted',
+         25: '🎭 {t}\'s roles changed', 24: '⏳ {t} was timed out', 1: '⚙️ server settings changed'}
+
+
+def snow_ms(i):
+    return (int(i) >> 22) + 1420070400000
+
+
+def account_days(uid, now_ms):
+    return int((now_ms - snow_ms(uid)) / 86400000)
+
+
+def level_for(xp):
+    out = None
+    for need, name, color in LEVELS:
+        if xp >= need:
+            out = (need, name, color)
+    return out
+
+
+def blank():
+    return {'audit_last': None, 'members': None, 'xp': {}, 'chan_last': {}, 'poll_week': None, 'poll_msg': None}
+
+
+class Community:
+    def __init__(self, main, whisk, owner, me, gid, ctx=None, log=print, clock=time.time, env=None):
+        self.main, self.whisk, self.owner, self.me, self.gid = main, whisk, owner, me, gid
+        self.ctx, self.log, self.clock = ctx, log, clock
+        env = env or {}
+        self.ask_daily = int(env.get('ASK_DAILY_MAX') or ASK_DAILY)
+        self.state, self.state_mid, self.modlog = blank(), None, None
+        self.ask_ch = self.support_ch = self.whisk_ch = None
+        self.done = set()                                # message ids handled in this run
+        self.members_ok = True
+        self.last_slow = 0
+
+    # --- setup ------------------------------------------------------------------------------------------------------
+    def setup(self, chans, whisk_ch):
+        self.whisk_ch = whisk_ch
+        self.modlog = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'mod-log'), None)
+        self.ask_ch = self.ensure(chans, ASK, slow=30)
+        self.support_ch = self.ensure(chans, SUPPORT, slow=60, intro=SUPPORT_INTRO)
+        if self.modlog:
+            self.load_state()
+
+    def ensure(self, chans, spec, slow, intro=None):
+        key, name, section, topic = spec
+        c = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == key), None)
+        if c:
+            return c
+        cat = next((x for x in chans if x.get('type') == 4 and x['name'] == section), None)
+        body = {'name': name, 'type': 0, 'topic': topic, 'rate_limit_per_user': slow,
+                'permission_overwrites': [{'id': self.me, 'type': 1, 'allow': str(VIEW | SEND | EMBED | HISTORY | REACT), 'deny': '0'}]}
+        if cat:
+            body['parent_id'] = cat['id']
+        c = self.main('POST', '/guilds/%s/channels' % self.gid, body)
+        if intro:
+            self.main('POST', '/channels/%s/messages' % c['id'], {'content': intro, 'allowed_mentions': {'parse': []}})
+        self.log('created #%s' % key)
+        return c
+
+    def load_state(self):
+        m = STATE_RE.search(self.modlog.get('topic') or '')
+        if m:
+            try:
+                msg = self.main('GET', '/channels/%s/messages/%s' % (self.modlog['id'], m.group(1)))
+                att = next((a for a in msg.get('attachments') or [] if a.get('filename') == STATE_FILE), None)
+                if att:
+                    req = urllib.request.Request(att['url'], headers={'User-Agent': 'Whisk3y'})
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        self.state = dict(blank(), **json.loads(r.read().decode()))
+                    self.state_mid = msg['id']
+                    return
+            except (RuntimeError, urllib.error.URLError, ValueError, OSError) as e:
+                self.log('community state unreadable (%s); starting fresh' % type(e).__name__)
+        blob = json.dumps(self.state).encode()
+        msg = self.main.with_file('POST', '/channels/%s/messages' % self.modlog['id'],
+                                  {'content': '📋 Mod log is on. (The file below is the community state: XP, members. Don\'t delete it.)'},
+                                  STATE_FILE, blob)
+        self.state_mid = msg['id']
+        topic = re.sub(r'\s*·?\s*state \d+', '', self.modlog.get('topic') or 'Mod log: joins, leaves, bans, AutoMod alerts.')
+        self.main('PATCH', '/channels/%s' % self.modlog['id'], {'topic': (topic + ' · state %s' % msg['id'])[:1024]})
+
+    def save_state(self):
+        if self.state_mid:
+            self.main.with_file('PATCH', '/channels/%s/messages/%s' % (self.modlog['id'], self.state_mid),
+                                {'content': '📋 Mod log is on. (The file below is the community state: XP, members. Don\'t delete it.)'},
+                                STATE_FILE, json.dumps(self.state).encode())
+
+    def say_modlog(self, lines):
+        if self.modlog and lines:
+            text = '\n'.join(lines)
+            for i in range(0, len(text), 1900):
+                self.main('POST', '/channels/%s/messages' % self.modlog['id'], {'content': text[i:i + 1900], 'allowed_mentions': {'parse': []}})
+
+    # --- every few seconds: ask + tickets ------------------------------------------------------------------------------
+    def fast(self):
+        if self.support_ch:
+            self.tickets()
+        if self.ask_ch and self.ctx and self.ctx.key:
+            self.ask()
+
+    def tickets(self):
+        msgs = self.main('GET', '/channels/%s/messages?limit=20' % self.support_ch['id']) or []
+        for m in sorted(msgs, key=lambda m: int(m['id'])):
+            a = m.get('author') or {}
+            if a.get('bot') or a.get('id') == self.owner or m['id'] in self.done or m.get('type') not in (0, 19):
+                continue
+            if any(r.get('me') for r in m.get('reactions') or []):
+                continue                                       # handled earlier (its removal had failed)
+            self.done.add(m['id'])
+            name = a.get('global_name') or a.get('username') or 'member'
+            th = self.main('POST', '/channels/%s/threads' % self.support_ch['id'],
+                           {'name': ('🎫 ' + name)[:90], 'type': 12, 'invitable': False, 'auto_archive_duration': 10080})
+            for uid in (a['id'], self.owner):
+                if uid:
+                    try:
+                        self.main('PUT', '/channels/%s/thread-members/%s' % (th['id'], uid))
+                    except RuntimeError:
+                        pass
+            text = (m.get('content') or '(no text)')[:1500]
+            self.main('POST', '/channels/%s/messages' % th['id'], {
+                'content': '🎫 <@%s> thanks for reaching out! This private ticket is just you and the owner.\n> %s\n\nThe owner will answer here.'
+                           % (a['id'], text.replace('\n', '\n> ')),
+                'allowed_mentions': {'users': [u for u in (a['id'], self.owner) if u]}})
+            try:
+                self.main('DELETE', '/channels/%s/messages/%s' % (self.support_ch['id'], m['id']))
+            except RuntimeError:
+                try:
+                    self.main('PUT', '/channels/%s/messages/%s/reactions/%%E2%%9C%%85/@me' % (self.support_ch['id'], m['id']))
+                except RuntimeError:
+                    pass
+            if self.whisk_ch:
+                self.whisk('POST', '/channels/%s/messages' % self.whisk_ch['id'],
+                           {'content': '🎫 New support ticket from **%s**: <#%s>' % (name, th['id']), 'allowed_mentions': {'parse': []}})
+            self.log('ticket opened')
+
+    def ask(self):
+        now_ms = self.clock() * 1000
+        msgs = sorted(self.whisk('GET', '/channels/%s/messages?limit=100' % self.ask_ch['id']) or [], key=lambda m: int(m['id']))
+        answered, today, per = set(), 0, {}
+        day = dt.datetime.fromtimestamp(now_ms / 1000, CT).date()
+        for m in msgs:
+            if (m.get('author') or {}).get('id') == self.me and m.get('message_reference'):
+                answered.add(m['message_reference'].get('message_id'))
+                if dt.datetime.fromtimestamp(snow_ms(m['id']) / 1000, CT).date() == day:
+                    today += 1
+                    who = ((m.get('referenced_message') or {}).get('author') or {}).get('id')
+                    per[who] = per.get(who, 0) + 1
+        for m in msgs:
+            a = m.get('author') or {}
+            if a.get('bot') or m['id'] in answered or m['id'] in self.done or m.get('type') not in (0, 19):
+                continue
+            if now_ms - snow_ms(m['id']) > ASK_WINDOW * 1000:
+                continue
+            self.done.add(m['id'])
+            q = (m.get('content') or '').strip()
+            if not q:
+                continue
+            ref = {'message_id': m['id'], 'fail_if_not_exists': False}
+            if today >= self.ask_daily and a.get('id') != self.owner:
+                self.reply(m, '⏳ I\'ve answered a lot of questions today. Ask me again tomorrow, or check the 📌 START HERE channels!', ref)
+                continue
+            if per.get(a.get('id'), 0) >= ASK_PER_MEMBER and a.get('id') != self.owner:
+                self.reply(m, '⏳ That\'s your %d questions for today. Ask me again tomorrow!' % ASK_PER_MEMBER, ref)
+                continue
+            self.reply(m, self.answer(q), ref)
+            today += 1
+            per[a.get('id')] = per.get(a.get('id'), 0) + 1
+            self.log('member question answered')
+
+    def reply(self, m, text, ref):
+        self.whisk('POST', '/channels/%s/messages' % self.ask_ch['id'],
+                   {'content': text[:1900], 'message_reference': ref, 'allowed_mentions': {'parse': [], 'replied_user': True}})
+
+    def answer(self, question):
+        import whisk3y_bot as B
+        ctx = self.ctx
+        system = ('You are 🥃 Whisk3y, the friendly helper of the Discord server "Odds & Ends", answering a MEMBER in the public '
+                  '#ask-whisk3y channel. The server posts automated alerts: Kalshi prediction-market picks with $10 paper trades '
+                  '(simulated, never real money), big Kalshi buys, insider stock buys and Congress trades, sports crunch-time alerts, '
+                  'live scores and a weekly NFL pick\'em contest, free games and lottery value, and Solana meme-coin research '
+                  '(🎓 graduates, 🕵️ rug wallets, 🧠 smart money, 🏅 proven creators). Many members are beginners: explain simply, '
+                  'in at most 120 words, friendly. Use the tools to look things up rather than guess. Rules: never give financial '
+                  'advice or tell anyone to buy or sell (say research only, not advice); never discuss private channels, the owner\'s '
+                  'personal life, other members or how the bots are built; you can\'t change anything; if something needs the owner, '
+                  'point them to #🎫┃support.')
+        tools = [t for t in B.TOOLS if t['name'] in ('server', 'read_channel', 'results')]
+        msgs = [{'role': 'user', 'content': question[:1500]}]
+        for _ in range(4):
+            try:
+                res = ctx.ask(ctx.key, ctx.model, system, msgs, tools=tools, max_tokens=600)
+            except Exception:
+                return '⚠️ My brain is busy right now. Try again in a minute!'
+            content = res.get('content') or []
+            text = '\n'.join(b.get('text', '') for b in content if b.get('type') == 'text').strip()
+            uses = [b for b in content if b.get('type') == 'tool_use']
+            if not uses or res.get('stop_reason') != 'tool_use':
+                return text or '🤔 I\'m not sure. Try asking another way!'
+            msgs.append({'role': 'assistant', 'content': content})
+            out = []
+            for u in uses:
+                out.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': self.member_tool(u['name'], u.get('input') or {})[:6000]})
+            msgs.append({'role': 'user', 'content': out})
+        return '🤔 That one took me too many steps. Try a simpler question!'
+
+    def member_tool(self, name, args):
+        """Read-only lookups limited to what members can already see."""
+        import whisk3y_bot as B
+        try:
+            if name == 'server':
+                lines = B.t_server(self.ctx, {}).split('\n')
+                return '\n'.join(l for l in lines if '| private |' not in l)
+            if name == 'read_channel':
+                from whisk3y import guild, is_private
+                gid, chans = guild(self.main)
+                c = B.find_channel(chans, args.get('channel', ''))
+                if not c or is_private(c, gid, chans):
+                    return 'No public channel by that name.'
+                return B.t_read(self.ctx, args)
+            if name == 'results':
+                if args.get('which') == 'kalshi':
+                    return 'Kalshi results are in #📄┃paper-trades and #🗓️┃daily-summary.'
+                return B.t_results(self.ctx, args)
+        except Exception as e:
+            return 'Lookup failed (%s).' % type(e).__name__
+        return 'Unknown tool.'
+
+    # --- every 5 minutes: mod log, levels, poll ----------------------------------------------------------------------
+    def slow(self, force=False):
+        if not force and self.clock() - self.last_slow < 300:
+            return
+        self.last_slow = self.clock()
+        before = json.dumps(self.state, sort_keys=True)
+        for job in (self.audit, self.members, self.levels, self.poll):
+            try:
+                job()
+            except RuntimeError as e:
+                self.log('%s skipped: %s' % (job.__name__, str(e)[:120]))
+        if json.dumps(self.state, sort_keys=True) != before:
+            self.save_state()
+
+    def audit(self):
+        log = self.main('GET', '/guilds/%s/audit-logs?limit=50' % self.gid) or {}
+        entries = sorted(log.get('audit_log_entries') or [], key=lambda e: int(e['id']))
+        if not entries:
+            return
+        last = self.state.get('audit_last')
+        self.state['audit_last'] = entries[-1]['id']
+        if last is None:
+            return                                           # first run: start from now
+        users = {u['id']: u.get('global_name') or u.get('username') for u in log.get('users') or []}
+        hooks = {h['id']: h.get('name') for h in log.get('webhooks') or []}
+        names = {c['id']: c.get('name') for c in self.main('GET', '/guilds/%s/channels' % self.gid) or []}
+        lines = []
+        for e in entries:
+            if int(e['id']) <= int(last) or e.get('user_id') in (self.owner, self.main_id()):
+                continue
+            fmt = AUDIT.get(e.get('action_type'))
+            if not fmt:
+                continue
+            t = e.get('target_id') or ''
+            target = users.get(t) or hooks.get(t) or names.get(t) or next(
+                (c.get('new_value') for c in e.get('changes') or [] if c.get('key') == 'name'), None) or 'something'
+            if e.get('action_type') == 24 and not any(c.get('key') == 'communication_disabled_until' for c in e.get('changes') or []):
+                continue                                     # member update that isn't a timeout
+            who = users.get(e.get('user_id'), 'someone')
+            lines.append('%s · by %s%s' % (fmt.format(t=target), who, (' · reason: %s' % e['reason'][:200]) if e.get('reason') else ''))
+        self.say_modlog(lines)
+
+    def main_id(self):
+        if not hasattr(self, '_main_id'):
+            self._main_id = self.main('GET', '/users/@me')['id']
+        return self._main_id
+
+    def members(self):
+        if not self.members_ok:
+            return
+        try:
+            ms = self.main('GET', '/guilds/%s/members?limit=1000' % self.gid) or []
+        except RuntimeError as e:
+            if 'Discord 403' in str(e) or 'Discord 50001' in str(e) or '403' in str(e):
+                self.members_ok = False
+                self.log('joins/leaves off: turn on Server Members Intent for the Odds & Ends bot')
+                return
+            raise
+        now_ms = self.clock() * 1000
+        current = {m['user']['id']: (m['user'].get('global_name') or m['user'].get('username'), m['user'].get('bot'))
+                   for m in ms if m.get('user')}
+        old = self.state.get('members')
+        self.state['members'] = {k: v[0] for k, v in current.items()}
+        if old is None:
+            return
+        lines = []
+        for uid, (name, bot) in current.items():
+            if uid not in old and not bot:
+                days = account_days(uid, now_ms)
+                lines.append('📥 **%s** joined · account %d day%s old%s' % (name, days, '' if days == 1 else 's',
+                                                                          ' ⚠️ brand-new account' if days < 7 else ''))
+        for uid, name in old.items():
+            if uid not in current:
+                lines.append('📤 **%s** left' % name)
+        count = sum(1 for v in current.values() if not v[1])
+        if lines:
+            lines.append('👥 %d members now' % count)
+        self.say_modlog(lines)
+
+    def levels(self):
+        chans = self.main('GET', '/guilds/%s/channels' % self.gid) or []
+        sec = next((c for c in chans if c.get('type') == 4 and c['name'] == COMMUNITY_SECTION), None)
+        if not sec:
+            return
+        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'general-chat'), None)
+        xp, last = self.state['xp'], self.state['chan_last']
+        ups = []
+        for c in chans:
+            if c.get('type') != 0 or c.get('parent_id') != sec['id']:
+                continue
+            after = last.get(c['id'])
+            if after is None:                                # first time: start from now
+                newest = self.main('GET', '/channels/%s/messages?limit=1' % c['id']) or []
+                last[c['id']] = newest[0]['id'] if newest else '0'
+                continue
+            msgs = sorted(self.main('GET', '/channels/%s/messages?after=%s&limit=100' % (c['id'], after)) or [], key=lambda m: int(m['id']))
+            for m in msgs:
+                last[c['id']] = m['id']
+                a = m.get('author') or {}
+                if a.get('bot') or m.get('webhook_id') or m.get('type') not in (0, 19):
+                    continue
+                e = xp.setdefault(a['id'], {'xp': 0, 't': 0, 'lvl': 0})
+                t = snow_ms(m['id']) / 1000
+                if t - e['t'] < XP_GAP:
+                    continue
+                e['t'] = t
+                e['xp'] += 1
+                lv = level_for(e['xp'])
+                if lv and lv[0] > e['lvl']:
+                    e['lvl'] = lv[0]
+                    ups.append((a['id'], a.get('global_name') or a.get('username'), lv))
+        for uid, name, (need, role_name, color) in ups:
+            try:
+                self.give_level(uid, role_name, color)
+            except RuntimeError as err:
+                self.log('level role not given: %s' % str(err)[:100])
+            if general:
+                self.main('POST', '/channels/%s/messages' % general['id'], {
+                    'content': '🎉 <@%s> just reached **%s** (%d messages)! Thanks for being part of Odds & Ends.' % (uid, role_name, need),
+                    'allowed_mentions': {'users': [uid]}})
+
+    def give_level(self, uid, role_name, color):
+        roles = self.main('GET', '/guilds/%s/roles' % self.gid) or []
+        by = {r['name']: r for r in roles}
+        if role_name not in by:
+            by[role_name] = self.main('POST', '/guilds/%s/roles' % self.gid, {'name': role_name, 'color': color, 'hoist': False, 'mentionable': False})
+        self.main('PUT', '/guilds/%s/members/%s/roles/%s' % (self.gid, uid, by[role_name]['id']))
+        for _, other, _ in LEVELS:                               # keep only the highest level role
+            if other != role_name and other in by:
+                try:
+                    self.main('DELETE', '/guilds/%s/members/%s/roles/%s' % (self.gid, uid, by[other]['id']))
+                except RuntimeError:
+                    pass
+
+    def poll(self):
+        now = dt.datetime.fromtimestamp(self.clock(), CT)
+        week = '%d-W%02d' % now.isocalendar()[:2]
+        if now.weekday() != 0 or now.hour < 10 or self.state.get('poll_week') == week:
+            return
+        chans = self.main('GET', '/guilds/%s/channels' % self.gid) or []
+        sug = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'suggestions'), None)
+        if not sug:
+            return
+        prev = self.state.get('poll_msg')
+        if prev and self.whisk_ch:
+            try:
+                p = (self.main('GET', '/channels/%s/messages/%s' % (sug['id'], prev)) or {}).get('poll') or {}
+                counts = {c['id']: c.get('count', 0) for c in (p.get('results') or {}).get('answer_counts') or []}
+                answers = [(counts.get(a['answer_id'], 0), a['poll_media'].get('text')) for a in p.get('answers') or []]
+                if answers and max(answers)[0] > 0:
+                    top = max(answers)
+                    self.whisk('POST', '/channels/%s/messages' % self.whisk_ch['id'], {
+                        'content': '🗳️ Members voted on what to build next: **%s** won with %d vote%s (%s).' % (
+                            top[1], top[0], '' if top[0] == 1 else 's', ', '.join('%s %d' % (t, n) for n, t in sorted(answers, reverse=True))),
+                        'allowed_mentions': {'parse': []}})
+            except RuntimeError:
+                pass
+        msg = self.main('POST', '/channels/%s/messages' % sug['id'], {
+            'poll': {'question': {'text': '🛠️ What should Odds & Ends build next?'},
+                     'answers': [{'poll_media': {'text': t, 'emoji': {'name': e}}} for e, t in IDEAS],
+                     'duration': 168, 'allow_multiselect': True},
+            'allowed_mentions': {'parse': []}})
+        self.state['poll_week'], self.state['poll_msg'] = week, msg.get('id')
+        self.log('weekly poll posted')
