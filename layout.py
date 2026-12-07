@@ -68,7 +68,7 @@ LAYOUT = [
 # or test channels end up there automatically. Dec 2026: replaces the single 🔒 LAB dump.
 LAB = '━━ 🧪 TEST LAB ━━'
 PRIVATE_SECTIONS = [
-    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams'}),
+    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams', 'my-assistant'}),
     ('1576703359526637709', LAB, None),
     ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump'}),
 ]

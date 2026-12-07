@@ -83,7 +83,7 @@ class Dashboard(unittest.TestCase):
     def test_status_wording(self):
         self.hstate.write_text(json.dumps({'bad': {'📈 Kalshi main scan': 'x'}, 'checked_at': NOW.isoformat()}))
         h = self.go(Dash())
-        self.assertIn('1 of 11 scanners catching up', json.dumps(h.posts[0][2], ensure_ascii=False))
+        self.assertIn('1 of 12 scanners catching up', json.dumps(h.posts[0][2], ensure_ascii=False))
 
     def test_private_scanners_stay_off_the_members_page(self):
         self.hstate.write_text(json.dumps({'bad': {'🧠 Smart money': 'x'}, 'checked_at': NOW.isoformat()}))
