@@ -338,6 +338,23 @@ class League(unittest.TestCase):
         self.assertIsNone(k.league_command('m1', 'what is the league?'))
 
 
+class Lessons(unittest.TestCase):
+    def test_one_lesson_each_sunday_in_order(self):
+        sunday = dt.datetime(2026, 12, 13, 11, 0, tzinfo=C.CT).timestamp()
+        main = Api(MAIN)
+        k = kit(main)
+        k.learn_ch = {'id': 'ln'}
+        k.clock = lambda: sunday
+        k.lesson(); k.lesson()
+        posts = [c[2] for c in main.calls if c[1] == '/channels/ln/messages']
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0]['embeds'][0]['title'], '📚 Lesson 1 · What is Kalshi?')
+        k.clock = lambda: sunday + 7 * 86400
+        k.lesson()
+        self.assertIn('Lesson 2', [c[2] for c in main.calls if c[1] == '/channels/ln/messages'][1]['embeds'][0]['title'])
+        self.assertTrue(all(len(b) <= 4000 and len(t) <= 1024 for _, b, t in C.LESSONS))
+
+
 class Protect(unittest.TestCase):
     def test_plan_makes_missing_rules_and_skips_kinds_discord_limits(self):
         wanted = P.rules('ml', ['c1'])

@@ -23,6 +23,8 @@
     who taps 🎯 in time (1 hour for Kalshi, 10 minutes for graduates, so nobody joins after the result is clear)
     follows those picks with $10 paper each; their profit is the scanner's own result. A leaderboard is kept in
     #🏁┃league (top member gets 🏁 League Leader); "my league" in #❓┃ask-whisk3y shows your own record.
+  * 📚 Weekly lesson (Sundays from 10 AM Central) → #📚┃learn: one short beginner lesson a week (what Kalshi is, how
+    to read a pick, limit orders, paper trading, meme coin risks, rug pulls, insider buys…), in order, then repeats.
   * 📸 Weekly share card (Sundays from 6 PM Central) → 🥃┃whisk3y: a picture card of the week's results plus a ready-made
     caption, for the owner to post on X, TikTok or Instagram.
   * 🗳️ Weekly poll (Mondays from 10 AM Central) → #💡┃suggestions: "What should Odds & Ends build next?"; last week's
@@ -58,6 +60,42 @@ RECRUIT = [(3, '🥉 Recruiter', 0xCD8A4E), (10, '🥈 Ambassador', 0xC9D1D9), (
 XP_GAP = 60                                          # seconds: at most one XP per member per minute
 ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
 WATCH_MAX, DM_MAX = 20, 30
+LEARN = ('learn', '📚┃learn', START_HERE,
+         '📚 One short lesson a week for beginners: prediction markets, reading our picks, paper trading, meme coins. Ask follow-ups in #❓┃ask-whisk3y.')
+LESSONS = [
+    ('What is Kalshi?', 'Kalshi is a legal US market where you buy **YES** or **NO** on real events ("Will the Lions win by 3+?"). '
+     'A contract pays **$1** if you\'re right and **$0** if not, so the price is the crowd\'s chance: **57¢ = 57%**.',
+     'If you buy YES at 57¢ and it happens, you get $1 back: a 43¢ profit. If it doesn\'t, you lose the 57¢.'),
+    ('How to read one of our Kalshi picks', 'Each pick compares two chances: what **sharp sportsbooks** (Pinnacle, the sharpest in the world) '
+     'say, and what **Kalshi\'s price** says. When Pinnacle says 61% and Kalshi sells it at 57%, that 4¢ gap is the "value".',
+     'Value is small on purpose. The edge comes from repeating it many times, not from one big win.'),
+    ('Limit orders, not market orders', 'A **limit order** says "buy, but never above 57¢". A **market order** says "buy at any price", '
+     'and on a thin market you can pay far more. Our picks always give a **max buy price**: never pay above it.',
+     'If the order hasn\'t filled by game time, cancel it. Missing a pick is fine; overpaying isn\'t.'),
+    ('What "paper trading" means', 'Every pick we post is "bought" with a pretend $10 at the posted price, fees included, and settled '
+     'when the game ends. It\'s how we test honestly: wins **and** losses are tracked, nothing is deleted.',
+     'Want to try yourself? Tap 🎯 under a pick to join the 🏁 paper league.'),
+    ('Why one result means nothing', 'A pick with 60% chance still loses 4 times in 10. Judging a system by one night is like judging a '
+     'coin by one flip. What matters is the record over **hundreds** of picks, and whether we beat the closing price.',
+     'Tip: watch the record, not the last pick.'),
+    ('Bankroll basics', 'Never risk money you need. Pros bet the **same small amount** each time (1 "unit", e.g. 1–2% of their bankroll) '
+     'and never chase losses by betting bigger.', 'Our picks use 1 unit = $10 so the record is easy to follow.'),
+    ('Insider buys: why they matter', 'When a CEO or director buys their **own company\'s stock with their own money**, they\'re telling you '
+     'they think it\'s cheap. Selling can mean anything (taxes, a house); buying usually means one thing.',
+     'Bigger buys, several insiders at once and CEOs count more. It\'s a clue, not a guarantee.'),
+    ('Congress trades', 'Members of Congress must report stock trades within 45 days. We post them so you can see what lawmakers buy and sell.',
+     'The report comes weeks late, so the price may already have moved. Treat it as research, not a signal to copy.'),
+    ('What is a meme coin?', 'Meme coins are crypto tokens with no business behind them: the price is pure attention. Most go to **zero**, '
+     'a few go up 10x or more. On Solana, thousands launch every day on Pump.fun.', 'Only ever use money you can lose completely.'),
+    ('Rug pulls and how we spot them', 'A **rug pull** is when the people behind a coin dump it on buyers. Warning signs: a few wallets '
+     'holding most of the supply, groups of linked wallets, unlocked liquidity, wallets with a history of rugs.',
+     'That\'s what 🕵️ rug-wallets tracks, and why our 🎓 graduate alerts run safety checks first.'),
+    ('Smart money and proven creators', '🧠 **Smart money** = wallets that keep buying coins early before they run. 🏅 **Proven creators** = '
+     'coin makers whose coins keep doing well. Both are data we collect to make the scanners smarter over time.',
+     'Following one wallet blindly is risky; patterns across many are what count.'),
+    ('Our rules for every alert', 'Everything here is **research and paper-tracked, never financial advice**. We show losses, explain '
+     'every pick, and say when something is still a test (🧪).', 'Questions? Ask in #❓┃ask-whisk3y. Problems? #🎫┃support.'),
+]
 TARGET = '🎯'
 LEAGUE_WINDOW = {'kalshi-picks': 60, 'graduates': 10}          # minutes after posting that 🎯 still counts
 LEAGUE = ('league', '🏁┃league', COMMUNITY_SECTION,
@@ -193,7 +231,7 @@ def league_table(league, names, kalshi_trades, meme_rows):
 def blank():
     return {'audit_last': None, 'members': None, 'xp': {}, 'chan_last': {}, 'poll_week': None, 'poll_msg': None,
             'invites': None, 'recruits': {}, 'card_week': None, 'watch': {}, 'alert_last': {}, 'dms': {},
-            'league': {}, 'names': {}, 'board_msg': None, 'leader': None}
+            'league': {}, 'names': {}, 'board_msg': None, 'leader': None, 'lesson_week': None, 'lesson_no': 0}
 
 
 class Community:
@@ -204,7 +242,7 @@ class Community:
         self.ask_daily = int(env.get('ASK_DAILY_MAX') or ASK_DAILY)
         self.env = env
         self.state, self.state_mid, self.modlog = blank(), None, None
-        self.ask_ch = self.support_ch = self.whisk_ch = self.league_ch = None
+        self.ask_ch = self.support_ch = self.whisk_ch = self.league_ch = self.learn_ch = None
         self.last_board = 0
         self.done = set()                                # message ids handled in this run
         self.members_ok = True
@@ -222,6 +260,7 @@ class Community:
                 pass
         self.support_ch = self.ensure(chans, SUPPORT, slow=60, intro=SUPPORT_INTRO)
         self.league_ch = self.ensure(chans, LEAGUE, slow=0, read_only=True)
+        self.learn_ch = self.ensure(chans, LEARN, slow=0, read_only=True)
         if self.modlog:
             self.load_state()
 
@@ -489,6 +528,20 @@ class Community:
             except RuntimeError as e:
                 self.log('league leader role not moved: %s' % str(e)[:100])
 
+    def lesson(self):
+        now = dt.datetime.fromtimestamp(self.clock(), CT)
+        week = '%d-W%02d' % now.isocalendar()[:2]
+        if not self.learn_ch or now.weekday() != 6 or now.hour < 10 or self.state.get('lesson_week') == week:
+            return
+        n = self.state.get('lesson_no', 0) % len(LESSONS)
+        title, body, tip = LESSONS[n]
+        self.main('POST', '/channels/%s/messages' % self.learn_ch['id'], {'embeds': [{
+            'title': '📚 Lesson %d · %s' % (n + 1, title), 'description': body, 'color': 0xD4A017,
+            'fields': [{'name': '💡 Good to know', 'value': tip}],
+            'footer': {'text': 'A new lesson every Sunday · research only, not financial advice'}}], 'allowed_mentions': {'parse': []}})
+        self.state['lesson_week'], self.state['lesson_no'] = week, n + 1
+        self.log('weekly lesson posted')
+
     def watch_scan(self):
         """DM members whose follows appear in new alerts."""
         if not any(self.state['watch'].values()):
@@ -590,7 +643,7 @@ class Community:
         self.last_slow = self.clock()
         before = json.dumps(self.state, sort_keys=True)
         for job in (self.audit, self.invites, self.members, self.levels, self.poll, self.weekly_card, self.watch_scan,
-                    self.league_scan, self.league_board):
+                    self.league_scan, self.league_board, self.lesson):
             try:
                 job()
             except RuntimeError as e:

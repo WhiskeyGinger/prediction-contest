@@ -38,7 +38,8 @@ LAYOUT = [
         ('NEW:dashboard', '📊┃dashboard'),
         ('1464130009844158472', '📣┃updates'),
         ('1575908492089233638', '🗞️┃weekly-recap'),
-        ('NAME:support', '🎫┃support')]),
+        ('NAME:support', '🎫┃support'),
+        ('NAME:learn', '📚┃learn')]),
     ('1575139659816902777', '━━ 📈 KALSHI ━━', [
         ('1575139777232244736', '📈┃kalshi-picks'),
         ('1576456895546392707', '🐋┃whale-buys'),
