@@ -132,5 +132,45 @@ class Schedule(unittest.TestCase):
         self.assertTrue(F.board_due(NOW, 14, {'board_week': 14}, 'now'))
 
 
+class Discord(unittest.TestCase):
+    def test_ping_only_on_board_and_new_outs(self):
+        m = F.payload({'title': 'x', '_ping': True, '_card': '<html>'}, '42')
+        self.assertEqual(m['content'], '<@&42>'); self.assertEqual(m['allowed_mentions']['roles'], ['42'])
+        self.assertNotIn('_card', m['embeds'][0])
+        self.assertNotIn('content', F.payload({'title': 'schedule'}, '42'))
+
+    def test_role_made_once_and_given_to_owner(self):
+        calls = []
+        def api(method, path, body=None):
+            calls.append((method, path))
+            if path.endswith('/roles') and method == 'GET': return [{'id': '1', 'name': '@everyone'}]
+            if path.endswith('/roles') and method == 'POST': return {'id': '77'}
+            return {}
+        state = {}
+        self.assertEqual(F.ping_role({'OWNER_ID': '9'}, state, (api, 'g', [])), '77')
+        self.assertIn(('PUT', '/guilds/g/members/9/roles/77'), calls)
+        calls.clear()
+        def api2(method, path, body=None):
+            calls.append((method, path)); return [{'id': '77', 'name': '🔔 Fantasy Football'}] if method == 'GET' else {}
+        self.assertEqual(F.ping_role({'OWNER_ID': '9'}, state, (api2, 'g', [])), '77')
+        self.assertEqual(calls, [('GET', '/guilds/g/roles')])            # no second role, no second hand-out
+        self.assertEqual(F.ping_role({'FANTASY_ROLE_ID': '5'}, {}, None), '5')
+
+    def test_text_fallback_when_no_picture(self):
+        sent = []
+        class R:
+            status = 204
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        ok = F.post('https://x.invalid/h', {'title': 't', 'description': 'd', '_card': '<html>'}, None,
+                    opener=lambda req, timeout=None: sent.append(req) or R(), cards=False)
+        self.assertTrue(ok); self.assertEqual(len(sent), 1)
+
+    def test_cards_build(self):
+        r = {'name': 'Sean Tucker', 'pos': 'RB', 'team': 'TB', 'experts': ['a'], 'owned': (5.0, 1.0), 'add_rank': 5}
+        self.assertIn('Sean Tucker', F.waiver_card([r], 14, 9))
+        h = F.alert_card([({'full_name': 'A B', 'position': 'RB', 'team': 'TB'}, 'Out', 'C D')], '12 PM')
+        self.assertIn('next up: C D', h); self.assertEqual(F._card_height(h), 382)
+
 if __name__ == '__main__':
     unittest.main()

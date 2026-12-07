@@ -152,5 +152,9 @@ tied to any league: what the experts and the crowd say, checked against real usa
   the playoff weeks (repo variable `FANTASY_PLAYOFF_WEEKS`, default 15,16,17), from points each defense has allowed.
 - **🚨 Inactive alerts** (every game day, from 2 hours before each kickoff): fantasy-relevant players newly ruled
   Out/Doubtful with who's next up, plus game-time decisions in the first post of each kickoff slot.
+- **Picture cards** (house style) on the waiver board and inactive alerts (`DISCORD_PICK_IMAGES`, default on; falls back to
+  text), and both ping the **🔔 Fantasy Football** role. The bot creates that role once (mentionable) and gives it to
+  the owner; when the channel goes public, add the role to Server Settings → Onboarding so members can pick it.
+  `FANTASY_ROLE_ID` (repo variable) pings a different role instead.
 - Modes (Actions → Fantasy football → Run workflow): `run` (default), `preview` (prints, posts nothing), `now` (post
   both boards now). Posts through `DISCORD_FANTASY_WEBHOOK` if set, otherwise the bot uses the channel's own webhook.
