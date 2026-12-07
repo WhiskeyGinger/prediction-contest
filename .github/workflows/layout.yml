@@ -8,6 +8,9 @@ on:
       mode:
         description: plan (show the changes) or apply (make them)
         default: plan
+      only:
+        description: optional, comma-separated channel names; change just these and leave everything else alone
+        default: ''
 jobs:
   layout:
     runs-on: ubuntu-latest
@@ -19,4 +22,5 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           MODE: ${{ inputs.mode || 'plan' }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          ONLY: ${{ inputs.only }}
         run: python3 layout.py

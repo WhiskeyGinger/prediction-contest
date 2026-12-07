@@ -273,7 +273,21 @@ def describe(step):
     return 'skip     %s (channel %s not found; was it deleted?)' % (step[2], step[1])
 
 
-def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None):
+def step_name(step):
+    """The channel a step is about, without its emoji prefix ('' for steps that aren't about one channel)."""
+    if step[0] == 'rename':
+        return norm(step[3])
+    if step[0] in ('move', 'keep_private', 'lock'):
+        return norm(step[2])
+    return ''
+
+
+def only_steps(steps, only):
+    """Just the steps for the channels named in ONLY (no new channels/categories, no deletes)."""
+    return [s for s in steps if step_name(s) in only] if only else steps
+
+
+def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None, only=None):
     layout = layout if layout is not None else full_layout(guild_channels, everyone_id)
     made = {}
     for s in steps:
@@ -319,8 +333,11 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
             key = made.get('NEW:' + cat_name) or next((c['id'] for c in guild_channels if c.get('type') == 4 and c['name'] == cat_name), None)
         if not key:
             continue
-        positions.append({'id': key, 'position': i})
-        for j, (ch_id, _) in enumerate(chans):
+        if not only:
+            positions.append({'id': key, 'position': i})
+        for j, (ch_id, ch_name) in enumerate(chans):
+            if only and norm(ch_name) not in only:
+                continue
             real = made.get(ch_id, ch_id)
             if real.startswith('NAME:'):
                 real = next((c['id'] for c in guild_channels if c.get('type') == 0 and norm(c['name']) == real[5:]), None)
@@ -386,6 +403,11 @@ def main(env=os.environ, api=None):
         dupes, note = [], 'could not check the #%s copies (%s)' % (SINGLE, str(e)[:100])
     lay = full_layout(chans, gid, skip={d[0] for d in dupes})
     steps = plan(chans, lay, gid) + [('delete',) + d for d in dupes]
+    only = {norm(n) for n in (env.get('ONLY') or '').split(',') if n.strip()}
+    if only:
+        steps = only_steps(steps, only)
+        note = ''
+        print('Only these channels: ' + ', '.join(sorted(only)))
     print('Plan (%d changes):' % len([s for s in steps if s[0] != 'missing']))
     if note:
         print('  #%s: %s' % (SINGLE, note))
@@ -414,7 +436,7 @@ def main(env=os.environ, api=None):
         api('DELETE', '/channels/%s' % d[1])
         print('deleted #%s (%s)' % (d[2], d[3]))
     steps = [s for s in steps if s[0] != 'delete']
-    made = apply(api, gid, chans, steps, bot_role, gid, lay) if steps else {}
+    made = apply(api, gid, chans, steps, bot_role, gid, lay, only) if steps else {}
     grad = graduates_channel(chans, made or {})
     if grad:
         try:
