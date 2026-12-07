@@ -90,7 +90,7 @@ def fetch(url, headers=None, timeout=30, limit=12_000_000):
 
 
 def get_json(url, headers=None):
-    return json.loads(fetch(url, headers).decode('utf-8', 'replace'))
+    return json.loads(fetch(url, headers, timeout=60, limit=80_000_000).decode('utf-8', 'replace'))   # Sleeper's player list is ~15 MB
 
 
 def get_csv(url):
@@ -264,7 +264,7 @@ def trending(get=get_json, hours=48, limit=60):
 
 def espn_owned(season, get=get_json):
     """{norm name: (percent owned, percent change this week)} across ESPN leagues."""
-    f = {'players': {'limit': 1500, 'sortPercOwned': {'sortPriority': 1, 'sortAsc': False},
+    f = {'players': {'limit': 1000, 'sortPercOwned': {'sortPriority': 1, 'sortAsc': False},
                      'filterSlotIds': {'value': [0, 2, 4, 6, 23]}}}
     data = get(ESPN_PLAYERS % season, {'X-Fantasy-Filter': json.dumps(f), 'Accept': 'application/json'})
     out = {}
@@ -448,6 +448,8 @@ def candidates(use, players, owned, trend_adds, cols_mentions, last_week, sched)
         s = sched.get((p['team'], p['pos'])) if sched else None
         if s and s['avg'] and s['avg'] <= 10:
             score += 0.5
+        if t and t['recent']:
+            score += min(1.0, t['ppr_avg'] / 20)                  # ties go to the player producing more lately
         out = fill_in_for(p, players, q.get('search_rank'))
         rows.append({'key': k, 'name': p['name'], 'pos': p['pos'], 'team': p['team'], 'experts': sorted(experts),
                      'add_rank': add[0] if add else None, 'owned': own, 'trend': t, 'jump': jumping(t),
