@@ -62,6 +62,8 @@ CHECKS = [
     ('🗿 Cult coins', 'meme-radar', 'cult.yml', ALL, (0, 24), 26, False, True),
     # Owner's private assistant (added 2026-12-06): started in every slot, each run stays on ~13.5 min.
     ('🤖 Personal assistant', 'prediction-contest', 'assistant.yml', ALL, (0, 24), 0.75, True, True),
+    # 🏈 Fantasy football (added 2026-12-06, private): started every 15 min 7 AM-10 PM.
+    ('🏈 Fantasy football', 'prediction-contest', 'fantasy.yml', ALL, (7, 23), 0.75, False, True),
 ]
 REPOS = sorted({c[1] for c in CHECKS})
 
@@ -95,9 +97,11 @@ SERVICES = [
     ('Epic Games', 'https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions', 'Free games'),
     ('Mega Millions', 'https://www.megamillions.com/', 'Lottery value'),
     ('Claude API', 'https://api.anthropic.com/v1/models', 'Your personal assistant'),
+    ('Sleeper', 'https://api.sleeper.app/v1/state/nfl', 'Fantasy football'),
 ]
 # Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
-PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant'}
+PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
+                  '🏈 Fantasy football'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 
