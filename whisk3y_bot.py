@@ -405,6 +405,7 @@ def tick(api, ch, me, owner, ctx, state):
         if (msg.get('author') or {}).get('id') != owner or msg.get('type') not in (0, 19):
             continue
         text = (msg.get('content') or '').strip()
+        log('owner message: %d characters' % len(text))   # length only: nothing you write is printed
         cmd = W.parse_cmd(text)
         if cmd:                                   # an answer to the daily report: the 2-hourly check carries it out
             nums = 'everything' if cmd[1] == 'all' else ', '.join('#%d' % n for n in cmd[1])
@@ -471,7 +472,7 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
     minutes = float(env.get('RUN_MINUTES') or 13.5)
     poll = float(env.get('POLL_SECONDS') or 5)
     end = time.monotonic() + minutes * 60
-    log('Whisk3y on (AI %s).' % ('on' if ctx.key else 'OFF'))
+    log('Whisk3y on (AI %s), listening after message %s.' % ('on' if ctx.key else 'OFF', state['last_id']))
     while True:
         try:
             tick(api, ch, me, owner, ctx, state)
