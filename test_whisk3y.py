@@ -1,0 +1,115 @@
+import json
+import unittest
+
+import audit
+import whisk3y as W
+
+G = 'g'
+
+
+def ch(cid, name, parent=None, private=False):
+    c = {'id': cid, 'name': name, 'type': 0, 'parent_id': parent}
+    if private:
+        c['permission_overwrites'] = [{'id': G, 'deny': str(W.PRIVATE_VIEW), 'allow': '0'}]
+    return c
+
+
+class Api:
+    def __init__(self, chans, msgs=None):
+        self.chans, self.msgs, self.calls = chans, msgs or {}, []
+
+    def __call__(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if path == '/users/@me/guilds': return [{'id': G}]
+        if path == '/users/@me': return {'id': 'bot'}
+        if path.endswith('/channels'): return self.chans
+        if '/messages' in path and method == 'GET': return self.msgs.get(path.split('/')[2], [])
+        return {}
+
+
+class Commands(unittest.TestCase):
+    def test_parse(self):
+        self.assertEqual(W.parse_cmd('do 2'), ('do', [2]))
+        self.assertEqual(W.parse_cmd('Do #1, 3 and #4!'), ('do', [1, 3, 4]))
+        self.assertEqual(W.parse_cmd('do all'), ('do', 'all'))
+        self.assertEqual(W.parse_cmd('skip 2'), ('skip', [2]))
+        for t in ('do you know the score?', 'send 3', 'yes', 'remind me to do 2 things', ''):
+            self.assertIsNone(W.parse_cmd(t))
+
+
+class Peek(unittest.TestCase):
+    def test_private_channels_are_never_printed(self):
+        cat = {'id': 'lab', 'name': 'LAB', 'type': 4, 'permission_overwrites': [{'id': G, 'deny': str(W.PRIVATE_VIEW)}]}
+        api = Api([cat, ch('a', '🤖┃my-assistant', 'lab'), ch('p', '🎓┃graduates')],
+                  {'a': [{'content': 'SECRET'}], 'p': [{'content': 'hello', 'author': {'username': 'x'}, 'timestamp': '2026-12-07T10:00',
+                                                         'components': [{'components': [{'label': '📋 See all', 'url': 'u'}]}]}]})
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            W.peek(api, ['my-assistant', 'graduates'], 5)
+        out = buf.getvalue()
+        self.assertNotIn('SECRET', out)
+        self.assertIn('private channel, not shown', out)
+        self.assertIn('[button] 📋 See all → u', out)
+        self.assertFalse(any('/channels/a/messages' in c[1] for c in api.calls))
+
+
+class Inbox(unittest.TestCase):
+    def run_inbox(self, msgs):
+        api = Api([ch('a', '🤖┃my-assistant')], {'a': msgs})
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            W.inbox(api, 'me')
+        line = [l for l in buf.getvalue().splitlines() if l.startswith('INBOX_JSON ')][0]
+        return json.loads(line[11:])
+
+    def test_only_commands_since_the_last_report(self):
+        rep = {'id': '10', 'timestamp': 't', 'author': {'id': 'bot'},
+               'embeds': [W.report_embed('hi', ['make x private', 'fix topic', 'turn on y'])]}
+        msgs = [{'id': '5', 'author': {'id': 'me'}, 'content': 'do 1'},           # before the report: ignored
+                rep,
+                {'id': '11', 'author': {'id': 'me'}, 'content': 'my private stuff do 9'},
+                {'id': '12', 'author': {'id': 'me'}, 'content': 'do 1, 3'},
+                {'id': '13', 'author': {'id': 'me'}, 'content': 'skip 3'},
+                {'id': '14', 'author': {'id': 'bot'}, 'content': '✅ #1 done'}]
+        out = self.run_inbox(msgs)
+        self.assertEqual((out['do'], out['skip'], out['confirmed']), ([], [3], [1]))
+        self.assertNotIn('private stuff', json.dumps(out))
+        self.assertEqual(len(out['items']), 3)
+
+    def test_no_report_yet(self):
+        self.assertIsNone(self.run_inbox([{'id': '1', 'author': {'id': 'me'}, 'content': 'do 1'}])['report'])
+
+
+class Security(unittest.TestCase):
+    def test_flags_changes_by_others_without_names(self):
+        sid = lambda days_ago: str(int((1765000000000 - days_ago * 86400000 - 1420070400000)) << 22)
+        log = {'users': [{'id': 'dis', 'username': 'DISBOARD', 'bot': True}, {'id': 'm1', 'username': 'joe'}],
+               'webhooks': [{'id': 'h1', 'name': 'sneaky'}],
+               'audit_log_entries': [{'id': sid(1), 'user_id': 'owner', 'action_type': 50},
+                                     {'id': sid(1), 'user_id': 'm1', 'action_type': 50, 'target_id': 'h1'},
+                                     {'id': sid(2), 'user_id': 'dis', 'action_type': 31},
+                                     {'id': sid(9), 'user_id': 'm1', 'action_type': 22}]}
+        out = audit.security(lambda m, p: log, G, 'owner', 'bot', now=1765000000000)
+        self.assertEqual(out['by'], {'owner': 1, 'our bot': 0, 'other bots': 1, 'members': 1})
+        self.assertEqual([a['what'] for a in out['alerts']], ['webhook created', 'role changed'])
+        self.assertNotIn('joe', json.dumps(out))
+
+
+class AssistantHook(unittest.TestCase):
+    def test_reply_is_acknowledged_and_not_sent_to_the_ai(self):
+        import assistant as A
+        posts = []
+        A.post, old = (lambda api, ch, text, **k: posts.append(text)), A.post
+        try:
+            state = A.blank_state()
+            A.handle(None, {'id': 'a'}, 'me', state, {'id': '9', 'content': 'do 2, 3'}, None, None)
+        finally:
+            A.post = old
+        self.assertEqual(posts, ['👍 Got it: Whisk3y will do #2, #3 on its next check (within 2 hours) and confirm here.'])
+        self.assertEqual(state['history'], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,41 @@
+name: Whisk3y
+# Bot-side tools of Whisk3y, the owner's server assistant (whisk3y.py). peek = print the latest posts of PUBLIC channels
+# (private ones are refused: this repo's logs are public); post = Whisk3y's report in #my-assistant; inbox = the owner's
+# "do 2" / "skip 2" replies since the last report (nothing else is printed); done = a short ✅ confirmation there.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: peek, post, inbox or done
+        default: peek
+      channels:
+        description: (peek) channel names, comma-separated
+        default: ''
+      limit:
+        description: (peek) posts per channel, up to 50
+        default: '10'
+      text:
+        description: (post/done) the message
+        default: ''
+      items:
+        description: (post) JSON list of things that need the owner's OK
+        default: '[]'
+concurrency:
+  group: whisk3y-${{ inputs.action }}
+  cancel-in-progress: false
+jobs:
+  whisk3y:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Whisk3y
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          ACTION: ${{ inputs.action }}
+          CHANNELS: ${{ inputs.channels }}
+          LIMIT: ${{ inputs.limit }}
+          TEXT: ${{ inputs.text }}
+          ITEMS: ${{ inputs.items }}
+        run: python3 whisk3y.py

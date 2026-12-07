@@ -1,8 +1,15 @@
 name: Server snapshot
-# Read-only look at the Discord server (channels, sections, permissions, roles, onboarding) for a review. Changes nothing.
-# The bot only sees private channels while it has Administrator.
+# Read-only look at the Discord server (channels, sections, permissions, roles, onboarding, last posts, webhooks, a
+# 7-day security summary from the audit log). save = yes also keeps a dated copy and a member-count row on the
+# server-backup branch (Whisk3y's weekly backup and growth history). Changes nothing on the server.
 on:
   workflow_dispatch:
+    inputs:
+      save:
+        description: yes = keep a backup copy on the server-backup branch
+        default: 'no'
+permissions:
+  contents: write   # only to commit the backup to the server-backup branch
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -12,4 +19,19 @@ jobs:
       - name: Snapshot
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          SAVE: ${{ inputs.save }}
         run: python3 audit.py
+      - name: Keep the backup on the server-backup branch
+        if: inputs.save == 'yes'
+        run: |
+          test -d backup || exit 0
+          mkdir -p /tmp/b && mv backup/* /tmp/b/
+          if git fetch -q --depth=1 origin server-backup; then git checkout -q -B server-backup FETCH_HEAD
+          else git checkout -q --orphan server-backup && git rm -rqf .; fi
+          mkdir -p snapshots
+          cp /tmp/b/snapshot-*.json snapshots/
+          test -f history.csv || echo "date,members,online,channels" > history.csv
+          cat /tmp/b/history-row.csv >> history.csv
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add snapshots history.csv && git commit -q -m "Server backup $(date -u +%F)" && git push -q origin server-backup
