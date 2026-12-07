@@ -3,6 +3,7 @@
 ACTION=delete    CHANNELS="weather-v2, weather-v3"   delete those text channels
 ACTION=rename    CHANNELS="old-name"  NEW_NAME="🧪-new-name"   rename one channel
 ACTION=topic     CHANNELS="name"  TEXT="..."   set a channel's topic
+ACTION=protect  set up Discord's AutoMod rules (protect.py): scams, spam, mention raids, slurs; alerts in #mod-log.
 ACTION=join-option  CHANNELS="graduates"  NEW_NAME="🐸 Meme coin alerts"  ROLE="Meme Alerts"  TEXT="description"
                  add an option to the join menu (Onboarding question "What are you here for?"): picking it gives ROLE
                  and shows the channel. Skipped if an option already gives that role. Needs the bot's Manage Server.
@@ -110,6 +111,9 @@ def main(env=os.environ, api=None):
         cs = api('GET', '/guilds/%s/channels' % g['id'])
         if chans is None or matches(cs, 'kalshi-picks'):
             gid, chans = g['id'], cs
+    if action == 'protect':                            # 🛡️ AutoMod rules (protect.py); no channel names needed
+        import protect
+        return protect.run(api, gid, chans, mode, norm_channel)
     try:
         steps = plan(chans, action, names, env.get('NEW_NAME', '').strip(), env.get('TEXT', ''))
     except ValueError as e:
