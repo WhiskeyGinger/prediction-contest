@@ -44,7 +44,7 @@ public scoreboard. It never pings anyone.
 ## ⏱️ Odds & Ends starter (one cron job for every scanner)
 GitHub drops many scheduled runs, but runs started through the API always start. `starter.yml` is called by **one**
 cron-job.org job at :07, :22, :37 and :52 every hour (America/Chicago) and starts whichever scanners are due then
-(`starter.JOBS`): crunch time, meme radar, Pick'em polls, insider buys, congress trades and the Kalshi pre-game check.
+(`starter.JOBS`): crunch time, meme radar, Pick'em polls, insider buys, congress trades, the Kalshi pre-game check and 🗿 cult coins (9:52 AM, backup 11:52 AM).
 The scanners keep their own GitHub schedules as backups. Crunch time is not started again while a watcher is already
 running or waiting, so no extra runs pile up and get cancelled.
 - Needs the repo secret `STARTER_TOKEN`: a fine-grained GitHub token with **Actions: Read and write** on
