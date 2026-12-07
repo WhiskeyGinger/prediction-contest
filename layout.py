@@ -253,8 +253,27 @@ def is_read_only(c, everyone_id):
     return bool(ow) and int(ow.get('deny') or 0) & SEND and (int(ow.get('allow') or 0) & READ_ONLY_ALLOW) == READ_ONLY_ALLOW
 
 
+def empty_duplicates(guild_channels, layout, steps):
+    """Extra copies of a section (same name as a layout section, different id) that are empty once this run's moves are
+    done: [('delete_category', id, name)]. A copy that still holds anything is left alone."""
+    used = {cid for cid, _, _ in layout if cid}
+    names = {name for _, name, _ in layout}
+    moving = {st[1] for st in steps if st[0] == 'move'}
+    out = []
+    for c in guild_channels:
+        if c.get('type') != 4 or c['name'] not in names or c['id'] in used:
+            continue
+        if not any(c['id'] == cid for cid, _, _ in layout) and not any(
+                x.get('parent_id') == c['id'] and x['id'] not in moving for x in guild_channels):
+            if any(x['name'] == c['name'] and x['id'] in used for x in guild_channels if x.get('type') == 4):
+                out.append(('delete_category', c['id'], c['name']))
+    return out
+
+
 def describe(step):
     kind = step[0]
+    if kind == 'delete_category':
+        return 'delete   empty extra copy of the %s section' % step[2]
     if kind == 'rename':
         return 'rename   %s  →  %s' % (step[2], step[3])
     if kind == 'create_category':
@@ -410,6 +429,7 @@ def main(env=os.environ, api=None):
         steps = only_steps(steps, only)
         note = ''
         print('Only these channels: ' + ', '.join(sorted(only)))
+    steps += empty_duplicates(chans, lay, steps)
     print('Plan (%d changes):' % len([s for s in steps if s[0] != 'missing']))
     if note:
         print('  #%s: %s' % (SINGLE, note))
@@ -438,7 +458,12 @@ def main(env=os.environ, api=None):
         api('DELETE', '/channels/%s' % d[1])
         print('deleted #%s (%s)' % (d[2], d[3]))
     steps = [s for s in steps if s[0] != 'delete']
+    dup_cats = [s for s in steps if s[0] == 'delete_category']
+    steps = [s for s in steps if s[0] != 'delete_category']
     made = apply(api, gid, chans, steps, bot_role, gid, lay, only) if steps else {}
+    for d in dup_cats:
+        api('DELETE', '/channels/%s' % d[1])
+        print('deleted the empty extra %s section' % d[2])
     grad = graduates_channel(chans, made or {})
     if grad:
         try:
