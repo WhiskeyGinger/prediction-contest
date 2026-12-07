@@ -18,6 +18,8 @@ players are actually being used. Three posts:
 All free (no keys, no Odds API credits). Every source is optional: if one is down the board says what it used.
 Posts through the channel's webhook: secret DISCORD_FANTASY_WEBHOOK, or (if that secret isn't set) the bot finds
 #fantasy-football itself and uses that channel's own webhook. Never falls back to any other channel.
+Picture cards (house style, cardkit.py) on the waiver board and inactive alerts when DISCORD_PICK_IMAGES is on;
+both ping the 🔔 Fantasy Football role (made by the bot and given to the owner; FANTASY_ROLE_ID overrides).
 MODE: run (default) · preview (prints everything, posts nothing, saves nothing) · now (posts both boards now).
 """
 import csv
@@ -521,7 +523,54 @@ def waiver_board(rows, week, n_outlets, sources):
     if not top:
         lines.append('No clear pickups found this week.')
     return {'title': '🏈 Waiver board · Week %d' % week, 'description': '\n'.join(lines)[:4000], 'color': 0x2F80ED,
-            'footer': {'text': 'Sources: %s · Rostered = %% of ESPN leagues · Not advice' % sources}}
+            'footer': {'text': 'Sources: %s · Rostered = %% of ESPN leagues · Not advice' % sources},
+            '_card': waiver_card(top[:5], week, n_outlets) if top else None, '_ping': True}
+
+
+# --- picture cards (house style, cardkit.py) --------------------------------------------------------------------------
+VERDICT_COLOR = {'Add everywhere': 'grn', 'Strong add': 'gold', 'Worth a look': ''}
+
+
+def waiver_card(top, week, n_outlets):
+    """Top 5 pickups: rank, name, position · team, verdict, expert count and % rostered."""
+    import cardkit as K
+    items = []
+    for i, r in enumerate(top, 1):
+        v = verdict(r, n_outlets)
+        bits = []
+        if r['experts']:
+            bits.append('%d/%d experts' % (len(r['experts']), n_outlets))
+        if r['owned']:
+            bits.append('%g%% rostered' % r['owned'][0])
+        elif r['add_rank']:
+            bits.append('#%d most added' % r['add_rank'])
+        items.append('<div class="box" style="padding:12px 28px;margin-bottom:10px">'
+                     '<div class="big" style="font-size:30px;max-width:560px"><span class="gold m" style="margin-right:18px">%d</span>%s'
+                     '<span class="note m" style="margin-left:14px;font-size:20px">%s · %s</span></div>'
+                     '<div style="text-align:right"><div class="num m %s" style="font-size:26px">%s</div><div class="note m" style="font-size:18px">%s</div></div></div>'
+                     % (i, K.esc(r['name']), K.esc(r['pos']), K.esc(r['team']), VERDICT_COLOR.get(v, ''), K.esc(v.upper()),
+                        K.esc(' · '.join(bits))))
+    body = ('<div class="row" style="margin-top:18px"><div class="kind">Week %d pickups</div><div class="when">%s</div></div>'
+            '<div class="sub" style="margin:6px 0 14px">What the experts and the crowd are adding</div>%s'
+            % (week, K.esc('%d expert columns' % n_outlets if n_outlets else ''), ''.join(items)))
+    return K.page(body, 'FANTASY FOOTBALL', 'WAIVERS', height=720, foot_left='Full reasons below · not advice',
+                  foot_right='Odds & Ends · Fantasy')
+
+
+def alert_card(rows, when):
+    """Inactive alert: up to 5 players ruled out, with who's next up."""
+    import cardkit as K
+    items = ''.join('<div class="box" style="padding:12px 28px;margin-bottom:10px">'
+                    '<div class="big" style="font-size:30px;max-width:600px">%s<span class="note m" style="margin-left:14px;font-size:20px">%s · %s</span></div>'
+                    '<div style="text-align:right"><div class="num m red" style="font-size:26px">%s</div><div class="note m" style="font-size:18px">%s</div></div></div>'
+                    % (K.esc(q['full_name']), K.esc(q['position']), K.esc(q['team']), K.esc(st.upper()),
+                       K.esc('next up: %s' % b if b else '')) for q, st, b in rows[:5])
+    more = len(rows) - 5
+    body = ('<div class="row" style="margin-top:18px"><div class="kind">%s Central games</div><div class="when">%s</div></div>'
+            '<div class="sub" style="margin:6px 0 14px">Check your lineup before kickoff</div>%s'
+            % (K.esc(when), K.esc('+%d more below' % more if more > 0 else ''), items))
+    return K.page(body, 'FANTASY FOOTBALL', 'INACTIVES', height=200 + 92 * min(len(rows), 5) + 90,
+                  foot_left='Injury status from Sleeper', foot_right='Odds & Ends · Fantasy')
 
 
 # --- inactive alerts --------------------------------------------------------------------------------------------------
@@ -575,9 +624,10 @@ def inactive_alerts(gs, players, use, last_week, now, state):
         if not out and not (first and gtd):
             continue
         when = k.astimezone(CENTRAL).strftime('%-I:%M %p').replace(':00 ', ' ')
-        lines = []
+        lines, card_rows = [], []
         for q, st, pid in sorted(out, key=lambda x: x[0].get('search_rank') or 9999):
             b = backup(q, players)
+            card_rows.append((q, st, b))
             lines.append('🚫 **%s** (%s, %s) is **%s**%s' % (q['full_name'], q['position'], q['team'], st.upper(),
                                                              ' → next up: **%s**' % b if b else ''))
             sent[pid] = '%s|%s' % (slot, st)
@@ -588,32 +638,95 @@ def inactive_alerts(gs, players, use, last_week, now, state):
         state['slots'].append(slot)
         state['slots'] = state['slots'][-60:]
         msgs.append({'title': '🚨 Inactive alert · %s Central games' % when, 'description': '\n'.join(lines)[:4000],
-                     'color': 0xED4245, 'footer': {'text': 'Injury status from Sleeper · check your lineup before kickoff'}})
+                     'color': 0xED4245, 'footer': {'text': 'Injury status from Sleeper · check your lineup before kickoff'},
+                     '_card': alert_card(card_rows, when) if card_rows else None, '_ping': bool(card_rows)})
     return msgs
 
 
 # --- Discord ----------------------------------------------------------------------------------------------------------
-def webhook_url(env=os.environ):
+ROLE_NAME = '🔔 Fantasy Football'
+
+
+def bot(env=os.environ):
+    """(api, guild id, channels) for the Odds & Ends server through the bot, or (None, None, []) without a token."""
+    if not env.get('DISCORD_BOT_TOKEN'):
+        return None, None, []
+    from layout import Discord
+    api = Discord(env['DISCORD_BOT_TOKEN'])
+    found = (None, [])
+    for g in api('GET', '/users/@me/guilds'):
+        chans = api('GET', '/guilds/%s/channels' % g['id'])
+        if channel(chans):
+            return api, g['id'], chans
+        found = found[0] and found or (g['id'], chans)
+    return api, found[0], found[1]
+
+
+def channel(chans):
+    from practice_channel import find
+    return find(chans, 'fantasy-football') or find(chans, 'fantasy-waivers')
+
+
+def webhook_url(env=os.environ, conn=None):
     """The channel's webhook: the secret, else the bot looks up #fantasy-football and uses that channel's webhook."""
     if env.get('DISCORD_FANTASY_WEBHOOK'):
         return env['DISCORD_FANTASY_WEBHOOK']
-    if not env.get('DISCORD_BOT_TOKEN'):
+    api, gid, chans = conn or bot(env)
+    ch = channel(chans) if api else None
+    if not ch:
         return None
-    from layout import Discord
-    from practice_channel import find
-    api = Discord(env['DISCORD_BOT_TOKEN'])
-    for g in api('GET', '/users/@me/guilds'):
-        chans = api('GET', '/guilds/%s/channels' % g['id'])
-        ch = find(chans, 'fantasy-football') or find(chans, 'fantasy-waivers')
-        if ch:
-            hooks = [h for h in api('GET', '/channels/%s/webhooks' % ch['id']) if h.get('token')]
-            if hooks:
-                return 'https://discord.com/api/webhooks/%s/%s' % (hooks[0]['id'], hooks[0]['token'])
-    return None
+    hooks = [h for h in api('GET', '/channels/%s/webhooks' % ch['id']) if h.get('token')]
+    return 'https://discord.com/api/webhooks/%s/%s' % (hooks[0]['id'], hooks[0]['token']) if hooks else None
 
 
-def post(url, embed, opener=urllib.request.urlopen):
-    body = json.dumps({**WHO, 'embeds': [embed], 'allowed_mentions': {'parse': []}}).encode()
+def ping_role(env, state, conn=None):
+    """Role id for 🔔 Fantasy Football pings: the FANTASY_ROLE_ID variable, else the role the bot made (it creates it
+    once, mentionable, and gives it to the owner, STATUS_PING_USER_ID or the server owner). None if anything fails."""
+    rid = (env.get('FANTASY_ROLE_ID') or '').strip()
+    if rid.isdigit():
+        return rid
+    api, gid, _ = conn or bot(env)
+    if not api:
+        return None
+    try:
+        roles = {r['id']: r for r in api('GET', '/guilds/%s/roles' % gid)}
+        rid = state.get('role_id') if state.get('role_id') in roles else next(
+            (i for i, r in roles.items() if norm(r['name']) == norm(ROLE_NAME)), None)
+        if not rid:
+            rid = api('POST', '/guilds/%s/roles' % gid, {'name': ROLE_NAME, 'mentionable': True, 'permissions': '0',
+                                                         'color': 0x2F80ED})['id']
+            print('Created the %s role.' % ROLE_NAME)
+        if not state.get('role_given'):
+            owner = (env.get('OWNER_ID') or '').strip() or str(api('GET', '/guilds/%s' % gid).get('owner_id') or '')
+            if owner:
+                api('PUT', '/guilds/%s/members/%s/roles/%s' % (gid, owner, rid))
+                state['role_given'] = owner
+        state['role_id'] = rid
+        return rid
+    except (RuntimeError, KeyError, TypeError, urllib.error.URLError, OSError) as e:
+        print('ping role unavailable: %s' % str(e)[:160])
+        return None
+
+
+def payload(embed, role=None):
+    e = {k: v for k, v in embed.items() if not k.startswith('_')}
+    m = {**WHO, 'embeds': [e], 'allowed_mentions': {'parse': []}}
+    if role and embed.get('_ping'):
+        m['content'] = '<@&%s>' % role
+        m['allowed_mentions'] = {'parse': [], 'roles': [role]}
+    return m
+
+
+def post(url, embed, role=None, opener=urllib.request.urlopen, cards=None):
+    """Posts with the picture card when pictures are on (DISCORD_PICK_IMAGES) and Chrome renders it; else plain text."""
+    import cardkit as K
+    m = payload(embed, role)
+    if embed.get('_card') and (K.enabled() if cards is None else cards):
+        name = 'fantasy-%s.png' % ('alert' if '🚨' in embed.get('title', '') else 'board')
+        with_pic, files = K.with_card(m, 0, embed['_card'], name, height=_card_height(embed['_card']))
+        if files and K.post_files(url, with_pic, files, ua='OddsAndEnds-fantasy'):
+            return True
+    body = json.dumps(m).encode()
     req = urllib.request.Request(url + '?wait=true', data=body, method='POST',
                                  headers={'Content-Type': 'application/json', 'User-Agent': 'OddsAndEnds-fantasy'})
     try:
@@ -622,6 +735,11 @@ def post(url, embed, opener=urllib.request.urlopen):
     except urllib.error.HTTPError as e:
         print('Discord %d on fantasy post' % e.code)
         return False
+
+
+def _card_height(page):
+    m = re.search(r'\.card\{width:\d+px;height:(\d+)px', page)
+    return int(m.group(1)) if m else 560
 
 
 # --- run --------------------------------------------------------------------------------------------------------------
@@ -686,7 +804,8 @@ def main(env=os.environ, now=None):
     season, gs = season_games(games, now)
     week = upcoming_week(gs, now)
     report = {'mode': mode, 'season': season, 'week': week, 'posted': 0, 'errors': []}
-    url = None if mode == 'preview' else webhook_url(env)
+    conn = bot(env) if mode != 'preview' and not env.get('DISCORD_FANTASY_WEBHOOK') else (None, None, [])
+    url = None if mode == 'preview' else webhook_url(env, conn if conn[0] else None)
     if mode != 'preview' and not url:
         print('[no webhook] set DISCORD_FANTASY_WEBHOOK or let the bot see #fantasy-football')
     embeds = []
@@ -719,11 +838,13 @@ def main(env=os.environ, now=None):
         embeds.append(('board', board))
         if sboard:
             embeds.append(('schedule', sboard))
+    role = ping_role(env, state, conn if conn[0] else None) if mode != 'preview' and any(e.get('_ping') for _, e in embeds) else None
     for kind, e in embeds:
         if mode == 'preview':
-            print('\n=== %s ===\n%s\n%s\n[%s]' % (kind, e['title'], e['description'], e.get('footer', {}).get('text')))
+            print('\n=== %s ===\n%s\n%s\n[%s]%s' % (kind, e['title'], e['description'], e.get('footer', {}).get('text'),
+                                                  ' [+ picture card]' if e.get('_card') else ''))
             continue
-        ok = bool(url) and post(url, e)
+        ok = bool(url) and post(url, e, role)
         report['posted'] += ok
         if not ok:
             report['errors'].append('%s not delivered' % kind)

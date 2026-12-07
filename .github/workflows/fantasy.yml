@@ -33,6 +33,9 @@ jobs:
           DISCORD_FANTASY_WEBHOOK: ${{ secrets.DISCORD_FANTASY_WEBHOOK }}   # optional: else the bot uses the channel's own webhook
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           FANTASY_PLAYOFF_WEEKS: ${{ vars.FANTASY_PLAYOFF_WEEKS || '15,16,17' }}
+          DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # picture cards (off: text only)
+          FANTASY_ROLE_ID: ${{ vars.FANTASY_ROLE_ID }}                   # optional: ping this role instead of the bot-made one
+          OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}                      # who gets the 🔔 role first (else the server owner)
           MODE: ${{ inputs.mode || 'run' }}
         run: python fantasy.py
       - uses: actions/cache/save@v4
