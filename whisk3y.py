@@ -199,9 +199,9 @@ def main(env=os.environ, api=None):
         items = json.loads(env.get('ITEMS') or '[]')
         return post_report(api, env.get('TEXT') or '', [str(i) for i in items][:15], owner)
     if action == 'inbox':
-        if not owner:
-            print('Set the STATUS_PING_USER_ID variable (the owner\'s Discord user id).')
-            return 1
+        if not owner:                              # no STATUS_PING_USER_ID variable: the server owner is the owner
+            gid0 = api('GET', '/users/@me/guilds')[0]['id']
+            owner = str(api('GET', '/guilds/%s' % gid0).get('owner_id') or '')
         return inbox(api, owner)
     if action == 'done':
         return done(api, env.get('TEXT') or '')
