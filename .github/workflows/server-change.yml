@@ -1,5 +1,6 @@
 name: Server change
-# General Discord server changes done by the bot (server_change.py): delete, rename or set the topic of channels.
+# General Discord server changes done by the bot (server_change.py): delete, rename or set the topic of channels,
+# or add a join-menu (Onboarding) choice that gives a role (needs the bot's Manage Server).
 # plan = show what would change; apply = do it. Private channels need the bot to have Administrator.
 on:
   workflow_dispatch:
@@ -8,7 +9,7 @@ on:
         description: plan or apply
         default: plan
       action:
-        description: delete, rename or topic
+        description: delete, rename, topic or join-option (add a join-menu choice)
         default: delete
       channels:
         description: channel names, comma-separated (emoji prefix not needed)
@@ -17,7 +18,10 @@ on:
         description: new name (rename only)
         default: ''
       text:
-        description: topic text (topic only)
+        description: topic text (topic) or the choice's description (join-option)
+        default: ''
+      role:
+        description: role the join-menu choice gives (join-option only)
         default: ''
 jobs:
   change:
@@ -33,4 +37,5 @@ jobs:
           CHANNELS: ${{ inputs.channels }}
           NEW_NAME: ${{ inputs.new_name }}
           TEXT: ${{ inputs.text }}
+          ROLE: ${{ inputs.role }}
         run: python3 server_change.py

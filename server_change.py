@@ -3,6 +3,9 @@
 ACTION=delete    CHANNELS="weather-v2, weather-v3"   delete those text channels
 ACTION=rename    CHANNELS="old-name"  NEW_NAME="🧪-new-name"   rename one channel
 ACTION=topic     CHANNELS="name"  TEXT="..."   set a channel's topic
+ACTION=join-option  CHANNELS="graduates"  NEW_NAME="🐸 Meme coin alerts"  ROLE="Meme Alerts"  TEXT="description"
+                 add an option to the join menu (Onboarding question "What are you here for?"): picking it gives ROLE
+                 and shows the channel. Skipped if an option already gives that role. Needs the bot's Manage Server.
 mode=plan (default) prints what would change; mode=apply does it. Names are matched without their emoji prefix
 ('weather-v3' matches '🌡️-weather-v3'), and a name also matches a longer one that starts with it plus '-'
 ('weather-v2' matches '🌡️-weather-v2-the-old-weather-rules…'). A name that matches 0 or 2+ channels stops the run before
@@ -10,7 +13,9 @@ anything changes, and the core public channels (CORE) can never be deleted. Priv
 Administrator.
 """
 import os
+import re
 import sys
+import time
 
 from health import norm_channel
 from layout import Discord
@@ -29,14 +34,14 @@ def matches(chans, key):
 
 def plan(chans, action, names, new_name='', text=''):
     """[(verb, channel, detail)] or raise ValueError with a plain reason."""
-    if action not in ('delete', 'rename', 'topic'):
-        raise ValueError('unknown action %r (use delete, rename or topic)' % action)
+    if action not in ('delete', 'rename', 'topic', 'join-option'):
+        raise ValueError('unknown action %r (use delete, rename, topic or join-option)' % action)
     if not names:
         raise ValueError('no channel names given')
-    if action in ('rename', 'topic') and len(names) != 1:
+    if action in ('rename', 'topic', 'join-option') and len(names) != 1:
         raise ValueError('%s takes exactly one channel' % action)
-    if action == 'rename' and not new_name:
-        raise ValueError('rename needs NEW_NAME')
+    if action in ('rename', 'join-option') and not new_name:
+        raise ValueError('%s needs NEW_NAME' % action)
     steps = []
     for n in names:
         m = matches(chans, n)
@@ -47,8 +52,47 @@ def plan(chans, action, names, new_name='', text=''):
         c = m[0]
         if action == 'delete' and norm_channel(c['name']) in CORE:
             raise ValueError('#%s is a core channel and is never deleted by this workflow' % c['name'])
-        steps.append((action, c, new_name if action == 'rename' else text))
+        steps.append((action, c, new_name if action in ('rename', 'join-option') else text))
     return steps
+
+
+def role_key(name):
+    return re.sub(r'[^a-z0-9]', '', str(name or '').lower())
+
+
+def split_emoji(title):
+    """'🐸 Meme coin alerts' -> ('🐸', 'Meme coin alerts')."""
+    head, _, rest = title.strip().partition(' ')
+    return (head, rest.strip()) if rest and not re.search(r'[A-Za-z0-9]', head) else (None, title.strip())
+
+
+def join_option(onboarding, roles, channel, title, role_name, description='', prompt_title='What are you here for?', now=time.time):
+    """(new onboarding body for PUT, message) or (None, why it's skipped/stopped). Pure: easy to test."""
+    role = next((r for r in roles if role_key(r['name']) == role_key(role_name)), None)
+    if not role:
+        return None, 'no role named %r' % role_name
+    prompts = onboarding.get('prompts') or []
+    prompt = next((p for p in prompts if role_key(p.get('title')) == role_key(prompt_title)), None)
+    if not prompt:
+        return None, 'no join-menu question %r' % prompt_title
+    if any(role['id'] in (o.get('role_ids') or []) for o in prompt.get('options') or []):
+        return None, 'the join menu already has an option for %s' % role['name']
+
+    def put_option(o):
+        e = o.get('emoji') or {}
+        out = {k: o.get(k) for k in ('id', 'title', 'description', 'role_ids', 'channel_ids')}
+        out.update(emoji_id=e.get('id'), emoji_name=e.get('name'), emoji_animated=bool(e.get('animated')))
+        return out
+    emoji, text = split_emoji(title)
+    new = {'id': str((int(now() * 1000) - 1420070400000) << 22), 'title': text, 'description': description or None,
+           'role_ids': [role['id']], 'channel_ids': [channel['id']], 'emoji_id': None, 'emoji_name': emoji, 'emoji_animated': False}
+    body = {'prompts': [], 'default_channel_ids': onboarding.get('default_channel_ids') or [],
+            'enabled': onboarding.get('enabled', True), 'mode': onboarding.get('mode', 0)}
+    for p in prompts:
+        q = {k: p.get(k) for k in ('id', 'type', 'title', 'single_select', 'required', 'in_onboarding')}
+        q['options'] = [put_option(o) for o in p.get('options') or []] + ([new] if p is prompt else [])
+        body['prompts'].append(q)
+    return body, 'add "%s" to "%s": gives %s, shows #%s' % (title, prompt['title'], role['name'], channel['name'])
 
 
 def main(env=os.environ, api=None):
@@ -71,6 +115,20 @@ def main(env=os.environ, api=None):
     except ValueError as e:
         print('Stopped: %s. Nothing was changed.' % e)
         return 1
+    if action == 'join-option':
+        board = api('GET', '/guilds/%s/onboarding' % gid)
+        body, msg = join_option(board, api('GET', '/guilds/%s/roles' % gid), steps[0][1], steps[0][2],
+                                env.get('ROLE', ''), env.get('TEXT', ''), env.get('PROMPT') or 'What are you here for?')
+        print('Plan:\n  %s' % msg)
+        if body is None:
+            print('Nothing to change.')
+            return 0 if 'already' in msg else 1
+        if mode != 'apply':
+            print('\nPlan only. Run again with mode = apply to do it.')
+            return 0
+        api('PUT', '/guilds/%s/onboarding' % gid, body)
+        print('Done: join menu updated.')
+        return 0
     print('Plan:')
     for verb, c, detail in steps:
         print('  %s #%s%s' % (verb, c['name'], (' → %s' % detail) if detail else ''))
