@@ -130,6 +130,60 @@ class Talk(unittest.TestCase):
         self.assertEqual(h, [{'role': 'user', 'content': 'hi\nthere'}, {'role': 'assistant', 'content': 'hello'}])
 
 
+class Memory(unittest.TestCase):
+    def test_first_run_makes_the_memory_message_and_saves_its_id(self):
+        ch = {'id': 'w', 'topic': B.TOPIC}
+        api, main = Api([]), Api([], me=MAIN)
+        mid, text = B.load_memory(api, main, ch, ME)
+        self.assertEqual(text, '')
+        patch = [c for c in main.calls if c[0] == 'PATCH'][0]
+        self.assertEqual(patch[2]['topic'], B.TOPIC + ' · memory %s' % mid)
+
+    def test_existing_memory_is_read(self):
+        class A(Api):
+            def __call__(s, method, path, body=None):
+                if path == '/channels/w/messages/77':
+                    return {'id': '77', 'author': {'id': ME}, 'embeds': [B.memory_embed('- Dec 07: keep #sharp-bettors private')]}
+                return Api.__call__(s, method, path, body)
+        mid, text = B.load_memory(A([]), Api([], me=MAIN), {'id': 'w', 'topic': 'x · memory 77'}, ME)
+        self.assertEqual((mid, text), ('77', '- Dec 07: keep #sharp-bettors private'))
+
+    def test_remember_forget_and_condense(self):
+        ctx = Ctx(Api([], me=MAIN), [])
+        saved = []
+        ctx.save = saved.append
+        self.assertEqual(B.t_remember(ctx, {'note': 'keep #sharp-bettors private'}), 'Saved to memory.')
+        B.t_remember(ctx, {'note': 'no pings on weekends'})
+        self.assertEqual(len(ctx.memory.split('\n')), 2)
+        self.assertIn('Forgot 1 line', B.t_forget(ctx, {'match': 'weekends'}))
+        self.assertNotIn('weekends', saved[-1])
+        ctx.memory = '\n'.join('- old line %d %s' % (i, 'x' * 60) for i in range(80))   # way past MEM_MAX, AI unavailable
+        B.t_remember(ctx, {'note': 'newest'})
+        self.assertLessEqual(len(ctx.memory), B.MEM_MAX)
+        self.assertTrue(ctx.memory.endswith('newest'))
+
+    def test_memory_reaches_the_ai(self):
+        self.assertIn('keep #sharp-bettors private', B.system_prompt(B.dt.datetime(2026, 12, 7), '- keep #sharp-bettors private'))
+
+    def test_memory_message_is_not_chat_history(self):
+        h = B.history([{'author': {'id': ME}, 'embeds': [B.memory_embed('- x')]}, {'author': {'id': OWNER}, 'content': 'hi'}], ME, OWNER)
+        self.assertEqual(h, [{'role': 'user', 'content': 'hi'}])
+
+class Owner(unittest.TestCase):
+    def test_server_owner_is_used_when_no_variable(self):
+        chans = [admin(), {'id': 'w', 'name': '🥃┃whisk3y', 'type': 0}]
+        class M(Api):
+            def __call__(s, method, path, body=None):
+                if path == '/guilds/%s' % G: return {'owner_id': OWNER}
+                return Api.__call__(s, method, path, body)
+        main = M(chans, me=MAIN)
+        api = Api(chans, {'w': [{'id': '100', 'author': {'id': OWNER}, 'content': 'do 2', 'type': 0},
+                                {'id': '90', 'author': {'id': ME}, 'content': 'hello'}]})
+        B.main(env={'WHISK3Y_BOT_TOKEN': 'x', 'DISCORD_BOT_TOKEN': 'y', 'RUN_MINUTES': '0', 'POLL_SECONDS': '1', 'COMMUNITY': 'off'},
+               api=api, main_api=main, sleep=lambda s: None, ctx=Ctx(main, []))
+        self.assertTrue(any(c[0] == 'POST' and 'Got it' in (c[2] or {}).get('content', '') for c in api.calls))
+
+
 class Start(unittest.TestCase):
     def test_no_token_is_a_quiet_no_op(self):
         self.assertEqual(B.main(env={}), 0)

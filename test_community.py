@@ -1,0 +1,207 @@
+import datetime as dt
+import json
+import unittest
+
+import community as C
+import protect as P
+
+G, OWNER, ME, MAIN = 'g', 'owner', 'whisk', 'mainbot'
+
+
+def sid(ms):
+    return str((int(ms) - 1420070400000) << 22)
+
+
+NOW = 1765150000000 / 1000          # 2026-12-07 ~23:26 UTC
+
+
+class Api:
+    def __init__(self, me, routes=None):
+        self.me, self.routes, self.calls = me, routes or {}, []
+
+    def __call__(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if path == '/users/@me': return {'id': self.me}
+        for (m, p), out in self.routes.items():
+            if m == method and path.startswith(p):
+                return out(body) if callable(out) else out
+        if method == 'POST': return {'id': 'n%d' % len(self.calls)}
+        return {}
+
+    def with_file(self, method, path, body, name, blob):
+        self.calls.append((method, path, dict(body, file=json.loads(blob))))
+        return {'id': 'state1'}
+
+
+def kit(main, whisk=None, ctx=None):
+    k = C.Community(main, whisk or Api(ME), OWNER, ME, G, ctx, log=lambda *a: None, clock=lambda: NOW)
+    k.modlog = {'id': 'ml', 'topic': ''}
+    k.state_mid = 'state1'
+    k.whisk_ch = {'id': 'wc'}
+    return k
+
+
+class Tickets(unittest.TestCase):
+    def test_member_message_becomes_private_thread(self):
+        msg = {'id': '50', 'type': 0, 'author': {'id': 'm1', 'username': 'joe'}, 'content': 'my alerts stopped'}
+        main = Api(MAIN, {('GET', '/channels/sup/messages'): [msg], ('POST', '/channels/sup/threads'): {'id': 'th'}})
+        whisk = Api(ME)
+        k = kit(main, whisk)
+        k.support_ch = {'id': 'sup'}
+        k.tickets()
+        thread = [c for c in main.calls if c[1] == '/channels/sup/threads'][0][2]
+        self.assertEqual((thread['type'], thread['invitable']), (12, False))
+        self.assertIn(('PUT', '/channels/th/thread-members/m1', None), main.calls)
+        self.assertIn(('PUT', '/channels/th/thread-members/owner', None), main.calls)
+        self.assertIn('my alerts stopped', [c for c in main.calls if c[1] == '/channels/th/messages'][0][2]['content'])
+        self.assertIn(('DELETE', '/channels/sup/messages/50', None), main.calls)
+        self.assertIn('New support ticket', whisk.calls[-1][2]['content'])
+        k.tickets()                                          # same message again (e.g. not deleted yet): no second ticket
+        self.assertEqual(sum(1 for c in main.calls if c[1] == '/channels/sup/threads'), 1)
+
+    def test_bots_owner_and_handled_are_skipped(self):
+        msgs = [{'id': '1', 'type': 0, 'author': {'id': 'b', 'bot': True}, 'content': 'intro'},
+                {'id': '2', 'type': 0, 'author': {'id': OWNER}, 'content': 'note'},
+                {'id': '3', 'type': 0, 'author': {'id': 'm'}, 'content': 'x', 'reactions': [{'me': True}]}]
+        main = Api(MAIN, {('GET', '/channels/sup/messages'): msgs})
+        k = kit(main)
+        k.support_ch = {'id': 'sup'}
+        k.tickets()
+        self.assertFalse(any(c[1].endswith('/threads') for c in main.calls))
+
+
+class Ctx:
+    key, model = 'k', 'm'
+
+    def __init__(self, answers): self.answers, self.asked = list(answers), []
+
+    def ask(self, key, model, system, msgs, tools=None, max_tokens=0):
+        self.asked.append((system, msgs, tools)); return self.answers.pop(0)
+
+
+class Ask(unittest.TestCase):
+    def setUp(self):
+        self.recent = sid(NOW * 1000 - 60000)
+
+    def run_ask(self, msgs, answers, daily=None):
+        whisk = Api(ME, {('GET', '/channels/ask/messages'): msgs})
+        ctx = Ctx(answers)
+        k = kit(Api(MAIN), whisk, ctx)
+        if daily is not None: k.ask_daily = daily
+        k.ask_ch = {'id': 'ask'}
+        k.ask()
+        return [c[2] for c in whisk.calls if c[0] == 'POST'], ctx
+
+    def test_answers_once_with_member_tools_only(self):
+        q = {'id': self.recent, 'type': 0, 'author': {'id': 'm1'}, 'content': 'what is a paper trade?'}
+        posts, ctx = self.run_ask([q], [{'content': [{'type': 'text', 'text': 'A pretend $10 trade.'}], 'stop_reason': 'end_turn'}])
+        self.assertEqual(posts[0]['content'], 'A pretend $10 trade.')
+        self.assertEqual(posts[0]['message_reference']['message_id'], self.recent)
+        self.assertEqual({t['name'] for t in ctx.asked[0][2]}, {'server', 'read_channel', 'results'})
+        self.assertIn('never give financial advice', ctx.asked[0][0])
+
+    def test_already_answered_and_old_questions_are_skipped(self):
+        old = sid(NOW * 1000 - 3 * 3600 * 1000)
+        msgs = [{'id': old, 'type': 0, 'author': {'id': 'm1'}, 'content': 'old q'},
+                {'id': self.recent, 'type': 0, 'author': {'id': 'm2'}, 'content': 'q'},
+                {'id': sid(NOW * 1000 - 1000), 'author': {'id': ME}, 'content': 'a', 'message_reference': {'message_id': self.recent},
+                 'referenced_message': {'author': {'id': 'm2'}}}]
+        posts, ctx = self.run_ask(msgs, [])
+        self.assertEqual((posts, ctx.asked), ([], []))
+
+    def test_daily_cap(self):
+        q = {'id': self.recent, 'type': 0, 'author': {'id': 'm1'}, 'content': 'q'}
+        posts, ctx = self.run_ask([q], [], daily=0)
+        self.assertIn('answered a lot of questions today', posts[0]['content'])
+        self.assertEqual(ctx.asked, [])
+
+
+class ModLog(unittest.TestCase):
+    def test_first_run_only_sets_a_starting_point_then_logs_others(self):
+        log = {'audit_log_entries': [{'id': '100', 'user_id': 'x', 'action_type': 22, 'target_id': 'u1'}], 'users': []}
+        main = Api(MAIN, {('GET', '/guilds/g/audit-logs'): lambda b: log, ('GET', '/guilds/g/channels'): []})
+        k = kit(main)
+        k.audit()
+        self.assertEqual(k.state['audit_last'], '100')
+        self.assertFalse(any(c[1] == '/channels/ml/messages' for c in main.calls))
+        log['audit_log_entries'] += [{'id': '101', 'user_id': 'mod', 'action_type': 22, 'target_id': 'u2', 'reason': 'spam'},
+                                     {'id': '102', 'user_id': OWNER, 'action_type': 20, 'target_id': 'u3'},
+                                     {'id': '103', 'user_id': MAIN, 'action_type': 10, 'target_id': 'c1'}]
+        log['users'] = [{'id': 'u2', 'username': 'spammer'}, {'id': 'mod', 'username': 'helper'}]
+        k.audit()
+        text = [c[2]['content'] for c in main.calls if c[1] == '/channels/ml/messages'][0]
+        self.assertEqual(text, '🔨 spammer was banned · by helper · reason: spam')
+
+    def test_joins_and_leaves_with_account_age(self):
+        fresh = sid(NOW * 1000 - 2 * 86400000)
+        members = [{'user': {'id': 'a', 'username': 'old'}}, {'user': {'id': fresh, 'username': 'newbie'}}]
+        main = Api(MAIN, {('GET', '/guilds/g/members'): lambda b: members})
+        k = kit(main)
+        k.state['members'] = {'a': 'old', 'gone': 'leaver'}
+        k.members()
+        text = [c[2]['content'] for c in main.calls if c[1] == '/channels/ml/messages'][0]
+        self.assertIn('📥 **newbie** joined · account 2 days old ⚠️ brand-new account', text)
+        self.assertIn('📤 **leaver** left', text)
+        self.assertIn('2 members now', text)
+
+    def test_no_members_intent_turns_joins_off_quietly(self):
+        def boom(b): raise RuntimeError('Discord 403 on GET /guilds/N/members: 50001 Missing Access')
+        k = kit(Api(MAIN, {('GET', '/guilds/g/members'): boom}))
+        k.members()
+        self.assertFalse(k.members_ok)
+
+
+class Levels(unittest.TestCase):
+    def test_xp_one_per_minute_and_level_up(self):
+        chans = [{'id': 'cs', 'type': 4, 'name': C.COMMUNITY_SECTION}, {'id': 'gc', 'type': 0, 'name': '💬┃general-chat', 'parent_id': 'cs'}]
+        base = NOW * 1000 - 3600 * 1000
+        msgs = [{'id': sid(base + i * 30000), 'type': 0, 'author': {'id': 'm1', 'username': 'joe'}} for i in range(60)]
+        main = Api(MAIN, {('GET', '/guilds/g/channels'): chans, ('GET', '/channels/gc/messages'): msgs, ('GET', '/guilds/g/roles'): []})
+        k = kit(main)
+        k.state['chan_last'] = {'gc': '0'}
+        k.state['xp'] = {'m1': {'xp': 0, 't': 0, 'lvl': 0}}
+        k.levels()
+        self.assertEqual(k.state['xp']['m1']['xp'], 30)               # 60 messages 30 s apart = 30 minutes = 30 XP
+        self.assertEqual(k.state['xp']['m1']['lvl'], 25)
+        self.assertTrue(any(c[1] == '/guilds/g/roles' and c[0] == 'POST' and c[2]['name'] == '💬 Chatter' for c in main.calls))
+        shout = [c[2] for c in main.calls if c[1] == '/channels/gc/messages' and c[0] == 'POST'][0]
+        self.assertIn('💬 Chatter', shout['content'])
+        self.assertEqual(shout['allowed_mentions'], {'users': ['m1']})
+
+    def test_level_for(self):
+        self.assertIsNone(C.level_for(3))
+        self.assertEqual(C.level_for(150)[1], '⭐ Regular')
+
+
+class Poll(unittest.TestCase):
+    def test_monday_poll_once_a_week(self):
+        monday = dt.datetime(2026, 12, 7, 11, 0, tzinfo=C.CT).timestamp()
+        chans = [{'id': 'sg', 'type': 0, 'name': '💡┃suggestions'}]
+        main = Api(MAIN, {('GET', '/guilds/g/channels'): chans})
+        k = kit(main)
+        k.clock = lambda: monday
+        k.poll()
+        k.poll()
+        polls = [c[2] for c in main.calls if c[1] == '/channels/sg/messages']
+        self.assertEqual(len(polls), 1)
+        self.assertEqual(len(polls[0]['poll']['answers']), len(C.IDEAS))
+        self.assertTrue(all(len(a['poll_media']['text']) <= 55 for a in polls[0]['poll']['answers']))
+
+
+class Protect(unittest.TestCase):
+    def test_plan_makes_missing_rules_and_skips_kinds_discord_limits(self):
+        wanted = P.rules('ml', ['c1'])
+        steps = P.plan([{'name': 'Block spam', 'trigger_type': 3}, {'name': '🛡️ Scams', 'trigger_type': 1}], wanted)
+        self.assertEqual([(v, r['name']) for v, r in steps],
+                         [('keep', '🛡️ Scams'), ('skip', '🛡️ Spam'), ('create', '🛡️ Mention raids'), ('create', '🛡️ Slurs and sexual content')])
+
+    def test_scam_words_and_bot_channels(self):
+        scam = P.rules('ml', [])[0]
+        self.assertIn('*seed phrase*', scam['trigger_metadata']['keyword_filter'])
+        self.assertEqual(scam['actions'][2], {'type': 3, 'metadata': {'duration_seconds': 600}})
+        chans = [{'id': 'a', 'type': 0, 'permission_overwrites': [{'id': G, 'deny': str(P.SEND)}]}, {'id': 'b', 'type': 0}]
+        self.assertEqual(P.bot_only(chans, G), ['a'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -5,7 +5,8 @@ ACTION=peek    CHANNELS="graduates, rug-wallets"  LIMIT=10   print the latest po
 ACTION=post    TEXT="..."  ITEMS='["Make #sharp-bettors private", ...]'   post Whisk3y's report in the private 🥃┃whisk3y
                channel, as the Whisk3y bot. Items are numbered; the owner replies "do 2" / "do 1,3" / "do all" / "skip 2".
 ACTION=inbox   print ONLY the owner's do/skip replies since the latest report, the numbers already confirmed, and the
-               📝 jobs the owner queued through the Whisk3y bot that aren't done yet. Nothing else is printed.
+               📝 jobs the owner queued through the Whisk3y bot that aren't done yet, and the bot's 🧠 memory (server
+               decisions only). Nothing else is printed.
 ACTION=done    TEXT="✅ #2 done: …" or "✅ Job #3 done: …"   post a short confirmation in 🥃┃whisk3y.
 """
 import json
@@ -136,7 +137,8 @@ def inbox(api, owner):
     msgs = sorted(api('GET', '/channels/%s/messages?limit=100' % c['id']) or [], key=lambda m: int(m['id']))
     start = max((i for i, m in enumerate(msgs) if is_report(m, bot_id)), default=None)
     if start is None:
-        print('INBOX_JSON ' + json.dumps({'report': None, 'do': [], 'skip': [], 'confirmed': [], 'jobs': open_jobs(msgs, bot_id)},
+        print('INBOX_JSON ' + json.dumps({'report': None, 'do': [], 'skip': [], 'confirmed': [], 'jobs': open_jobs(msgs, bot_id),
+                                          'memory': memory(api, c)},
                                          ensure_ascii=False))
         return 0
     rep = msgs[start]['embeds'][0]
@@ -155,9 +157,23 @@ def inbox(api, owner):
         elif a == bot_id and DONE.match(text):
             confirmed.add(int(DONE.match(text).group(1)))
     print('INBOX_JSON ' + json.dumps({'report': msgs[start]['timestamp'], 'items': items, 'do': sorted(do - confirmed),
-                                      'skip': sorted(skip), 'confirmed': sorted(confirmed), 'jobs': open_jobs(msgs, bot_id)},
+                                      'skip': sorted(skip), 'confirmed': sorted(confirmed), 'jobs': open_jobs(msgs, bot_id),
+                                      'memory': memory(api, c)},
                                      ensure_ascii=False))
     return 0
+
+
+def memory(api, c):
+    """The Whisk3y bot's long-term memory (server decisions only); its message id is in the channel topic."""
+    m = re.search(r'memory (\d+)', c.get('topic') or '')
+    if not m:
+        return ''
+    try:
+        e = (api('GET', '/channels/%s/messages/%s' % (c['id'], m.group(1))).get('embeds') or [{}])[0]
+    except RuntimeError:
+        return ''
+    text = e.get('description') or ''
+    return '' if text.startswith('_Nothing yet') else text
 
 
 def open_jobs(msgs, bot_id):
@@ -199,9 +215,9 @@ def main(env=os.environ, api=None):
         items = json.loads(env.get('ITEMS') or '[]')
         return post_report(api, env.get('TEXT') or '', [str(i) for i in items][:15], owner)
     if action == 'inbox':
-        if not owner:
-            print('Set the STATUS_PING_USER_ID variable (the owner\'s Discord user id).')
-            return 1
+        if not owner:                              # no STATUS_PING_USER_ID variable: the server owner is the owner
+            gid0 = api('GET', '/users/@me/guilds')[0]['id']
+            owner = str(api('GET', '/guilds/%s' % gid0).get('owner_id') or '')
         return inbox(api, owner)
     if action == 'done':
         return done(api, env.get('TEXT') or '')
