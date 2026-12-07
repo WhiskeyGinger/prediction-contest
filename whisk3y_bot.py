@@ -44,6 +44,9 @@ TALK = VIEW | SEND | EMBED | ATTACH | HISTORY_P | REACT
 READ_ONLY_ALLOW = VIEW | HISTORY_P | REACT
 NEVER = {'my-assistant'}                       # the personal assistant stays apart: never read or changed
 JOB_RE = re.compile(r'^📝 Job #(\d+)')
+MEM_FOOTER = 'Whisk3y memory'
+MEM_RE = re.compile(r'memory (\d+)')
+MEM_MAX = 3500                                  # characters; condensed when it grows past this
 RAW = 'https://raw.githubusercontent.com/%s/%s/%s/%s'
 
 # Workflows Whisk3y may start: name → (repo, file, inputs). Long watchers are never started while one is active.
@@ -98,6 +101,8 @@ class Ctx:
         self.main = main_api                          # the Odds & Ends bot (server changes)
         self.gh, self.fetch, self.ask = gh_call, fetch, ask
         self.gid = None
+        self.memory, self.mem_id = '', None           # long-term memory: owner's decisions and preferences
+        self.save = None                              # set by main(): saves the memory message
 
 
 # --- channel --------------------------------------------------------------------------------------------------------------
@@ -120,6 +125,82 @@ def ensure_channel(main, me_id, owner):
     ch = main('POST', '/guilds/%s/channels' % gid, body)
     log('created the 🥃┃whisk3y channel')
     return gid, ch
+
+
+def memory_embed(text):
+    return {'title': '🧠 What Whisk3y remembers', 'color': 0xD4A017,
+            'description': (text or '_Nothing yet. Tell me your decisions and preferences and I\'ll keep them here._')[:4000],
+            'footer': {'text': MEM_FOOTER + ' · say "forget …" to remove something'}}
+
+
+def load_memory(api, main, ch, me):
+    """(message id, text) of the memory message; its id is kept in the channel topic. Made on the first run."""
+    m = MEM_RE.search(ch.get('topic') or '')
+    if m:
+        try:
+            msg = api('GET', '/channels/%s/messages/%s' % (ch['id'], m.group(1)))
+            if (msg.get('author') or {}).get('id') == me:
+                e = (msg.get('embeds') or [{}])[0]
+                text = e.get('description') or ''
+                return msg['id'], '' if text.startswith('_Nothing yet') else text
+        except RuntimeError:
+            pass
+    msg = api('POST', '/channels/%s/messages' % ch['id'], {'embeds': [memory_embed('')], 'allowed_mentions': {'parse': []}})
+    topic = re.sub(r'\s*·\s*memory \d+', '', ch.get('topic') or TOPIC) + ' · memory %s' % msg['id']
+    try:
+        main('PATCH', '/channels/%s' % ch['id'], {'topic': topic[:1024]})
+    except RuntimeError as e:
+        log('Could not save the memory id in the topic: %s' % str(e)[:120])
+    return msg['id'], ''
+
+
+def save_memory(api, ch, mid, text):
+    api('PATCH', '/channels/%s/messages/%s' % (ch['id'], mid), {'embeds': [memory_embed(text)]})
+
+
+def condense(ctx, text):
+    """Shrink the memory under MEM_MAX: ask the AI to merge it; if that fails, drop the oldest lines."""
+    try:
+        res = ctx.ask(ctx.key, ctx.model, 'You keep a server assistant\'s long-term memory of the owner\'s decisions and preferences '
+                      'about their Discord server and scanners. Merge duplicates, drop anything outdated or replaced by a newer line, '
+                      'keep dates. Bullet lines starting with "- ", at most %d characters. Output only the memory.' % (MEM_MAX - 500),
+                      [{'role': 'user', 'content': text}], max_tokens=1500)
+        out = '\n'.join(b.get('text', '') for b in res.get('content') or [] if b.get('type') == 'text').strip()
+        if out and len(out) <= MEM_MAX:
+            return out
+    except Exception:
+        pass
+    lines = text.split('\n')
+    while lines and len('\n'.join(lines)) > MEM_MAX:
+        lines.pop(0)
+    return '\n'.join(lines)
+
+
+def t_remember(ctx, args):
+    note = ' '.join((args.get('note') or '').split())[:300]
+    if not note:
+        return 'Nothing to remember.'
+    text = (ctx.memory + '\n' if ctx.memory else '') + '- %s: %s' % (dt.datetime.now(CT).strftime('%b %d'), note)
+    if len(text) > MEM_MAX:
+        text = condense(ctx, text)
+    ctx.memory = text
+    if ctx.save:
+        ctx.save(text)
+    return 'Saved to memory.'
+
+
+def t_forget(ctx, args):
+    what = (args.get('match') or '').lower().strip()
+    if not what:
+        return 'Say what to forget.'
+    lines = [l for l in ctx.memory.split('\n') if l.strip()]
+    keep = [l for l in lines if what not in l.lower()]
+    if len(keep) == len(lines):
+        return 'Nothing in memory matches that.'
+    ctx.memory = '\n'.join(keep)
+    if ctx.save:
+        ctx.save(ctx.memory)
+    return 'Forgot %d line%s.' % (len(lines) - len(keep), '' if len(lines) - len(keep) == 1 else 's')
 
 
 def post(api, ch, text, ref=None):
@@ -322,15 +403,23 @@ TOOLS = [
      'input_schema': {'type': 'object', 'properties': {'kind': {'type': 'string', 'enum': ['private', 'public_read_only', 'public', 'move', 'rename', 'topic', 'delete']},
                                                        'channel': {'type': 'string'}, 'section': {'type': 'string'}, 'text': {'type': 'string'},
                                                        'confirmed': {'type': 'boolean'}}, 'required': ['kind', 'channel']}},
+    {'name': 'remember', 'description': 'Save a lasting decision or preference of the owner about the server, scanners or how '
+                                        'Whisk3y should work (e.g. "#sharp-bettors stays private", "no pings on weekends"), so '
+                                        'it is remembered in every future chat and by the daily checks. Server matters only: '
+                                        'never anything personal, no passwords, keys or money details. Use it whenever the owner '
+                                        'decides or states something worth keeping; don\'t ask first.',
+     'input_schema': {'type': 'object', 'properties': {'note': {'type': 'string'}}, 'required': ['note']}},
+    {'name': 'forget', 'description': 'Remove memory lines containing this text (when the owner changes their mind or says forget).',
+     'input_schema': {'type': 'object', 'properties': {'match': {'type': 'string'}}, 'required': ['match']}},
     {'name': 'queue_job', 'description': 'Queue coding or bigger work (fix a bug, build or change a scanner, open a PR) for Whisk3y\'s next '
                                          'check, which runs every 2 hours and does it as a pull request.',
      'input_schema': {'type': 'object', 'properties': {'description': {'type': 'string'}}, 'required': ['description']}},
 ]
 RUN = {'health': t_health, 'runs': t_runs, 'restart': t_restart, 'server': t_server, 'read_channel': t_read,
-       'results': t_results, 'change_server': t_change}
+       'results': t_results, 'change_server': t_change, 'remember': t_remember, 'forget': t_forget}
 
 
-def system_prompt(now):
+def system_prompt(now, memory=''):
     return ('You are 🥃 Whisk3y, the owner\'s assistant for running their Discord server "Odds & Ends" (scanners for Kalshi '
             'prediction markets, insider and Congress trades, sports, free games, lotteries, Solana meme coins). You talk '
             'with the owner in a private channel. They are new to prediction markets and read on a phone: answer short, '
@@ -341,7 +430,11 @@ def system_prompt(now):
             'Whisk3y check does it as a pull request the owner merges. Never place a trade, use a wallet, merge a pull '
             'request, or touch #my-assistant (the owner\'s personal assistant, kept apart). Formula or pick-rule changes and '
             'anything costing money or Odds API credits need the owner\'s clear OK. The daily Whisk3y report is answered '
-            'with "do 2" / "skip 2"; those are handled automatically, you don\'t need to act on them.' % now.strftime('%a %b %d, %I:%M %p'))
+            'with "do 2" / "skip 2"; those are handled automatically, you don\'t need to act on them.\n'
+            'Long-term memory: when the owner decides or states something lasting about the server (what stays private, how '
+            'often things should post, what they like or dislike in a channel, plans), save it with remember; when they change '
+            'their mind, forget the old line and remember the new one. Follow what is in memory.\n'
+            'WHAT YOU REMEMBER:\n%s' % (now.strftime('%a %b %d, %I:%M %p'), memory or '(nothing yet)'))
 
 
 def tool_loop(ctx, msgs, api, ch):
@@ -349,7 +442,7 @@ def tool_loop(ctx, msgs, api, ch):
     tools = TOOLS + [WEB_SEARCH]
     for _ in range(8):
         try:
-            res = ctx.ask(ctx.key, ctx.model, system_prompt(dt.datetime.now(CT)), msgs, tools=tools)
+            res = ctx.ask(ctx.key, ctx.model, system_prompt(dt.datetime.now(CT), ctx.memory), msgs, tools=tools)
         except urllib.error.HTTPError as e:
             if e.code == 400 and WEB_SEARCH in tools:
                 tools = TOOLS
@@ -382,6 +475,8 @@ def history(msgs, me, owner):
     out = []
     for m in msgs:
         a = (m.get('author') or {}).get('id')
+        if any(MEM_FOOTER in ((e.get('footer') or {}).get('text') or '') for e in m.get('embeds') or []):
+            continue
         text = m.get('content') or ''
         for e in m.get('embeds') or []:
             text += '\n' + (e.get('description') or '') + '\n' + '\n'.join('%s: %s' % (f.get('name'), f.get('value')) for f in e.get('fields') or [])
@@ -468,6 +563,11 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
         mine = latest
     state = {'last_id': max((m['id'] for m in mine), key=int) if mine else max((m['id'] for m in latest), key=int, default='0'),
              'replies': 0}
+    try:
+        ctx.mem_id, ctx.memory = load_memory(api, main_api, ch, me)
+        ctx.save = lambda text: save_memory(api, ch, ctx.mem_id, text)
+    except RuntimeError as e:
+        log('Memory unavailable this run: %s' % str(e)[:120])
     minutes = float(env.get('RUN_MINUTES') or 13.5)
     poll = float(env.get('POLL_SECONDS') or 5)
     end = time.monotonic() + minutes * 60
