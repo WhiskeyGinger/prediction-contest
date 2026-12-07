@@ -51,5 +51,27 @@ class ServerChange(unittest.TestCase):
         self.assertEqual(run(MODE='apply', ACTION='rename', CHANNELS='smart-bar')[0], 1)
 
 
+class JoinOption(unittest.TestCase):
+    BOARD = {'enabled': True, 'mode': 0, 'default_channel_ids': ['1'],
+             'prompts': [{'id': '10', 'type': 0, 'title': 'What are you here for?', 'single_select': False, 'required': True,
+                          'in_onboarding': True, 'options': [{'id': '11', 'title': 'Kalshi Picks', 'description': 'd',
+                                                              'emoji': {'id': None, 'name': '📈', 'animated': False},
+                                                              'role_ids': ['100'], 'channel_ids': ['200']}]}]}
+    ROLES = [{'id': '100', 'name': '🔔 Kalshi Picks'}, {'id': '101', 'name': '🔔 Meme Alerts'}]
+
+    def test_adds_choice_and_keeps_the_rest(self):
+        body, msg = S.join_option(self.BOARD, self.ROLES, {'id': '300', 'name': '🎓┃graduates'},
+                                              '🐸 Meme coin alerts', 'Meme Alerts', 'New graduates', now=lambda: 1.8e9)
+        opts = body['prompts'][0]['options']
+        self.assertEqual(len(opts), 2)
+        self.assertEqual(opts[0]['emoji_name'], '📈'); self.assertEqual(opts[0]['id'], '11')      # existing choice resent as-is
+        self.assertEqual((opts[1]['title'], opts[1]['emoji_name'], opts[1]['role_ids'], opts[1]['channel_ids']),
+                         ('Meme coin alerts', '🐸', ['101'], ['300']))
+        self.assertEqual(body['default_channel_ids'], ['1']); self.assertIn('Meme Alerts', msg)
+
+    def test_skips_when_already_there_or_role_missing(self):
+        self.assertIsNone(S.join_option(self.BOARD, self.ROLES, {'id': '2', 'name': 'x'}, 'Kalshi', '🔔 Kalshi Picks')[0])
+        self.assertIn('no role', S.join_option(self.BOARD, self.ROLES, {'id': '2', 'name': 'x'}, 'X', 'Nope')[1])
+
 if __name__ == '__main__':
     unittest.main()
