@@ -68,7 +68,7 @@ LAYOUT = [
 # or test channels end up there automatically. Dec 2026: replaces the single 🔒 LAB dump.
 LAB = '━━ 🧪 TEST LAB ━━'
 PRIVATE_SECTIONS = [
-    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams', 'my-assistant'}),
+    ('1579350147421175838', '━━ 🏠 PERSONAL ━━', {'my-teams', 'my-assistant'}),
     ('1576703359526637709', LAB, None),
     ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump'}),
 ]
@@ -278,8 +278,16 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
             ow = [o for o in (next((c for c in guild_channels if c['id'] == s[1]), {}).get('permission_overwrites') or [])
                   if o.get('id') != everyone_id]
             ow.insert(0, {'id': everyone_id, 'type': 0, 'allow': str(READ_ONLY_ALLOW), 'deny': str(SEND)})
-            api('PATCH', '/channels/%s' % s[1], {'permission_overwrites': ow})
-            print('locked', s[2], '(read-only for members)')
+            try:
+                api('PATCH', '/channels/%s' % s[1], {'permission_overwrites': ow})
+                print('locked', s[2], '(read-only for members)')
+            except RuntimeError as e:
+                if '403' not in str(e):
+                    raise
+                # The bot can only grant permissions it has itself; without Add Reactions, lock without it.
+                ow[0]['allow'] = str(READ_ONLY_ALLOW & ~(1 << 6))
+                api('PATCH', '/channels/%s' % s[1], {'permission_overwrites': ow})
+                print('locked', s[2], '(read-only for members; reactions not granted: the bot lacks Add Reactions)')
     # Order: categories top to bottom, channels inside each, moving any channel into its section (permissions kept).
     positions = []
     for i, (cat_id, cat_name, chans) in enumerate(layout):
