@@ -169,6 +169,20 @@ class Memory(unittest.TestCase):
         h = B.history([{'author': {'id': ME}, 'embeds': [B.memory_embed('- x')]}, {'author': {'id': OWNER}, 'content': 'hi'}], ME, OWNER)
         self.assertEqual(h, [{'role': 'user', 'content': 'hi'}])
 
+class Owner(unittest.TestCase):
+    def test_server_owner_is_used_when_no_variable(self):
+        chans = [admin(), {'id': 'w', 'name': '🥃┃whisk3y', 'type': 0}]
+        class M(Api):
+            def __call__(s, method, path, body=None):
+                if path == '/guilds/%s' % G: return {'owner_id': OWNER}
+                return Api.__call__(s, method, path, body)
+        main = M(chans, me=MAIN)
+        api = Api(chans, {'w': [{'id': '100', 'author': {'id': OWNER}, 'content': 'do 2', 'type': 0},
+                                {'id': '90', 'author': {'id': ME}, 'content': 'hello'}]})
+        B.main(env={'WHISK3Y_BOT_TOKEN': 'x', 'DISCORD_BOT_TOKEN': 'y', 'RUN_MINUTES': '0', 'POLL_SECONDS': '1'},
+               api=api, main_api=main, sleep=lambda s: None, ctx=Ctx(main, []))
+        self.assertTrue(any(c[0] == 'POST' and 'Got it' in (c[2] or {}).get('content', '') for c in api.calls))
+
 
 class Start(unittest.TestCase):
     def test_no_token_is_a_quiet_no_op(self):

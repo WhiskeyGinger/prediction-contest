@@ -544,6 +544,9 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
     ctx = ctx or Ctx(env, main_api)
     owner = (env.get('OWNER_ID') or '').strip()
     me = api('GET', '/users/@me')['id']
+    if not owner:                                  # no STATUS_PING_USER_ID variable: the server owner is the owner
+        gid0 = main_api('GET', '/users/@me/guilds')[0]['id']
+        owner = str(main_api('GET', '/guilds/%s' % gid0).get('owner_id') or '')
     try:
         gid, ch = ensure_channel(main_api, me, owner)
     except RuntimeError as e:
