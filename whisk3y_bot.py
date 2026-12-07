@@ -1,0 +1,484 @@
+"""🥃 Whisk3y bot: the owner's server assistant as its own Discord bot, in a private 🥃┃whisk3y channel (owner + bots).
+
+Started by the starter in every 15-minute slot (like the personal assistant); each run stays on ~13.5 minutes and checks
+the channel every few seconds, so replies come in seconds. You talk to it like a person:
+  * "how's everything?" → the 🩺 health board, scanner runs, results of the meme radar and the practice tests
+  * "show me #graduates" → the latest posts as members see them
+  * "hide #sharp-bettors", "make #fantasy-football public", "fix the topic of #rug-wallets" → it does it with the
+    Odds & Ends bot (it asks first when the change is big or hard to undo)
+  * "restart the free games scanner" → starts the workflow
+  * coding work ("fix …", "build …") → queued as a 📝 job for the next Whisk3y check (every 2 h), which does it as a PR.
+The daily Whisk3y report lands here too; answer it with "do 2", "do 1,3", "do all" or "skip 2".
+
+It never touches #my-assistant (your personal assistant is kept apart), never places a trade or uses a wallet, never
+merges pull requests, and nothing it reads or says is printed in this public repo's log (only counts).
+
+Secrets: WHISK3Y_BOT_TOKEN (Whisk3y's own bot; paste it in #my-assistant and it is saved for you), DISCORD_BOT_TOKEN
+(the Odds & Ends bot, which makes the server changes), ANTHROPIC_API_KEY, STARTER_TOKEN (start workflows, read runs).
+Variables: STATUS_PING_USER_ID (owner), WHISK3Y_MODEL (default claude-sonnet-5-5).
+"""
+import datetime as dt
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+from zoneinfo import ZoneInfo
+
+import whisk3y as W
+from assistant import WEB_SEARCH, ask_claude, chunks
+from contest import Discord
+from health import norm_channel
+from server_change import CORE
+
+CT = ZoneInfo('America/Chicago')
+OWNER_GH = 'WhiskeyGinger'
+CHANNEL = '🥃┃whisk3y'
+ADMIN_SECTION = '━━ 🛠️ ADMIN ━━'
+TOPIC = '🔒 You and the bots only. Talk to Whisk3y about the server: status, changes, restarts, jobs. Reports land here.'
+MODEL = 'claude-sonnet-5-5'
+HISTORY = 24                                   # recent messages in this channel = Whisk3y's short memory
+VIEW, SEND, EMBED, ATTACH, HISTORY_P, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 15, 1 << 16, 1 << 6
+TALK = VIEW | SEND | EMBED | ATTACH | HISTORY_P | REACT
+READ_ONLY_ALLOW = VIEW | HISTORY_P | REACT
+NEVER = {'my-assistant'}                       # the personal assistant stays apart: never read or changed
+JOB_RE = re.compile(r'^📝 Job #(\d+)')
+RAW = 'https://raw.githubusercontent.com/%s/%s/%s/%s'
+
+# Workflows Whisk3y may start: name → (repo, file, inputs). Long watchers are never started while one is active.
+WORKFLOWS = {
+    'kalshi main scan': ('Kalshi-Formula-6', 'unified-research.yml', {}),
+    'kalshi pre-game check': ('Kalshi-Formula-6', 'pregame.yml', {}),
+    'meme radar': ('meme-radar', 'radar.yml', {'mode': 'run'}),
+    'smart money': ('meme-radar', 'smart.yml', {}),
+    'rug intel': ('meme-radar', 'wallets.yml', {}),
+    "mitch's": ('meme-radar', 'mitch.yml', {}),
+    'cult coins': ('meme-radar', 'cult.yml', {}),
+    'crunch time': ('prediction-contest', 'crunch.yml', {'mode': 'run'}),
+    "pick'em": ('prediction-contest', 'contest.yml', {'mode': 'run'}),
+    'fantasy football': ('prediction-contest', 'fantasy.yml', {}),
+    'health check': ('prediction-contest', 'health.yml', {}),
+    'insider buys': ('insider-buys', 'insider-buys.yml', {'mode': 'run'}),
+    'congress trades': ('congress-trades', 'congress-trades.yml', {'mode': 'run'}),
+    'free games': ('free-game-alerts', 'free-games.yml', {}),
+    'lottery value': ('lottery-value', 'lottery.yml', {}),
+    'team tracker': ('team-tracker', 'tracker.yml', {}),
+}
+WATCHERS = {'radar.yml', 'crunch.yml'}
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+# --- GitHub ---------------------------------------------------------------------------------------------------------------
+def gh(token, method, path, body=None, raw=False, opener=urllib.request.urlopen):
+    req = urllib.request.Request('https://api.github.com' + path, method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                                          'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Whisk3y'})
+    with opener(req, timeout=30) as r:
+        data = r.read()
+        return data if raw else (json.loads(data) if data else {})
+
+
+def fetch_text(url, opener=urllib.request.urlopen):
+    req = urllib.request.Request(url, headers={'User-Agent': 'Whisk3y'})
+    with opener(req, timeout=30) as r:
+        return r.read().decode('utf-8', 'replace')
+
+
+class Ctx:
+    def __init__(self, env, main_api=None, gh_call=gh, fetch=fetch_text, ask=ask_claude):
+        self.env = env
+        self.key = (env.get('ANTHROPIC_API_KEY') or '').strip()
+        self.model = (env.get('WHISK3Y_MODEL') or '').strip() or MODEL
+        self.gh_token = (env.get('STARTER_TOKEN') or env.get('GITHUB_TOKEN') or '').strip()
+        self.main = main_api                          # the Odds & Ends bot (server changes)
+        self.gh, self.fetch, self.ask = gh_call, fetch, ask
+        self.gid = None
+
+
+# --- channel --------------------------------------------------------------------------------------------------------------
+def ensure_channel(main, me_id, owner):
+    """Find or create the private 🥃┃whisk3y channel in 🛠️ ADMIN (the Odds & Ends bot creates it). Returns (gid, channel)."""
+    gid, chans = W.guild(main)
+    ch = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'whisk3y'), None)
+    if ch:
+        return gid, ch
+    admin = next((c for c in chans if c.get('type') == 4 and c['name'] == ADMIN_SECTION), None)
+    main_bot = main('GET', '/users/@me')['id']
+    ow = [{'id': gid, 'type': 0, 'allow': '0', 'deny': str(VIEW)},
+          {'id': me_id, 'type': 1, 'allow': str(TALK), 'deny': '0'},
+          {'id': main_bot, 'type': 1, 'allow': str(TALK), 'deny': '0'}]
+    if owner:
+        ow.append({'id': owner, 'type': 1, 'allow': str(TALK), 'deny': '0'})
+    body = {'name': CHANNEL, 'type': 0, 'topic': TOPIC, 'permission_overwrites': ow}
+    if admin:
+        body['parent_id'] = admin['id']
+    ch = main('POST', '/guilds/%s/channels' % gid, body)
+    log('created the 🥃┃whisk3y channel')
+    return gid, ch
+
+
+def post(api, ch, text, ref=None):
+    out = None
+    for i, part in enumerate(chunks(text or '👍')):
+        body = {'content': part, 'allowed_mentions': {'parse': []}}
+        if ref and i == 0:
+            body['message_reference'] = {'message_id': ref, 'fail_if_not_exists': False}
+        out = api('POST', '/channels/%s/messages' % ch['id'], body)
+    return out
+
+
+# --- tools ------------------------------------------------------------------------------------------------------------------
+def find_channel(chans, name):
+    key = norm_channel(name)
+    exact = [c for c in chans if c.get('type') in (0, 2, 5, 15) and norm_channel(c['name']) == key]
+    return exact[0] if len(exact) == 1 else None
+
+
+def t_health(ctx, args):
+    """Newest 🩺 health check: its OK/WARN/BAD lines."""
+    runs = ctx.gh(ctx.gh_token, 'GET', '/repos/%s/prediction-contest/actions/workflows/health.yml/runs?per_page=1' % OWNER_GH)
+    run = (runs.get('workflow_runs') or [None])[0]
+    if not run:
+        return 'No health check has run yet.'
+    jobs = ctx.gh(ctx.gh_token, 'GET', '/repos/%s/prediction-contest/actions/runs/%s/jobs' % (OWNER_GH, run['id']))
+    text = ''
+    for j in jobs.get('jobs') or []:
+        try:
+            text += ctx.gh(ctx.gh_token, 'GET', '/repos/%s/prediction-contest/actions/jobs/%s/logs' % (OWNER_GH, j['id']), raw=True).decode('utf-8', 'replace')
+        except (urllib.error.URLError, OSError):
+            pass
+    lines = [re.sub(r'^\S+\s', '', l) for l in text.splitlines() if re.search(r'\s(OK|WARN|BAD|OFF)\s', l)]
+    return 'Health check from %s (%s):\n%s' % (run['created_at'], run.get('conclusion') or run.get('status'), '\n'.join(lines[:60]) or '(no lines found)')
+
+
+def t_runs(ctx, args):
+    """Latest runs of every workflow in one repo."""
+    repo = args.get('repo', '')
+    if repo not in {r for r, _, _ in WORKFLOWS.values()} | {'prediction-contest'}:
+        return 'Unknown repo. Use one of: ' + ', '.join(sorted({r for r, _, _ in WORKFLOWS.values()}))
+    runs = ctx.gh(ctx.gh_token, 'GET', '/repos/%s/%s/actions/runs?per_page=40' % (OWNER_GH, repo)).get('workflow_runs') or []
+    seen, out = set(), []
+    for r in runs:
+        if r['name'] in seen:
+            continue
+        seen.add(r['name'])
+        out.append('%s: %s %s, started %s' % (r['name'], r['status'], r.get('conclusion') or '', r['created_at']))
+    return '\n'.join(out) or 'No runs.'
+
+
+def t_restart(ctx, args):
+    name = (args.get('workflow') or '').lower().strip()
+    if name not in WORKFLOWS:
+        return 'Unknown workflow. I can start: ' + ', '.join(WORKFLOWS)
+    repo, file, inputs = WORKFLOWS[name]
+    if file in WATCHERS:
+        active = ctx.gh(ctx.gh_token, 'GET', '/repos/%s/%s/actions/workflows/%s/runs?per_page=5' % (OWNER_GH, repo, file)).get('workflow_runs') or []
+        if any(r['status'] in ('queued', 'in_progress', 'waiting', 'pending') for r in active):
+            return '%s is already running or waiting; starting another would just be cancelled.' % name
+    body = {'ref': 'main'}
+    if inputs:
+        body['inputs'] = inputs
+    ctx.gh(ctx.gh_token, 'POST', '/repos/%s/%s/actions/workflows/%s/dispatches' % (OWNER_GH, repo, file), body)
+    return 'Started %s (%s/%s).' % (name, repo, file)
+
+
+def t_server(ctx, args):
+    """Every channel: section, private/public/read-only, days since the last post, topic."""
+    gid, chans = W.guild(ctx.main)
+    cats = {c['id']: c for c in chans if c.get('type') == 4}
+    out = []
+    for c in sorted(chans, key=lambda c: (cats.get(c.get('parent_id'), {}).get('position', -1), c.get('position', 0))):
+        if c.get('type') == 4:
+            continue
+        vis = 'private' if W.is_private(c, gid, chans) else ('read-only' if is_read_only(c, gid) else 'public')
+        last = c.get('last_message_id')
+        age = round((time.time() * 1000 - ((int(last) >> 22) + 1420070400000)) / 86400000, 1) if last else None
+        out.append('%s | %s | %s | last post %s | %s' % (cats.get(c.get('parent_id'), {}).get('name', '(no section)'), c['name'], vis,
+                                                       '%s days ago' % age if age is not None else 'never', (c.get('topic') or '')[:80]))
+    return '\n'.join(out)
+
+
+def is_read_only(c, gid):
+    ow = next((o for o in c.get('permission_overwrites') or [] if o.get('id') == gid), None)
+    return bool(ow) and int(ow.get('deny') or 0) & SEND
+
+
+def t_read(ctx, args):
+    gid, chans = W.guild(ctx.main)
+    c = find_channel(chans, args.get('channel', ''))
+    if not c:
+        return 'No single channel by that name.'
+    if norm_channel(c['name']) in NEVER:
+        return 'That is the personal assistant\'s channel; Whisk3y keeps out of it.'
+    msgs = ctx.main('GET', '/channels/%s/messages?limit=%d' % (c['id'], max(1, min(int(args.get('limit') or 5), 15)))) or []
+    return '#%s, newest first:\n%s' % (c['name'], '\n'.join(l for m in msgs for l in W.show(m))[:6000])
+
+
+def t_results(ctx, args):
+    """Paper results: meme radar + practice tests (public data branches), Kalshi (private, via the token)."""
+    which = (args.get('which') or 'meme').lower()
+    try:
+        if which == 'meme':
+            s = json.loads(ctx.fetch(RAW % (OWNER_GH, 'meme-radar', 'radar-data', 'summary.json')))
+            keep = {k: s[k] for k in s if any(w in k for w in ('scoreboard', 'smart_signal', 'graduate_filters', 'bot_dry_run', 'version', 'updated'))}
+            return json.dumps(keep)[:6000]
+        if which == 'wallets':
+            f = json.loads(ctx.fetch(RAW % (OWNER_GH, 'meme-radar', 'wallets-data', 'flagged.json')))
+            sm = json.loads(ctx.fetch(RAW % (OWNER_GH, 'meme-radar', 'smart-data', 'smart.json')))
+            cr = json.loads(ctx.fetch(RAW % (OWNER_GH, 'meme-radar', 'smart-data', 'creators.json')))
+            return 'Rug Intel: %d flagged, %d on watch (rule: %s). Smart Money: %d smart, %d on watch. Proven creators: %d proven, %d flagged.' % (
+                len(f['flagged']), len(f['watch']), f['rule'], len(sm['smart']), len(sm['watch']), len(cr['proven']), len(cr['flagged']))
+        if which == 'kalshi':
+            out = []
+            for name in ('paper_summary.json', 'shadow_summary.json'):
+                d = ctx.gh(ctx.gh_token, 'GET', '/repos/%s/Kalshi-Formula-6/contents/%s?ref=research-data' % (OWNER_GH, name))
+                import base64
+                out.append('%s: %s' % (name, base64.b64decode(d['content']).decode()[:3000]))
+            return '\n'.join(out)
+    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        return 'Couldn\'t read those results just now (%s).' % type(e).__name__
+    return 'Use which = meme, wallets or kalshi.'
+
+
+def t_change(ctx, args):
+    """Server changes through the Odds & Ends bot. kinds: private, public_read_only, public, move, rename, topic, delete."""
+    kind = args.get('kind', '')
+    gid, chans = W.guild(ctx.main)
+    c = find_channel(chans, args.get('channel', ''))
+    if not c:
+        return 'No single channel by that name (no change made).'
+    n = norm_channel(c['name'])
+    if n in NEVER:
+        return 'That is the personal assistant\'s channel; Whisk3y keeps out of it.'
+    me_bot = ctx.main('GET', '/users/@me')['id']
+    keep = [o for o in c.get('permission_overwrites') or [] if o.get('id') != gid]
+    if kind == 'private':
+        if not any(o.get('id') == me_bot for o in keep):
+            keep.append({'id': me_bot, 'type': 1, 'allow': str(TALK), 'deny': '0'})
+        ctx.main('PATCH', '/channels/%s' % c['id'], {'permission_overwrites': [{'id': gid, 'type': 0, 'allow': '0', 'deny': str(VIEW)}] + keep})
+        return '#%s is now private (you and the bots only). Note: a later full layout run files private channels under 🧪 TEST LAB unless layout.py names them.' % c['name']
+    if kind in ('public_read_only', 'public'):
+        ev = {'id': gid, 'type': 0, 'allow': str(READ_ONLY_ALLOW), 'deny': str(SEND)} if kind == 'public_read_only' else \
+             {'id': gid, 'type': 0, 'allow': str(VIEW | HISTORY_P), 'deny': '0'}
+        ctx.main('PATCH', '/channels/%s' % c['id'], {'permission_overwrites': [ev] + keep})
+        return '#%s is now %s.' % (c['name'], 'public, read-only for members' if kind == 'public_read_only' else 'public, members can type')
+    if kind == 'move':
+        sec = next((x for x in chans if x.get('type') == 4 and norm_channel(x['name']).find(norm_channel(args.get('section', ''))) >= 0
+                    and norm_channel(args.get('section', ''))), None)
+        if not sec:
+            return 'No section matching %r.' % args.get('section')
+        ctx.main('PATCH', '/channels/%s' % c['id'], {'parent_id': sec['id'], 'lock_permissions': False})
+        return 'Moved #%s into %s (its permissions are unchanged).' % (c['name'], sec['name'])
+    if kind == 'rename':
+        new = (args.get('text') or '').strip()
+        if not new:
+            return 'Rename needs the new name.'
+        ctx.main('PATCH', '/channels/%s' % c['id'], {'name': new[:100]})
+        return 'Renamed #%s to #%s.' % (c['name'], new[:100])
+    if kind == 'topic':
+        ctx.main('PATCH', '/channels/%s' % c['id'], {'topic': (args.get('text') or '')[:1024]})
+        return 'Topic of #%s updated.' % c['name']
+    if kind == 'delete':
+        if n in CORE:
+            return '#%s is a core channel and is never deleted.' % c['name']
+        if not args.get('confirmed'):
+            return 'Deleting #%s cannot be undone. Ask the owner to confirm, then call again with confirmed=true.' % c['name']
+        ctx.main('DELETE', '/channels/%s' % c['id'])
+        return 'Deleted #%s.' % c['name']
+    return 'Unknown kind.'
+
+
+def t_job(ctx, args, api=None, ch=None):
+    text = (args.get('description') or '').strip()
+    if not text:
+        return 'A job needs a description.'
+    msgs = api('GET', '/channels/%s/messages?limit=100' % ch['id']) or []
+    n = max([int(m.group(1)) for m in (JOB_RE.match(x.get('content') or '') for x in msgs) if m] + [0]) + 1
+    post(api, ch, '📝 Job #%d for Whisk3y\'s next check (within 2 hours): %s' % (n, text[:1500]))
+    return 'Queued as job #%d (already posted in the channel; don\'t repeat it).' % n
+
+
+TOOLS = [
+    {'name': 'health', 'description': 'The newest 🩺 health check of every scanner and system (OK/WARN/BAD lines).',
+     'input_schema': {'type': 'object', 'properties': {}}},
+    {'name': 'runs', 'description': 'Latest GitHub run of each workflow in one repo.',
+     'input_schema': {'type': 'object', 'properties': {'repo': {'type': 'string', 'enum': sorted({r for r, _, _ in WORKFLOWS.values()})}}, 'required': ['repo']}},
+    {'name': 'restart', 'description': 'Start a scanner/workflow now.',
+     'input_schema': {'type': 'object', 'properties': {'workflow': {'type': 'string', 'enum': list(WORKFLOWS)}}, 'required': ['workflow']}},
+    {'name': 'server', 'description': 'Every channel on the server: section, private/public/read-only, last post, topic.',
+     'input_schema': {'type': 'object', 'properties': {}}},
+    {'name': 'read_channel', 'description': 'The latest posts in a channel as members see them (text, cards, buttons).',
+     'input_schema': {'type': 'object', 'properties': {'channel': {'type': 'string'}, 'limit': {'type': 'integer'}}, 'required': ['channel']}},
+    {'name': 'results', 'description': 'Paper results. which=meme (radar, graduates, practice tests, smart signal, filters, bot dry run), '
+                                       'wallets (Rug Intel / Smart Money / proven creators counts), kalshi (paper + practice summaries).',
+     'input_schema': {'type': 'object', 'properties': {'which': {'type': 'string', 'enum': ['meme', 'wallets', 'kalshi']}}, 'required': ['which']}},
+    {'name': 'change_server', 'description': 'Change a channel through the Odds & Ends bot. kind: private | public_read_only | public | '
+                                             'move (section) | rename (text) | topic (text) | delete (confirmed).',
+     'input_schema': {'type': 'object', 'properties': {'kind': {'type': 'string', 'enum': ['private', 'public_read_only', 'public', 'move', 'rename', 'topic', 'delete']},
+                                                       'channel': {'type': 'string'}, 'section': {'type': 'string'}, 'text': {'type': 'string'},
+                                                       'confirmed': {'type': 'boolean'}}, 'required': ['kind', 'channel']}},
+    {'name': 'queue_job', 'description': 'Queue coding or bigger work (fix a bug, build or change a scanner, open a PR) for Whisk3y\'s next '
+                                         'check, which runs every 2 hours and does it as a pull request.',
+     'input_schema': {'type': 'object', 'properties': {'description': {'type': 'string'}}, 'required': ['description']}},
+]
+RUN = {'health': t_health, 'runs': t_runs, 'restart': t_restart, 'server': t_server, 'read_channel': t_read,
+       'results': t_results, 'change_server': t_change}
+
+
+def system_prompt(now):
+    return ('You are 🥃 Whisk3y, the owner\'s assistant for running their Discord server "Odds & Ends" (scanners for Kalshi '
+            'prediction markets, insider and Congress trades, sports, free games, lotteries, Solana meme coins). You talk '
+            'with the owner in a private channel. They are new to prediction markets and read on a phone: answer short, '
+            'plain English, most important first. Now: %s Central.\n'
+            'Use your tools to look things up instead of guessing. You may make server changes the owner asks for. Before a '
+            'change members will notice that the owner did not clearly ask for, or anything that can\'t be undone (deleting), '
+            'ask first. Coding work (fixing bugs, building or changing scanners, formulas) goes to queue_job: the 2-hourly '
+            'Whisk3y check does it as a pull request the owner merges. Never place a trade, use a wallet, merge a pull '
+            'request, or touch #my-assistant (the owner\'s personal assistant, kept apart). Formula or pick-rule changes and '
+            'anything costing money or Odds API credits need the owner\'s clear OK. The daily Whisk3y report is answered '
+            'with "do 2" / "skip 2"; those are handled automatically, you don\'t need to act on them.' % now.strftime('%a %b %d, %I:%M %p'))
+
+
+def tool_loop(ctx, msgs, api, ch):
+    text = ''
+    tools = TOOLS + [WEB_SEARCH]
+    for _ in range(8):
+        try:
+            res = ctx.ask(ctx.key, ctx.model, system_prompt(dt.datetime.now(CT)), msgs, tools=tools)
+        except urllib.error.HTTPError as e:
+            if e.code == 400 and WEB_SEARCH in tools:
+                tools = TOOLS
+                continue
+            return '⚠️ My AI brain said no (error %d). Try again in a minute.' % e.code
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            return '⚠️ Couldn\'t reach my AI brain just now. Try again in a minute.'
+        content = res.get('content') or []
+        text = '\n'.join(b.get('text', '') for b in content if b.get('type') == 'text').strip()
+        uses = [b for b in content if b.get('type') == 'tool_use']
+        if not uses or res.get('stop_reason') != 'tool_use':
+            return text
+        msgs.append({'role': 'assistant', 'content': content})
+        results = []
+        for u in uses:
+            try:
+                out = t_job(ctx, u.get('input') or {}, api, ch) if u['name'] == 'queue_job' else RUN[u['name']](ctx, u.get('input') or {})
+            except RuntimeError as e:
+                out = 'That failed: %s' % str(e)[:300]
+            except Exception as e:                    # never let a traceback quote anything into the public log
+                out = 'That failed (%s).' % type(e).__name__
+            log('tool', u['name'])
+            results.append({'type': 'tool_result', 'tool_use_id': u['id'], 'content': str(out)[:8000]})
+        msgs.append({'role': 'user', 'content': results})
+    return text or 'I ran out of steps on that one. Try asking in smaller pieces.'
+
+
+def history(msgs, me, owner):
+    """Recent channel messages (oldest first) as a chat: owner = user, Whisk3y = assistant. Reports become text."""
+    out = []
+    for m in msgs:
+        a = (m.get('author') or {}).get('id')
+        text = m.get('content') or ''
+        for e in m.get('embeds') or []:
+            text += '\n' + (e.get('description') or '') + '\n' + '\n'.join('%s: %s' % (f.get('name'), f.get('value')) for f in e.get('fields') or [])
+        text = text.strip()[:2000]
+        if not text or a not in (me, owner):
+            continue
+        role = 'user' if a == owner else 'assistant'
+        if out and out[-1]['role'] == role:
+            out[-1]['content'] += '\n' + text
+        else:
+            out.append({'role': role, 'content': text})
+    while out and out[0]['role'] != 'user':
+        out.pop(0)
+    return out
+
+
+def tick(api, ch, me, owner, ctx, state):
+    new = api('GET', '/channels/%s/messages?after=%s&limit=50' % (ch['id'], state['last_id'])) or []
+    for msg in sorted(new, key=lambda m: int(m['id'])):
+        state['last_id'] = msg['id']
+        if (msg.get('author') or {}).get('id') != owner or msg.get('type') not in (0, 19):
+            continue
+        text = (msg.get('content') or '').strip()
+        cmd = W.parse_cmd(text)
+        if cmd:                                   # an answer to the daily report: the 2-hourly check carries it out
+            nums = 'everything' if cmd[1] == 'all' else ', '.join('#%d' % n for n in cmd[1])
+            post(api, ch, ('👍 Got it: I\'ll do %s on my next check (within 2 hours) and confirm here.' if cmd[0] == 'do'
+                           else '👌 Skipping %s.') % nums, ref=msg['id'])
+            continue
+        if not text:
+            continue
+        if not ctx.key:
+            post(api, ch, '🧠 My AI brain isn\'t connected (ANTHROPIC_API_KEY is missing).', ref=msg['id'])
+            continue
+        try:
+            api('POST', '/channels/%s/typing' % ch['id'])
+        except RuntimeError:
+            pass
+        recent = sorted(api('GET', '/channels/%s/messages?limit=%d&before=%s' % (ch['id'], HISTORY, msg['id'])) or [], key=lambda m: int(m['id']))
+        convo = history(recent, me, owner) + [{'role': 'user', 'content': text[:4000]}]
+        if len(convo) > 1 and convo[-2]['role'] == 'user':          # keep roles alternating
+            convo[-2:] = [{'role': 'user', 'content': convo[-2]['content'] + '\n' + text[:4000]}]
+        reply = tool_loop(ctx, convo, api, ch)
+        post(api, ch, reply, ref=msg['id'])
+        state['replies'] += 1
+
+
+def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
+    token = (env.get('WHISK3Y_BOT_TOKEN') or '').strip()
+    if not token:
+        log('WHISK3Y_BOT_TOKEN is not set yet: create the Whisk3y bot and paste its token in #my-assistant (it is saved for you).')
+        return 0
+    if not env.get('DISCORD_BOT_TOKEN'):
+        log('DISCORD_BOT_TOKEN is missing.')
+        return 1
+    api = api or Discord(token)
+    main_api = main_api or Discord(env['DISCORD_BOT_TOKEN'])
+    ctx = ctx or Ctx(env, main_api)
+    owner = (env.get('OWNER_ID') or '').strip()
+    me = api('GET', '/users/@me')['id']
+    try:
+        gid, ch = ensure_channel(main_api, me, owner)
+    except RuntimeError as e:
+        log('Could not find or make the channel: %s' % str(e)[:200])
+        return 1
+    try:
+        latest = api('GET', '/channels/%s/messages?limit=30' % ch['id']) or []
+    except RuntimeError as e:
+        log('Whisk3y can\'t read its channel yet (%s). Is the Whisk3y bot invited to the server?' % str(e)[:120])
+        return 1
+    mine = [m for m in latest if (m.get('author') or {}).get('id') == me]
+    if not latest:
+        post(api, ch, '🥃 **Whisk3y here.** This is our private channel. Ask me how everything is running, to show you a channel, '
+                      'to hide, move or fix a channel, or to restart a scanner. Bigger work (bug fixes, new features) I queue for '
+                      'my 2-hourly check, which does it as a pull request. My daily report lands here at 1:34 PM: answer it with '
+                      '`do 2`, `do 1,3`, `do all` or `skip 2`.')
+        latest = api('GET', '/channels/%s/messages?limit=1' % ch['id']) or []
+        mine = latest
+    state = {'last_id': max((m['id'] for m in mine), key=int) if mine else max((m['id'] for m in latest), key=int, default='0'),
+             'replies': 0}
+    minutes = float(env.get('RUN_MINUTES') or 13.5)
+    poll = float(env.get('POLL_SECONDS') or 5)
+    end = time.monotonic() + minutes * 60
+    log('Whisk3y on (AI %s).' % ('on' if ctx.key else 'OFF'))
+    while True:
+        try:
+            tick(api, ch, me, owner, ctx, state)
+        except RuntimeError as e:
+            log('Check failed:', str(e)[:120])
+        except Exception as e:
+            log('Check failed: %s' % type(e).__name__)
+        if time.monotonic() + poll >= end:
+            break
+        sleep(poll)
+    log('Done: %d replies.' % state['replies'])
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -72,7 +72,7 @@ LAB = '━━ 🧪 TEST LAB ━━'
 PRIVATE_SECTIONS = [
     ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams'}),
     ('1576703359526637709', LAB, None),
-    ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump'}),
+    ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump', 'whisk3y'}),
 ]
 PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 # Public channels that must be read-only for members (they can view, read history and react, not type).
