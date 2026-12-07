@@ -65,7 +65,8 @@ LAYOUT = [
         ('1575722330678894735', '🏅┃wins-and-losses'),
         ('1575722409837731900', '💡┃suggestions'),
         ('1575722496634781697', '🎲┃off-topic'),
-        ('NAME:ask-whisk3y', '❓┃ask-whisk3y')]),
+        ('NAME:ask-whisk3y', '❓┃ask-whisk3y'),
+        ('NAME:league', '🏁┃league')]),
 ]
 # Private sections at the bottom (hidden from everyone; you and the bot only). Every private text channel the bot can
 # see that LAYOUT doesn't place lands in one of these by name; anything not listed goes to 🧪 TEST LAB, so new practice

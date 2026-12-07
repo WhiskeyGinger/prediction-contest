@@ -273,6 +273,71 @@ class Watch(unittest.TestCase):
         self.assertTrue([c for c in whisk.calls if c[0] == 'POST'][0][2]['content'].startswith('👀 Following **NVDA**'))
 
 
+KPOST = {'embeds': [{'description': 'THE PICK\n> **Not: Indiana Hoosiers wins by over 1.5 — NO at 57¢**\n• Pinnacle says 61%'},
+                    {'description': '> **Over 144.5 total points — YES at 51¢**'}]}
+KTRADES = [{'label': 'Indiana Hoosiers wins by over 1.5', 'side': 'NO', 'price': 0.57, 'cost': 9.69,
+            'opened_at': '2026-12-07T22:52:00+00:00', 'status': 'won', 'pnl': 7.01},
+           {'label': 'Over 144.5 total points', 'side': 'YES', 'price': 0.51, 'cost': 10.2,
+            'opened_at': '2026-12-07T22:52:00+00:00', 'status': 'open', 'pnl': None}]
+POST_MS = dt.datetime(2026, 12, 7, 22, 53, tzinfo=dt.timezone.utc).timestamp() * 1000
+
+
+class League(unittest.TestCase):
+    def test_refs(self):
+        self.assertEqual(C.league_refs('kalshi-picks', KPOST), [('kalshi', 'Indiana Hoosiers wins by over 1.5', 'NO', 57),
+                                                                ('kalshi', 'Over 144.5 total points', 'YES', 51)])
+        g = {'components': [{'components': [{'url': 'https://pump.fun/coin/6S3eH3dMHHspgWDiPZ4wwcWS3dfqYzcEsUbjugUMpump'}]}]}
+        self.assertEqual(C.league_refs('graduates', g), [('meme', '6S3eH3dMHHspgWDiPZ4wwcWS3dfqYzcEsUbjugUMpump')])
+
+    def test_resolve_and_table(self):
+        refs = C.league_refs('kalshi-picks', KPOST)
+        self.assertEqual(C.resolve(refs[0], POST_MS, KTRADES, []), ('won', round(7.01 * 10 / 9.69, 2)))
+        self.assertEqual(C.resolve(refs[1], POST_MS, KTRADES, []), ('open', None))
+        meme = [{'mint': 'M1', 'at': '2026-12-07T22:52:30+00:00', 'result': 'lost', 'pnl': -3.0}]
+        self.assertEqual(C.resolve(('meme', 'M1'), POST_MS, [], meme), ('lost', -3.0))
+        league = {'m1': {'100': {'t': POST_MS, 'refs': [list(r) for r in refs]}, '200': {'t': POST_MS, 'refs': [['meme', 'M1']]}}}
+        self.assertEqual(C.league_table(league, {'m1': 'joe'}, KTRADES, meme), [('m1', 'joe', 1, 1, 1, round(7.23 - 3.0, 2))])
+
+    def test_scan_adds_target_then_records_tappers_in_time(self):
+        mid = sid(NOW * 1000 - 5 * 60000)
+        post = dict(KPOST, id=mid)
+        chans = [{'id': 'kp', 'type': 0, 'name': '📈┃kalshi-picks'}]
+        routes = {('GET', '/guilds/g/channels'): chans, ('GET', '/channels/kp/messages/%s/reactions' % mid):
+                  [{'id': 'm1', 'username': 'joe'}, {'id': 'bb', 'bot': True}],
+                  ('GET', '/channels/kp/messages'): [post]}
+        main = Api(MAIN, routes)
+        k = kit(main)
+        k.league_scan()
+        self.assertTrue(any(c[0] == 'PUT' and '/reactions/' in c[1] for c in main.calls))   # 🎯 added first
+        post['reactions'] = [{'me': True, 'emoji': {'name': '🎯'}, 'count': 2}]
+        k.league_scan()
+        self.assertEqual(list(k.state['league']), ['m1'])
+        self.assertEqual(len(k.state['league']['m1'][mid]['refs']), 2)
+
+    def test_late_taps_dont_count(self):
+        mid = sid(NOW * 1000 - 90 * 60000)                       # Kalshi window is 60 minutes
+        post = dict(KPOST, id=mid, reactions=[{'me': True, 'emoji': {'name': '🎯'}}])
+        main = Api(MAIN, {('GET', '/guilds/g/channels'): [{'id': 'kp', 'type': 0, 'name': '📈┃kalshi-picks'}],
+                          ('GET', '/channels/kp/messages'): [post]})
+        k = kit(main)
+        k.league_scan()
+        self.assertEqual(k.state['league'], {})
+
+    def test_board_and_my_league(self):
+        main = Api(MAIN, {('GET', '/guilds/g/roles'): []})
+        k = kit(main)
+        k.league_ch = {'id': 'lg'}
+        k._ledgers = (NOW, (KTRADES, []))
+        k.state['league'] = {'m1': {'100': {'t': POST_MS, 'refs': [list(r) for r in C.league_refs('kalshi-picks', KPOST)]}}}
+        k.state['names'] = {'m1': 'joe'}
+        k.league_board()
+        board = [c[2] for c in main.calls if c[1] == '/channels/lg/messages'][0]
+        self.assertIn('🥇 **joe** · 1–0 · +$7.23 · 1 open', board['embeds'][0]['description'])
+        self.assertTrue(any(c[0] == 'PUT' and c[1].startswith('/guilds/g/members/m1/roles/') for c in main.calls))
+        self.assertIn('**1–0**, +$7.23 on $10 picks, 1 still open', k.league_command('m1', 'my league'))
+        self.assertIsNone(k.league_command('m1', 'what is the league?'))
+
+
 class Protect(unittest.TestCase):
     def test_plan_makes_missing_rules_and_skips_kinds_discord_limits(self):
         wanted = P.rules('ml', ['c1'])
