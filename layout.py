@@ -12,7 +12,7 @@ Dec 2026 reorganize:
 - Private sections at the bottom (PRIVATE_SECTIONS): 🏠 PERSONAL, 🧪 TEST LAB (default for any private channel not
   named elsewhere) and 🛠️ ADMIN (system-status, error-log, mod-log, bump). Permissions kept, and '🪤-name' style names
   become '🪤┃name' to match the rest. The bot only sees private channels with Administrator.
-- 🏅┃proven-creators joins 🐸 CRYPTO next to the other data collectors (Dec 2026); it stays private (you and the bot only).
+- 🏅┃proven-creators joins 🐸 CRYPTO next to the other data collectors (Dec 2026), public and read-only for members like them.
 - 🕵️┃rug-wallets in 🐸 CRYPTO, made read-only for members. A second #system-status is deleted, but only when the other
   copy is clearly the one in use (it has the webhook; the extra has none and no post in 7 days).
 """
@@ -76,10 +76,10 @@ PRIVATE_SECTIONS = [
 ]
 PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 # Public channels that must be read-only for members (they can view, read history and react, not type).
-READ_ONLY = {'1578611799551377459', '1578908549679939625'}
+READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Private practice channels that sit in a public section: moved without ever becoming visible to members.
-KEEP_PRIVATE = {'proven-creators'}
+KEEP_PRIVATE = set()
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
 TOPICS = {'NEW:dashboard': 'Live boards that update themselves every hour.',
@@ -221,6 +221,8 @@ def plan(guild_channels, layout=None, everyone_id=None):
                         parent = by_id.get(c.get('parent_id')) or {}
                         steps.append(('keep_private', c['id'], ch_name, parent.get('permission_overwrites') or []))
                     steps.append(('move', c['id'], ch_name, key))
+                if ch_id in READ_ONLY and everyone_id and not is_read_only(c, everyone_id):
+                    steps.append(('lock', c['id'], ch_name))
                 continue
             if ch_id.startswith('NEW:'):
                 base = ch_id[4:]
