@@ -126,6 +126,17 @@ class Only(unittest.TestCase):
                          [{'id': 'pc', 'position': 3, 'parent_id': ProvenCreators.CRYPTO, 'lock_permissions': False}])
 
 
+class DuplicateSections(unittest.TestCase):
+    def test_empty_copy_deleted_only_once_emptied(self):
+        home = '1576719640564998144'
+        g = [{'id': home, 'name': '━━ 🏠 PERSONAL ━━', 'type': 4}, {'id': 'dup', 'name': '━━ 🏠 PERSONAL ━━', 'type': 4},
+             {'id': 'a', 'name': 'x', 'type': 0, 'parent_id': 'dup'}]
+        lay = [(home, '━━ 🏠 PERSONAL ━━', [('a', 'x')])]
+        self.assertEqual(L.empty_duplicates(g, lay, []), [])                       # still holds a channel
+        self.assertEqual(L.empty_duplicates(g, lay, [('move', 'a', 'x', home)]), [('delete_category', 'dup', '━━ 🏠 PERSONAL ━━')])
+        self.assertEqual(L.empty_duplicates(g[1:], lay, [('move', 'a', 'x', home)]), [])   # no original to keep: never deleted
+
+
 class Lab(unittest.TestCase):
     def priv(self, cid, name, parent='p1'):
         return {'id': cid, 'name': name, 'type': 0, 'parent_id': parent,
