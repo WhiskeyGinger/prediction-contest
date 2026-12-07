@@ -9,7 +9,7 @@ def chans():
             out.append({'id': cat_id, 'name': 'OLD ' + cat_id[-3:], 'type': 4})
         for cid, name in chs:
             if not cid.startswith('NEW:'):
-                out.append({'id': cid, 'name': name.split('┃')[-1], 'type': 0, 'parent_id': cat_id or '1575988410437337108'})
+                out.append({'id': cid.replace(':', ''), 'name': name.split('┃')[-1], 'type': 0, 'parent_id': cat_id or '1575988410437337108'})
     return out
 
 
@@ -29,7 +29,7 @@ class Plan(unittest.TestCase):
             cid = cat_id or 'newcat'
             done.append({'id': cid, 'name': cat_name, 'type': 4})
             for ch, name in chs:
-                done.append({'id': 'dash' if ch.startswith('NEW:') else ch, 'name': name, 'type': 0, 'parent_id': cid})
+                done.append({'id': ch.replace(':', '') if ':' in ch else ch, 'name': name, 'type': 0, 'parent_id': cid})
         self.assertEqual(L.plan(done), [])
 
     def test_plan_mode_changes_nothing(self):
@@ -71,6 +71,47 @@ class Plan(unittest.TestCase):
         self.assertEqual(order[0], {'id': '1575982243640250368', 'position': 0})
         dash = [c for c in calls if c[0] == 'POST' and c[2].get('name') == '📊┃dashboard'][0][2]
         self.assertEqual(dash['permission_overwrites'][0]['deny'], str(L.SEND))
+
+
+class ProvenCreators(unittest.TestCase):
+    CRYPTO = 'cr'
+
+    def guild(self, own_lock):
+        lab = {'id': '1576703359526637709', 'name': L.LAB, 'type': 4,
+               'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)}]}
+        pc = {'id': 'pc', 'name': '🏅┃proven-creators', 'type': 0, 'parent_id': lab['id'],
+              'permission_overwrites': lab['permission_overwrites'] if own_lock else []}
+        crypto = {'id': self.CRYPTO, 'name': '━━ 🐸 CRYPTO ━━', 'type': 4}
+        return [lab, pc, crypto]
+
+    def test_moves_into_crypto_not_lab(self):
+        g = self.guild(True)
+        lay = L.full_layout(g, 'g')
+        crypto = next(chs for _, n, chs in lay if 'CRYPTO' in n)
+        self.assertIn(('NAME:proven-creators', '🏅┃proven-creators'), crypto)
+        self.assertFalse(any('proven' in n for _, sec, chs in lay if sec == L.LAB for _, n in chs))
+        steps = L.plan(g, lay, 'g')
+        self.assertIn(('move', 'pc', '🏅┃proven-creators', self.CRYPTO), steps)
+        self.assertFalse(any(s[0] == 'keep_private' for s in steps))   # already locked on its own
+
+    def test_stays_private_when_only_its_section_was(self):
+        g = self.guild(False)
+        steps = L.plan(g, L.full_layout(g, 'g'), 'g')
+        kinds = [s[0] for s in steps if s[1] == 'pc']
+        self.assertEqual(kinds, ['keep_private', 'move'])
+        calls = []
+        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n%d' % len(calls)}, 'g', g, steps, 'bot', 'g', L.full_layout(g, 'g'))
+        lock = [c for c in calls if c[1] == '/channels/pc'][0][2]['permission_overwrites']
+        self.assertEqual(lock[0], {'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)})
+        order = [c for c in calls if c[0] == 'PATCH' and c[1] == '/guilds/g/channels'][0][2]
+        self.assertIn({'id': 'pc', 'position': 3, 'parent_id': self.CRYPTO, 'lock_permissions': False}, order)
+        self.assertLess(calls.index(next(c for c in calls if c[1] == '/channels/pc')),
+                        calls.index(next(c for c in calls if c[0] == 'PATCH' and c[1] == '/guilds/g/channels')))   # locked before it moves
+
+    def test_never_created(self):
+        steps = L.plan([], None, None)
+        self.assertIn(('missing', 'NAME:proven-creators', '🏅┃proven-creators'), steps)
+        self.assertFalse(any(s[0] == 'create_channel' and 'proven' in s[2] for s in steps))
 
 
 class Lab(unittest.TestCase):

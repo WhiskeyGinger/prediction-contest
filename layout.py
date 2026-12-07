@@ -12,6 +12,7 @@ Dec 2026 reorganize:
 - Private sections at the bottom (PRIVATE_SECTIONS): 🏠 PERSONAL, 🧪 TEST LAB (default for any private channel not
   named elsewhere) and 🛠️ ADMIN (system-status, error-log, mod-log, bump). Permissions kept, and '🪤-name' style names
   become '🪤┃name' to match the rest. The bot only sees private channels with Administrator.
+- 🏅┃proven-creators joins 🐸 CRYPTO next to the other data collectors (Dec 2026); it stays private (you and the bot only).
 - 🕵️┃rug-wallets in 🐸 CRYPTO, made read-only for members. A second #system-status is deleted, but only when the other
   copy is clearly the one in use (it has the webhook; the extra has none and no post in 7 days).
 """
@@ -28,7 +29,8 @@ UA = 'OddsAndEnds-layout'
 MANAGE_CHANNELS = 1 << 4
 SEND, VIEW, EMBED, HISTORY = 1 << 11, 1 << 10, 1 << 14, 1 << 16
 
-# (category id or None to create, category name, [(channel id or 'NEW:name', channel name)]) in display order.
+# (category id or None to create, category name, [(channel id, 'NEW:name' or 'NAME:name', channel name)]) in display order.
+# 'NAME:name' = an existing channel found by name; it is never created, and if it is private it stays private (KEEP_PRIVATE).
 LAYOUT = [
     ('1575982243640250368', '━━ 📌 START HERE ━━', [
         ('1575717969584193627', '👋┃welcome'),
@@ -54,7 +56,8 @@ LAYOUT = [
     (None, '━━ 🐸 CRYPTO ━━', [
         ('NEW:graduates', '🎓┃graduates'),
         ('1578611799551377459', '🕵️┃rug-wallets'),
-        ('1578908549679939625', '🧠┃smart-money')]),
+        ('1578908549679939625', '🧠┃smart-money'),
+        ('NAME:proven-creators', '🏅┃proven-creators')]),
     ('1575721416286797855', '━━ 💬 COMMUNITY ━━', [
         ('1575721873210343495', '💬┃general-chat'),
         ('1575722248491245648', '🗣️┃pick-talk'),
@@ -75,6 +78,8 @@ PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 # Public channels that must be read-only for members (they can view, read history and react, not type).
 READ_ONLY = {'1578611799551377459', '1578908549679939625'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
+# Private practice channels that sit in a public section: moved without ever becoming visible to members.
+KEEP_PRIVATE = {'proven-creators'}
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
 TOPICS = {'NEW:dashboard': 'Live boards that update themselves every hour.',
@@ -112,11 +117,12 @@ def full_layout(guild_channels, everyone_id=None, layout=LAYOUT, skip=()):
     if not everyone_id:
         return list(layout)
     placed = {cid for _, _, chs in layout for cid, _ in chs}
-    placed_names = {cid[4:] for _, _, chs in layout for cid, _ in chs if cid.startswith('NEW:')}
+    placed_names = {cid.split(':', 1)[1] for _, _, chs in layout for cid, _ in chs if cid[:4] in ('NEW:', 'NAME')}
     cats = {c['id']: c for c in guild_channels if c.get('type') == 4}
     groups = {sec: [] for _, sec, _ in PRIVATE_SECTIONS}
     for c in sorted(guild_channels, key=lambda c: (cats.get(c.get('parent_id'), {}).get('position', 0), c.get('position', 0))):
-        if c.get('type') != 0 or c['id'] in placed or c['id'] in skip or any(n in c['name'] for n in placed_names):
+        if c.get('type') != 0 or c['id'] in placed or c['id'] in skip or any(n in c['name'] for n in placed_names) or \
+                norm(c['name']) in placed_names:
             continue
         parent = cats.get(c.get('parent_id'))
         if is_private(c, everyone_id) or (parent and is_private(parent, everyone_id) and not c.get('permission_overwrites')):
@@ -201,6 +207,21 @@ def plan(guild_channels, layout=None, everyone_id=None):
             if not existing:
                 steps.append(('create_category', cat_name))
         for ch_id, ch_name in chans:
+            if ch_id.startswith('NAME:'):
+                found = [c for c in guild_channels if c.get('type') == 0 and norm(c['name']) == ch_id[5:]]
+                if len(found) != 1:
+                    steps.append(('missing', ch_id, ch_name))
+                    continue
+                c = found[0]
+                if c['name'] != ch_name:
+                    steps.append(('rename', c['id'], c['name'], ch_name))
+                if c.get('parent_id') != key:
+                    if ch_id[5:] in KEEP_PRIVATE and everyone_id and not is_private(c, everyone_id):
+                        # private only through its old section: give it its own lock before it moves
+                        parent = by_id.get(c.get('parent_id')) or {}
+                        steps.append(('keep_private', c['id'], ch_name, parent.get('permission_overwrites') or []))
+                    steps.append(('move', c['id'], ch_name, key))
+                continue
             if ch_id.startswith('NEW:'):
                 base = ch_id[4:]
                 existing = next((c for c in guild_channels if c.get('type') == 0 and base in c['name']), None)
@@ -238,6 +259,8 @@ def describe(step):
         return 'new category  %s%s' % (step[1], '  (private: only you and the bot)' if step[1] in PRIVATE_NAMES else '')
     if kind == 'lock':
         return 'lock     %s  read-only for members (they can still read and react)' % step[2]
+    if kind == 'keep_private':
+        return 'private  %s  stays hidden from members after the move' % step[2]
     if kind == 'delete':
         return 'delete   #%s  (%s)' % (step[2], step[3])
     if kind == 'create_channel':
@@ -245,6 +268,8 @@ def describe(step):
 
     if kind == 'move':
         return 'move     %s  into its new section' % step[2]
+    if step[1].startswith('NAME:'):
+        return 'skip     %s (no single channel by that name)' % step[2]
     return 'skip     %s (channel %s not found; was it deleted?)' % (step[2], step[1])
 
 
@@ -273,6 +298,13 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
                                                           'topic': TOPICS.get(s[1], '')})
             made[s[1]] = c['id']
             print('created', s[2])
+        elif s[0] == 'keep_private':
+            ow = [o for o in s[3] if o.get('id') != everyone_id]
+            ow.insert(0, {'id': everyone_id, 'type': 0, 'allow': '0', 'deny': str(VIEW)})
+            if bot_role_id and not any(o.get('id') == bot_role_id for o in ow):
+                ow.append({'id': bot_role_id, 'type': 0, 'allow': str(VIEW | SEND | EMBED | HISTORY), 'deny': '0'})
+            api('PATCH', '/channels/%s' % s[1], {'permission_overwrites': ow})
+            print('kept', s[2], 'private')
         elif s[0] == 'lock':
             ow = [o for o in (next((c for c in guild_channels if c['id'] == s[1]), {}).get('permission_overwrites') or [])
                   if o.get('id') != everyone_id]
@@ -290,7 +322,9 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
         positions.append({'id': key, 'position': i})
         for j, (ch_id, _) in enumerate(chans):
             real = made.get(ch_id, ch_id)
-            if real.startswith('NEW:'):
+            if real.startswith('NAME:'):
+                real = next((c['id'] for c in guild_channels if c.get('type') == 0 and norm(c['name']) == real[5:]), None)
+            elif real.startswith('NEW:'):
                 real = next((c['id'] for c in guild_channels if c.get('type') == 0 and real[4:] in c['name']), None)
             if real and (real in made.values() or any(c['id'] == real for c in guild_channels)):
                 positions.append({'id': real, 'position': j, 'parent_id': key, 'lock_permissions': False})
