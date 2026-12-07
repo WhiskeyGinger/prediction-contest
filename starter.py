@@ -36,6 +36,8 @@ JOBS = [
     ('Personal assistant', 'prediction-contest', 'assistant.yml', EVERY_DAY, range(0, 24), range(0, 60)),
     # 🥃 Whisk3y bot (added 2026-12-07): the owner's server assistant, same rhythm as the personal assistant.
     ('Whisk3y bot', 'prediction-contest', 'whisk3y-bot.yml', EVERY_DAY, range(0, 24), range(0, 60)),
+    # 📒 Track record page (added 2026-12-07): rebuilt hourly in the :37 slot; published only when RECORD_PUBLISH=on.
+    ('Track record', 'prediction-contest', 'record.yml', EVERY_DAY, range(0, 24), range(30, 45)),
     # 🏈 Fantasy football (added 2026-12-06): every slot 7 AM-10 PM so inactive alerts land within ~15 min of the news;
     # each run exits in seconds unless the Tuesday board or a kickoff window is due.
     ('Fantasy football', 'prediction-contest', 'fantasy.yml', EVERY_DAY, range(7, 23), range(0, 60)),

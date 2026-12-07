@@ -1,0 +1,33 @@
+name: Track record
+# 📒 Public track record page (record.py): every Kalshi pick and posted 🎓 graduate signal with its result. Started hourly
+# by the starter. It is always built (Whisk3y reads the numbers from the log), but only published to GitHub Pages
+# (https://whiskeyginger.github.io/prediction-contest/) when the repo variable RECORD_PUBLISH is "on". Until then it
+# stays offline, as the owner chose.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write   # only to push the page to the gh-pages branch when publishing
+concurrency:
+  group: record
+  cancel-in-progress: false
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the page
+        env:
+          STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: python3 record.py
+      - name: Publish to GitHub Pages
+        if: vars.RECORD_PUBLISH == 'on'
+        run: |
+          cd site
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          touch .nojekyll
+          git add -A && git commit -q -m "Track record $(date -u +%FT%H:%MZ)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
