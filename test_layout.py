@@ -94,19 +94,18 @@ class ProvenCreators(unittest.TestCase):
         self.assertIn(('move', 'pc', '🏅┃proven-creators', self.CRYPTO), steps)
         self.assertFalse(any(s[0] == 'keep_private' for s in steps))   # already locked on its own
 
-    def test_stays_private_when_only_its_section_was(self):
-        g = self.guild(False)
+    def test_made_public_read_only(self):
+        g = self.guild(True)
+        g[1]['parent_id'] = self.CRYPTO        # already moved
         steps = L.plan(g, L.full_layout(g, 'g'), 'g')
-        kinds = [s[0] for s in steps if s[1] == 'pc']
-        self.assertEqual(kinds, ['keep_private', 'move'])
+        self.assertEqual([s for s in steps if s[1] == 'pc'], [('lock', 'pc', '🏅┃proven-creators')])
         calls = []
-        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n%d' % len(calls)}, 'g', g, steps, 'bot', 'g', L.full_layout(g, 'g'))
-        lock = [c for c in calls if c[1] == '/channels/pc'][0][2]['permission_overwrites']
-        self.assertEqual(lock[0], {'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)})
-        order = [c for c in calls if c[0] == 'PATCH' and c[1] == '/guilds/g/channels'][0][2]
-        self.assertIn({'id': 'pc', 'position': 3, 'parent_id': self.CRYPTO, 'lock_permissions': False}, order)
-        self.assertLess(calls.index(next(c for c in calls if c[1] == '/channels/pc')),
-                        calls.index(next(c for c in calls if c[0] == 'PATCH' and c[1] == '/guilds/g/channels')))   # locked before it moves
+        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n%d' % len(calls)}, 'g', g, steps, 'bot', 'g',
+                L.full_layout(g, 'g'), {'proven-creators'})
+        ow = [c for c in calls if c[1] == '/channels/pc'][0][2]['permission_overwrites']
+        self.assertEqual(ow, [{'id': 'g', 'type': 0, 'allow': str(L.READ_ONLY_ALLOW), 'deny': str(L.SEND)}])
+        g[1]['permission_overwrites'] = ow
+        self.assertEqual([s for s in L.plan(g, L.full_layout(g, 'g'), 'g') if s[1] == 'pc'], [])   # second run: nothing
 
     def test_never_created(self):
         steps = L.plan([], None, None)
