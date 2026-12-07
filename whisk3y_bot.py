@@ -412,6 +412,12 @@ def tick(api, ch, me, owner, ctx, state):
                            else '👌 Skipping %s.') % nums, ref=msg['id'])
             continue
         if not text:
+            if not (msg.get('attachments') or msg.get('embeds') or msg.get('sticker_items')) and not state.get('intent_notice'):
+                state['intent_notice'] = True
+                log('owner message arrived empty: Message Content Intent is off for the Whisk3y bot')
+                post(api, ch, '👋 I can see you wrote something, but Discord hides the text from me. One-time fix (30 seconds): '
+                              'discord.com/developers/applications → **Whisk3y** → **Bot** → turn on **Message Content Intent** → '
+                              '**Save Changes**. Then write to me again.', ref=msg['id'])
             continue
         if not ctx.key:
             post(api, ch, '🧠 My AI brain isn\'t connected (ANTHROPIC_API_KEY is missing).', ref=msg['id'])
