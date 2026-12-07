@@ -284,10 +284,13 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
             except RuntimeError as e:
                 if '403' not in str(e):
                     raise
-                # The bot can only grant permissions it has itself; without Add Reactions, lock without it.
-                ow[0]['allow'] = str(READ_ONLY_ALLOW & ~(1 << 6))
-                api('PATCH', '/channels/%s' % s[1], {'permission_overwrites': ow})
-                print('locked', s[2], '(read-only for members; reactions not granted: the bot lacks Add Reactions)')
+                # Discord refused setting them by hand (the bot can only grant what it holds there). Moving the channel
+                # into its section with "sync permissions" copies the section's own read-only rules instead.
+                cat = next((cid for cid, _, chans in layout for chid, _ in chans if chid == s[1]), None)
+                if not cat:
+                    raise
+                api('PATCH', '/channels/%s' % s[1], {'parent_id': cat, 'lock_permissions': True})
+                print('locked', s[2], '(read-only for members, synced to its section)')
     # Order: categories top to bottom, channels inside each, moving any channel into its section (permissions kept).
     positions = []
     for i, (cat_id, cat_name, chans) in enumerate(layout):
