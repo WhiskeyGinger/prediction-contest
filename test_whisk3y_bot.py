@@ -106,6 +106,11 @@ class Talk(unittest.TestCase):
         self.assertEqual(ctx.asked, [])
         self.assertIn('#1, #3', posts[0])
 
+    def test_hidden_text_gets_a_one_time_hint(self):
+        posts, ctx, state = self.run_msg('', [])
+        self.assertIn('Message Content Intent', posts[0])
+        self.assertEqual(ctx.asked, [])
+
     def test_queue_job_and_restart(self):
         posts, ctx, _ = self.run_msg('fix the lottery card and restart free games',
                                      [use('queue_job', description='fix the lottery card'), use('restart', workflow='free games'), text('Queued and started.')])
