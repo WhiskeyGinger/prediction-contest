@@ -328,10 +328,20 @@ def real_link(link):
 
 
 def outlet(item):
+    """One key per outlet, whether we saw its domain (fantasypros.com) or its name in Google News (FantasyPros)."""
     host = urllib.parse.urlparse(item['link']).netloc.lower()
     if 'news.google.' in host or 'bing.com' in host:
-        return (item.get('source') or host).lower()
-    return re.sub(r'^(www|m|amp|football|sports)\.', '', host)
+        return re.sub(r'[^a-z0-9]', '', (item.get('source') or host).lower())
+    parts = [x for x in host.split('.') if x not in ('www', 'm', 'amp', 'football', 'sports', 'com', 'net', 'org', 'co', 'uk')]
+    return parts[-1] if parts else host
+
+
+def merge_outlets(cols):
+    """'yahoosports' and 'yahoo' are the same outlet: a key that starts with a shorter key becomes that key."""
+    keys = sorted({c['outlet'] for c in cols}, key=len)
+    for c in cols:
+        c['outlet'] = next((k for k in keys if len(k) >= 3 and c['outlet'].startswith(k)), c['outlet'])
+    return cols
 
 
 def find_columns(week, now, get=fetch, log=print):
@@ -478,7 +488,8 @@ def reason(r, n_outlets):
                 bits.append('targets ' + ' → '.join(map(str, t['targets_list'])))
         if r['pos'] in ('RB', 'QB') and t['carries'] >= 5:
             bits.append('%d carries last week' % t['carries'])
-        bits.append('%.1f pts last week' % t['ppr'])
+        if t['ppr'] > 0:
+            bits.append('%.1f pts last week' % t['ppr'])
     if r['fills_in']:
         bits.append('fills in for %s (out)' % r['fills_in'])
     if r['sched'] and r['sched']['avg'] and r['sched']['avg'] <= 10:
@@ -648,7 +659,7 @@ def build_boards(now, season, gs, stats, snaps, week, log=print, get_j=get_json,
         problems.append('ESPN roster %% (%s)' % type(e).__name__)
     cols, feeds_ok, feeds = find_columns(week, now, get_raw, log)
     cols.sort(key=lambda c: 'news.google.' in c['link'])                 # real article links first
-    cols = [read_column(c, get_raw) for c in cols[:MAX_ARTICLES]]
+    cols = merge_outlets([read_column(c, get_raw) for c in cols[:MAX_ARTICLES]])
     outlets = sorted({c['outlet'] for c in cols})
     names = {k[0] for k in use} | {norm(q.get('full_name')) for q in players.values() if q.get('full_name')}
     ment = mentions(cols, names)

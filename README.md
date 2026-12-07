@@ -139,3 +139,18 @@ It never pays or buys anything and sends no email you haven't approved. Logins y
 Claude key) are saved as encrypted GitHub secrets (needs `SECRETS_TOKEN` or `STARTER_TOKEN` with Secrets: write) and your
 message is deleted. Nothing personal lives in this public repo or its logs: your lists are in a JSON file attached to
 the assistant's memory message inside the private channel. Optional variable `ASSISTANT_MODEL` (default `claude-sonnet-5-5`).
+
+## 🏈 Fantasy football (private, #🏈┃fantasy-football)
+`fantasy.py`, workflow **Fantasy football** (`fantasy.yml`), started every 15 minutes 7 AM–10 PM by the starter. Not
+tied to any league: what the experts and the crowd say, checked against real usage. All free, no keys, no Odds API credits.
+- **🏈 Waiver board** (Tuesday from 9 AM, once per NFL week): top 8 pickups ranked by how many outlets' waiver columns
+  name them (found through Bing News, Google News and fantasy sites' feeds; only names are counted), Sleeper's
+  most-added list, ESPN's roster % and its change, and usage from nflverse (snaps, targets, carries). Players rostered
+  in 60%+ of ESPN leagues are never listed. Each pick gets a plain reason ("fills in for X (out)", "snaps 41% → 78%").
+  **🔍 Under the radar**: usage jumping while few experts mention him yet.
+- **🗓️ Fantasy playoff schedules** (with the board, until the fantasy final): easiest/toughest matchups by position for
+  the playoff weeks (repo variable `FANTASY_PLAYOFF_WEEKS`, default 15,16,17), from points each defense has allowed.
+- **🚨 Inactive alerts** (every game day, from 2 hours before each kickoff): fantasy-relevant players newly ruled
+  Out/Doubtful with who's next up, plus game-time decisions in the first post of each kickoff slot.
+- Modes (Actions → Fantasy football → Run workflow): `run` (default), `preview` (prints, posts nothing), `now` (post
+  both boards now). Posts through `DISCORD_FANTASY_WEBHOOK` if set, otherwise the bot uses the channel's own webhook.

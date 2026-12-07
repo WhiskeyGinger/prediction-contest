@@ -50,6 +50,13 @@ class Basics(unittest.TestCase):
         self.assertEqual(F.rss_items(xml)[0]['link'], 'https://a.com/x')
         self.assertEqual(F.rss_items(xml)[0]['date'], 'Mon, 07 Dec 2026 12:00:00 GMT')
 
+    def test_outlet_names_and_domains_merge(self):
+        cols = [{'outlet': F.outlet({'link': 'https://www.fantasypros.com/2026/12/x'})},
+                {'outlet': F.outlet({'link': 'https://news.google.com/rss/articles/x', 'source': 'FantasyPros'})},
+                {'outlet': F.outlet({'link': 'https://sports.yahoo.com/x'})},
+                {'outlet': F.outlet({'link': 'https://news.google.com/rss/articles/y', 'source': 'Yahoo Sports'})}]
+        self.assertEqual(sorted({c['outlet'] for c in F.merge_outlets(cols)}), ['fantasypros', 'yahoo'])
+
     def test_each_outlet_counts_once(self):
         cols = [{'outlet': 'a.com', 'text': 'Add Josh Downs now. Josh Downs again.'},
                 {'outlet': 'a.com', 'text': 'Josh Downs'}, {'outlet': 'b.com', 'text': 'Josh Downs, Max Klare'}]
