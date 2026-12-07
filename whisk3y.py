@@ -1,0 +1,196 @@
+"""🥃 Whisk3y: the bot-side tools of the owner's server assistant (the "Whisk3y" scheduled checks run by Claude).
+
+ACTION=peek    CHANNELS="graduates, rug-wallets"  LIMIT=10   print the latest posts of PUBLIC channels as members see them
+               (text, embed titles and fields, buttons). Private channels are refused: this repo's logs are public.
+ACTION=post    TEXT="..."  ITEMS='["Make #sharp-bettors private", ...]'   post Whisk3y's report in #my-assistant (only the
+               owner sees it). Items are numbered; the owner replies "do 2" / "do 1,3" / "do all" / "skip 2".
+ACTION=inbox   print ONLY the owner's Whisk3y replies (do/skip + numbers) since the latest report, and which numbers
+               Whisk3y already confirmed. Nothing else from the private channel is printed.
+ACTION=done    TEXT="✅ #2 done: #sharp-bettors is now private"   post a short confirmation in #my-assistant.
+"""
+import json
+import os
+import re
+import sys
+
+from contest import Discord
+from health import norm_channel
+
+NAME = '🥃 Whisk3y'
+MARK = 'Whisk3y report'            # footer text that marks a report
+GOLD = 0xD4A017
+PRIVATE_VIEW = 1 << 10
+CMD = re.compile(r'^\s*(?:<@!?\d+>\s*)?(do|skip)\s+((?:all)|#?\d+(?:\s*(?:,|and|&|\s)\s*#?\d+)*)\s*[.!]*\s*$', re.I)
+DONE = re.compile(r'#(\d+)')
+
+
+def parse_cmd(text):
+    """'do 1, #3' -> ('do', [1, 3]); 'do all' -> ('do', 'all'); anything else -> None."""
+    m = CMD.match(text or '')
+    if not m:
+        return None
+    verb = m.group(1).lower()
+    nums = m.group(2)
+    if nums.lower() == 'all':
+        return verb, 'all'
+    return verb, sorted({int(n) for n in re.findall(r'\d+', nums)})
+
+
+def guild(api):
+    gid = api('GET', '/users/@me/guilds')[0]['id']
+    return gid, api('GET', '/guilds/%s/channels' % gid)
+
+
+def is_private(c, gid, chans):
+    def hidden(x):
+        return any(o.get('id') == gid and int(o.get('deny') or 0) & PRIVATE_VIEW for o in x.get('permission_overwrites') or [])
+    parent = next((p for p in chans if p['id'] == c.get('parent_id')), None)
+    return hidden(c) or (parent is not None and hidden(parent) and not c.get('permission_overwrites'))
+
+
+def find(chans, name):
+    key = norm_channel(name)
+    hits = [c for c in chans if c.get('type') in (0, 5) and norm_channel(c['name']) == key]
+    return hits[0] if len(hits) == 1 else None
+
+
+def show(m):
+    """One message as plain lines: who, when, text, embeds, buttons."""
+    who = (m.get('author') or {}).get('username', '?') + (' (bot)' if (m.get('author') or {}).get('bot') else '')
+    out = ['— %s · %s%s' % (m.get('timestamp', '')[:16].replace('T', ' '), who, ' · edited' if m.get('edited_timestamp') else '')]
+    if m.get('content'):
+        out.append('  ' + m['content'][:600].replace('\n', '\n  '))
+    for e in m.get('embeds') or []:
+        out.append('  [embed] %s' % (e.get('title') or e.get('author', {}).get('name') or '(no title)'))
+        if e.get('description'):
+            out.append('    ' + e['description'][:300].replace('\n', '\n    '))
+        for f in e.get('fields') or []:
+            out.append('    • %s: %s' % (f.get('name', ''), (f.get('value') or '')[:160].replace('\n', ' / ')))
+        if e.get('image') or e.get('thumbnail'):
+            out.append('    (picture: %s)' % ('image' if e.get('image') else 'thumbnail'))
+    for row in m.get('components') or []:
+        for b in row.get('components') or []:
+            out.append('  [button] %s → %s' % (b.get('label') or b.get('emoji', {}).get('name', '?'), b.get('url') or b.get('custom_id') or '-'))
+    if m.get('attachments'):
+        out.append('  (%d attachment%s)' % (len(m['attachments']), '' if len(m['attachments']) == 1 else 's'))
+    if not (m.get('content') or m.get('embeds') or m.get('components') or m.get('attachments')):
+        out.append('  (empty: if every post looks empty, Message Content Intent is off)')
+    return out
+
+
+def peek(api, names, limit):
+    gid, chans = guild(api)
+    for n in names:
+        c = find(chans, n)
+        if not c:
+            print('#%s: no single channel by that name' % n)
+            continue
+        if is_private(c, gid, chans):
+            print('#%s: private channel, not shown (this repo\'s logs are public)' % c['name'])
+            continue
+        msgs = api('GET', '/channels/%s/messages?limit=%d' % (c['id'], limit)) or []
+        print('\n=== #%s (%d latest, newest first) ===' % (c['name'], len(msgs)))
+        for m in msgs:
+            print('\n'.join(show(m)))
+    return 0
+
+
+def assistant_channel(api):
+    gid, chans = guild(api)
+    c = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'my-assistant'), None)
+    if not c:
+        raise RuntimeError('#my-assistant not found')
+    return c
+
+
+def report_embed(text, items):
+    fields = [{'name': 'Need your OK', 'value': '\n'.join('**#%d** %s' % (i + 1, t[:180]) for i, t in enumerate(items))[:1024],
+               'inline': False}] if items else []
+    if items:
+        fields.append({'name': 'How to answer', 'value': 'Reply here: `do 2`, `do 1,3`, `do all` or `skip 2`. '
+                       'I pick it up within 2 hours and confirm here.', 'inline': False})
+    return {'author': {'name': NAME}, 'color': GOLD, 'description': text[:4000], 'fields': fields,
+            'footer': {'text': MARK}}
+
+
+def post_report(api, text, items, owner=''):
+    c = assistant_channel(api)
+    body = {'embeds': [report_embed(text, items)], 'allowed_mentions': {'users': [owner]} if owner else {'parse': []}}
+    if owner and items:
+        body['content'] = '<@%s> Whisk3y needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
+    api('POST', '/channels/%s/messages' % c['id'], body)
+    print('report posted (%d items)' % len(items))
+    return 0
+
+
+def is_report(m, bot_id):
+    return (m.get('author') or {}).get('id') == bot_id and any((e.get('footer') or {}).get('text') == MARK for e in m.get('embeds') or [])
+
+
+def inbox(api, owner):
+    """The owner's do/skip replies since the latest report, and the numbers already confirmed. Prints nothing else."""
+    c = assistant_channel(api)
+    bot_id = api('GET', '/users/@me')['id']
+    msgs = sorted(api('GET', '/channels/%s/messages?limit=100' % c['id']) or [], key=lambda m: int(m['id']))
+    start = max((i for i, m in enumerate(msgs) if is_report(m, bot_id)), default=None)
+    if start is None:
+        print('INBOX_JSON ' + json.dumps({'report': None, 'do': [], 'skip': [], 'confirmed': []}))
+        return 0
+    rep = msgs[start]['embeds'][0]
+    items = [line for f in rep.get('fields') or [] if f.get('name') == 'Need your OK' for line in f['value'].split('\n')]
+    n_items = len(items)
+    do, skip, confirmed = set(), set(), set()
+    for m in msgs[start + 1:]:
+        a = (m.get('author') or {}).get('id')
+        text = m.get('content') or ''
+        if a == owner:
+            cmd = parse_cmd(text)
+            if cmd:
+                nums = set(range(1, n_items + 1)) if cmd[1] == 'all' else {n for n in cmd[1] if 1 <= n <= n_items}
+                (do if cmd[0] == 'do' else skip).update(nums)
+                (skip if cmd[0] == 'do' else do).difference_update(nums)
+        elif a == bot_id and text.startswith('✅'):
+            confirmed.update(int(n) for n in DONE.findall(text))
+    print('INBOX_JSON ' + json.dumps({'report': msgs[start]['timestamp'], 'items': items, 'do': sorted(do - confirmed),
+                                      'skip': sorted(skip), 'confirmed': sorted(confirmed)}, ensure_ascii=False))
+    return 0
+
+
+def done(api, text):
+    c = assistant_channel(api)
+    text = text if text.startswith('✅') else '✅ ' + text
+    api('POST', '/channels/%s/messages' % c['id'], {'content': text[:1900], 'allowed_mentions': {'parse': []}})
+    print('confirmation posted')
+    return 0
+
+
+def main(env=os.environ, api=None):
+    if not env.get('DISCORD_BOT_TOKEN'):
+        print('DISCORD_BOT_TOKEN is missing.')
+        return 1
+    api = api or Discord(env['DISCORD_BOT_TOKEN'])
+    action = (env.get('ACTION') or '').strip().lower()
+    owner = (env.get('OWNER_ID') or '').strip()
+    if action == 'peek':
+        names = [n.strip() for n in (env.get('CHANNELS') or '').split(',') if n.strip()]
+        return peek(api, names, max(1, min(int(env.get('LIMIT') or 10), 50)))
+    if action == 'post':
+        items = json.loads(env.get('ITEMS') or '[]')
+        return post_report(api, env.get('TEXT') or '', [str(i) for i in items][:15], owner)
+    if action == 'inbox':
+        if not owner:
+            print('Set the STATUS_PING_USER_ID variable (the owner\'s Discord user id).')
+            return 1
+        return inbox(api, owner)
+    if action == 'done':
+        return done(api, env.get('TEXT') or '')
+    print('ACTION must be peek, post, inbox or done.')
+    return 1
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except RuntimeError as e:
+        print('Stopped: %s' % str(e)[:300])
+        sys.exit(1)

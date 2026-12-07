@@ -35,6 +35,7 @@ from zoneinfo import ZoneInfo
 import assistant_cal
 import assistant_mail
 from health import norm_channel
+from whisk3y import parse_cmd as whisk3y_cmd
 
 API = 'https://discord.com/api/v10'
 UA = 'DiscordBot (https://github.com/WhiskeyGinger/prediction-contest, 1.0)'
@@ -1117,6 +1118,13 @@ def handle(api, ch, owner, state, msg, ctx, now):
     found = pasted_secrets(text)
     if found:
         handle_secrets(api, ch, msg, found, ctx); return          # never sent to the AI or kept in history
+    w = None if imgs else whisk3y_cmd(text)
+    if w:                                                         # "do 2" / "skip 2": an answer to Whisk3y's report
+        nums = 'everything' if w[1] == 'all' else ', '.join('#%d' % n for n in w[1])
+        post(api, ch, ('👍 Got it: Whisk3y will do %s on its next check (within 2 hours) and confirm here.' if w[0] == 'do'
+                       else '👌 Got it: Whisk3y will skip %s.') % nums,
+             message_reference={'message_id': msg['id'], 'fail_if_not_exists': False})
+        return
     if not imgs and approval(api, ch, state, ctx, re.sub(r'<@!?\d+>', '', text), now):
         return                                                    # approving/cancelling a draft is decided here, never by the AI
     text = re.sub(r'<@!?\d+>', '', text).strip()
