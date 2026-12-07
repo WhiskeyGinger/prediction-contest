@@ -117,7 +117,14 @@ def main(env=os.environ, api=None):
         return 1
     if action == 'join-option':
         board = api('GET', '/guilds/%s/onboarding' % gid)
-        body, msg = join_option(board, api('GET', '/guilds/%s/roles' % gid), steps[0][1], steps[0][2],
+        roles = api('GET', '/guilds/%s/roles' % gid)
+        if not any(role_key(r['name']) == role_key(env.get('ROLE', '')) for r in roles) and env.get('ROLE', '').strip():
+            print('Role %s does not exist yet: %s' % (env['ROLE'], 'creating it (mentionable, no permissions)' if mode == 'apply' else 'apply will create it'))
+            if mode == 'apply':
+                roles.append(api('POST', '/guilds/%s/roles' % gid, {'name': env['ROLE'].strip(), 'mentionable': True, 'permissions': '0'}))
+            else:
+                roles.append({'id': '(new)', 'name': env['ROLE']})
+        body, msg = join_option(board, roles, steps[0][1], steps[0][2],
                                 env.get('ROLE', ''), env.get('TEXT', ''), env.get('PROMPT') or 'What are you here for?')
         print('Plan:\n  %s' % msg)
         if body is None:

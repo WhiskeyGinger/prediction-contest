@@ -47,7 +47,8 @@ LAYOUT = [
     ('1575912951620046935', '━━ 🏈 SPORTS ━━', [
         ('1576112997120876635', '⏱️┃crunch-time'),
         ('1576591286654337075', '📺┃live-scores'),
-        ('1575913165261119538', '🏆┃pick’em-contest')]),
+        ('1575913165261119538', '🏆┃pick’em-contest'),
+        ('1579287203970949302', '🏈┃fantasy-football')]),   # public from 2026-12-07 (read-only, 🔔 Fantasy Football role)
     (None, '━━ 🎁 FREEBIES ━━', [
         ('1575707467101241384', '🎮┃free-games'),
         ('1575711604778205324', '🎰┃lottery-value')]),
@@ -73,7 +74,7 @@ PRIVATE_SECTIONS = [
 ]
 PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 # Public channels that must be read-only for members (they can view, read history and react, not type).
-READ_ONLY = {'1578611799551377459', '1578908549679939625'}
+READ_ONLY = {'1578611799551377459', '1578908549679939625', '1579287203970949302'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'

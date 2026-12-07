@@ -140,7 +140,7 @@ Claude key) are saved as encrypted GitHub secrets (needs `SECRETS_TOKEN` or `STA
 message is deleted. Nothing personal lives in this public repo or its logs: your lists are in a JSON file attached to
 the assistant's memory message inside the private channel. Optional variable `ASSISTANT_MODEL` (default `claude-sonnet-5-5`).
 
-## 🏈 Fantasy football (private, #🏈┃fantasy-football)
+## 🏈 Fantasy football (#🏈┃fantasy-football, 🏈 SPORTS, read-only for members)
 `fantasy.py`, workflow **Fantasy football** (`fantasy.yml`), started every 15 minutes 7 AM–10 PM by the starter. Not
 tied to any league: what the experts and the crowd say, checked against real usage. All free, no keys, no Odds API credits.
 - **🏈 Waiver board** (Tuesday from 9 AM, once per NFL week): top 8 pickups ranked by how many outlets' waiver columns
@@ -154,7 +154,7 @@ tied to any league: what the experts and the crowd say, checked against real usa
   Out/Doubtful with who's next up, plus game-time decisions in the first post of each kickoff slot.
 - **Picture cards** (house style) on the waiver board and inactive alerts (`DISCORD_PICK_IMAGES`, default on; falls back to
   text), and both ping the **🔔 Fantasy Football** role. The bot creates that role once (mentionable) and gives it to
-  the owner; when the channel goes public, add the role to Server Settings → Onboarding so members can pick it.
+  the owner; it's also a choice in the join menu (🏈 Fantasy football) so members can pick it.
   `FANTASY_ROLE_ID` (repo variable) pings a different role instead.
 - Modes (Actions → Fantasy football → Run workflow): `run` (default), `preview` (prints, posts nothing), `now` (post
   both boards now). Posts through `DISCORD_FANTASY_WEBHOOK` if set, otherwise the bot uses the channel's own webhook.

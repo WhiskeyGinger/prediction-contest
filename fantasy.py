@@ -1,4 +1,4 @@
-"""🏈 Fantasy football board (workflow fantasy.yml, private channel #🏈┃fantasy-football).
+"""🏈 Fantasy football board (workflow fantasy.yml, members' channel #🏈┃fantasy-football in 🏈 SPORTS).
 
 Not tied to anyone's league: it pulls together what the experts and the crowd are saying, and checks it against how
 players are actually being used. Three posts:
