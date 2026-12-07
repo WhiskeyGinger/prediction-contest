@@ -114,6 +114,19 @@ class ProvenCreators(unittest.TestCase):
         self.assertFalse(any(s[0] == 'create_channel' and 'proven' in s[2] for s in steps))
 
 
+class Only(unittest.TestCase):
+    def test_only_touches_named_channel(self):
+        steps = [('move', 'pc', '🏅┃proven-creators', 'cr'), ('move', 'ff', '🏈┃fantasy-football', 'lab'),
+                 ('create_category', 'X'), ('delete', 'd', 'system-status', 'why')]
+        self.assertEqual(L.only_steps(steps, {'proven-creators'}), [steps[0]])
+        g = ProvenCreators().guild(True)
+        calls = []
+        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n'}, 'g', g, [steps[0]], 'bot', 'g',
+                L.full_layout(g, 'g'), {'proven-creators'})
+        self.assertEqual([c for c in calls if c[0] == 'PATCH'][0][2],
+                         [{'id': 'pc', 'position': 3, 'parent_id': ProvenCreators.CRYPTO, 'lock_permissions': False}])
+
+
 class Lab(unittest.TestCase):
     def priv(self, cid, name, parent='p1'):
         return {'id': cid, 'name': name, 'type': 0, 'parent_id': parent,
