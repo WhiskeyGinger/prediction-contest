@@ -1185,6 +1185,8 @@ def main(env=os.environ, api=None, clock=lambda: dt.datetime.now(CT), sleep=time
     api = api or Discord(token)
     bot_id = api('GET', '/users/@me')['id']
     ch, owner, mid, state = ensure_channel(api, (env.get('OWNER_ID') or '').strip(), bot_id, ctx.fetch)
+    import ping
+    api = ping.wrap(api, [ch['id']], owner, env)   # 🔔 every new post in #my-assistant @mentions you
     log('Assistant on: AI %s, calendar %s, Gmail %s; %d to-dos, %d reminders, %d dates, %d packages.' % (
         'on' if ctx.key else 'OFF', 'on' if ctx.ics else 'off', 'on' if all(ctx.gmail) else 'off',
         len(state['todos']), len(state['reminders']), len(state['dates']), len(state['packages'])))

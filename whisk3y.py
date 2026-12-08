@@ -119,8 +119,9 @@ def report_embed(text, items):
 def post_report(api, text, items, owner=''):
     c = report_channel(api)
     body = {'embeds': [report_embed(text, items)], 'allowed_mentions': {'users': [owner]} if owner else {'parse': []}}
-    if owner and items:
-        body['content'] = '<@%s> Whisk3y needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
+    if owner:                                      # 🔔 always @mention the owner, OK needed or not
+        body['content'] = ('<@%s> Whisk3y needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
+                           if items else '<@%s> 🥃 Whisk3y\'s report is in.' % owner)
     api('POST', '/channels/%s/messages' % c['id'], body)
     print('report posted (%d items)' % len(items))
     return 0
@@ -191,10 +192,13 @@ def open_jobs(msgs, bot_id):
     return [{'job': n, 'text': t} for n, t in sorted(jobs.items()) if n not in closed]
 
 
-def done(api, text):
+def done(api, text, owner=''):
     c = report_channel(api)
     text = text if text.startswith('✅') else '✅ ' + text
-    api('POST', '/channels/%s/messages' % c['id'], {'content': text[:1900], 'allowed_mentions': {'parse': []}})
+    body = {'content': text[:1900], 'allowed_mentions': {'parse': []}}
+    if owner:                                      # 🔔 @mention the owner
+        body = {'content': '<@%s> %s' % (owner, text[:1900]), 'allowed_mentions': {'users': [owner]}}
+    api('POST', '/channels/%s/messages' % c['id'], body)
     print('confirmation posted')
     return 0
 
@@ -214,13 +218,13 @@ def main(env=os.environ, api=None):
     if action == 'post':
         items = json.loads(env.get('ITEMS') or '[]')
         return post_report(api, env.get('TEXT') or '', [str(i) for i in items][:15], owner)
+    if action in ('inbox', 'done') and not owner:  # no STATUS_PING_USER_ID variable: the server owner is the owner
+        gid0 = api('GET', '/users/@me/guilds')[0]['id']
+        owner = str(api('GET', '/guilds/%s' % gid0).get('owner_id') or '')
     if action == 'inbox':
-        if not owner:                              # no STATUS_PING_USER_ID variable: the server owner is the owner
-            gid0 = api('GET', '/users/@me/guilds')[0]['id']
-            owner = str(api('GET', '/guilds/%s' % gid0).get('owner_id') or '')
         return inbox(api, owner)
     if action == 'done':
-        return done(api, env.get('TEXT') or '')
+        return done(api, env.get('TEXT') or '', '' if (env.get('OWNER_PINGS') or '').strip().lower() == 'off' else owner)
     print('ACTION must be peek, post, inbox or done.')
     return 1
 

@@ -24,6 +24,7 @@ jobs:
           STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          OWNER_PINGS: ${{ vars.OWNER_PINGS }}
           WHISK3Y_MODEL: ${{ vars.WHISK3Y_MODEL }}
           ASK_DAILY_MAX: ${{ vars.ASK_DAILY_MAX }}
           RUN_MINUTES: '13.5'
