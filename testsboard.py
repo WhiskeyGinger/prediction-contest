@@ -78,7 +78,7 @@ def lab_lines(rep, label):
 def meme_lines(s, mitch, cult):
     posted = [board(s.get('graduate_scoreboard'), '🎓 Graduates (posted to members)', '🟢'),
               board(s.get('scoreboard'), '🐸 Radar (your private alerts)', '🟢')]
-    practice = [board(s.get('graduate_practice_v2_scoreboard'), '🎓 Near-miss graduates (score 55–69)', '🧪'),
+    practice = [board(s.get('graduate_practice_v2_scoreboard'), '🎓 Overnight graduates (same rules, not posted)', '🧪'),
                 board(s.get('practice_v2_scoreboard'), '🐸 Radar near misses', '🧪'),
                 board(s.get('creator_practice_scoreboard'), '🏅 Proven creators', '🧪'),
                 board((mitch or {}).get('scoreboard'), "🔭 Mitch's", '🧪'),
