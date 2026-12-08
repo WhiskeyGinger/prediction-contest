@@ -34,6 +34,7 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           WHISK3Y_BOT_TOKEN: ${{ secrets.WHISK3Y_BOT_TOKEN }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          OWNER_PINGS: ${{ vars.OWNER_PINGS }}
           ACTION: ${{ inputs.action }}
           CHANNELS: ${{ inputs.channels }}
           LIMIT: ${{ inputs.limit }}

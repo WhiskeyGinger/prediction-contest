@@ -26,6 +26,7 @@ import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
+import ping
 import whisk3y as W
 from assistant import WEB_SEARCH, ask_claude, chunks
 from contest import Discord
@@ -552,6 +553,7 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
     except RuntimeError as e:
         log('Could not find or make the channel: %s' % str(e)[:200])
         return 1
+    api = ping.wrap(api, [ch['id']], owner, env)   # 🔔 every new post in #whisk3y @mentions the owner
     try:
         latest = api('GET', '/channels/%s/messages?limit=30' % ch['id']) or []
     except RuntimeError as e:
