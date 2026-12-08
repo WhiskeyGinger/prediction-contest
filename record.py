@@ -228,6 +228,20 @@ def main(env=os.environ, out=Path('site')):
     summary = {'updated': now.isoformat(), 'kalshi_live': stats(live_k), 'meme_current': stats(cur_m), 'retired': stats(retired)}
     (out / 'record.json').write_text(json.dumps(dict(summary, picks=kalshi + meme), default=str))
     print('RECORD_JSON ' + json.dumps(summary))
+    bot = (env.get('DISCORD_BOT_TOKEN') or '').strip()
+    if bot:                                            # 🧪 All tests board in the private 🧪┃strategy-testing-lab channel
+        try:
+            import testsboard as TB
+            from contest import Discord
+            kj = lambda name: json.loads(gh_raw(token, 'Kalshi-Formula-6', name, 'research-data'))
+            def safe_kj(name):
+                try:
+                    return kj(name)
+                except (urllib.error.URLError, ValueError, OSError):
+                    return {}
+            print('tests board:', TB.post(Discord(bot), TB.embeds(*TB.gather(get, safe_kj), now.isoformat())))
+        except RuntimeError as e:
+            print('tests board not updated: %s' % str(e)[:150])
     return 0
 
 
