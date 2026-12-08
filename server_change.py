@@ -123,6 +123,9 @@ def main(env=os.environ, api=None):
         api('PATCH', '/guilds/%s/roles/%s' % (gid, gid), {'permissions': str(perms | 1)})
         print('Done: members can now create invite links.')
         return 0
+    if action == 'lab-pins':                           # 📌 strategy cards pinned in the 🧪 TEST LAB channels (lab_pins.py)
+        import lab_pins
+        return lab_pins.run(api, gid, chans, mode)
     if action == 'protect':                            # 🛡️ AutoMod rules (protect.py); no channel names needed
         import protect
         return protect.run(api, gid, chans, mode, norm_channel)
