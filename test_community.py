@@ -338,6 +338,35 @@ class League(unittest.TestCase):
         self.assertIsNone(k.league_command('m1', 'what is the league?'))
 
 
+class EmptyChannels(unittest.TestCase):
+    def test_empty_league_gets_a_how_to_play_board_once(self):
+        main = Api(MAIN, {('POST', '/channels/lg/messages'): {'id': 'b1'}})
+        k = kit(main)
+        k.league_ch = {'id': 'lg'}
+        k._ledgers = (NOW, ([], []))
+        k.league_board()
+        k.last_board = 0
+        k.league_board()
+        posts = [c for c in main.calls if c[1].startswith('/channels/lg/messages')]
+        self.assertEqual(len(posts), 1)
+        self.assertIn('No players yet', posts[0][2]['embeds'][0]['description'])
+
+    def test_first_lesson_right_away_then_sundays(self):
+        tuesday = dt.datetime(2026, 12, 8, 14, 0, tzinfo=C.CT).timestamp()
+        main = Api(MAIN)
+        k = kit(main)
+        k.learn_ch = {'id': 'ln'}
+        k.clock = lambda: tuesday
+        k.lesson(); k.lesson()
+        k.clock = lambda: tuesday + 5 * 86400                      # Sunday Dec 13, 2 PM: lesson 2
+        k.lesson()
+        k.clock = lambda: tuesday + 6 * 86400                      # Monday: nothing
+        k.lesson()
+        titles = [c[2]['embeds'][0]['title'] for c in main.calls if c[1] == '/channels/ln/messages']
+        self.assertEqual(titles, ['📚 Lesson 1 · What is Kalshi?', titles[1]])
+        self.assertIn('Lesson 2', titles[1])
+
+
 class Lessons(unittest.TestCase):
     def test_one_lesson_each_sunday_in_order(self):
         sunday = dt.datetime(2026, 12, 13, 11, 0, tzinfo=C.CT).timestamp()
