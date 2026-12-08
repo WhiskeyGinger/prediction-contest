@@ -142,6 +142,15 @@ class Judge(unittest.TestCase):
         self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(60)], dt.datetime(2026, 11, 30, 7, 0, tzinfo=C))[0], 'off')
         self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(60)], dt.datetime(2026, 11, 30, 9, 0, tzinfo=C))[0], 'bad')
 
+    def test_weekday_scanners_quiet_after_last_evening_run(self):
+        # Insider buys' last start is ~5:22 PM and Congress trades' ~5:37 PM: the 7:22 / 8:22 PM checks must not flag them.
+        mon = lambda h, m: dt.datetime(2026, 12, 7, h, m, tzinfo=C)
+        self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(2.0, now=mon(19, 22))], mon(19, 22))[0], 'off')
+        self.assertEqual(health.judge(check('🏛️ Congress trades'), [run(2.75, now=mon(20, 22))], mon(20, 22))[0], 'off')
+        # A missed 5:22 PM insider run is still caught at 6:22 PM, a missed 5:37 PM Congress run at 7:22 PM.
+        self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(2.0, now=mon(18, 22))], mon(18, 22))[0], 'bad')
+        self.assertEqual(health.judge(check('🏛️ Congress trades'), [run(3.75, now=mon(19, 22))], mon(19, 22))[0], 'bad')
+
     def test_unreadable(self):
         self.assertEqual(health.judge(check('📈 Kalshi main scan'), None, NOW)[2], 'unreadable')
 
