@@ -9,16 +9,16 @@ on:
         description: plan or apply
         default: plan
       action:
-        description: delete, rename, topic, join-option (add a join-menu choice) protect (AutoMod rules) or invites (let members make invite links)
+        description: delete, rename, topic, join-option (add a join-menu choice), pin (post + pin a bot message; title in new_name), protect (AutoMod rules) or invites (let members make invite links)
         default: delete
       channels:
         description: channel names, comma-separated (emoji prefix not needed)
         default: ''
       new_name:
-        description: new name (rename only)
+        description: new name (rename) or the pinned message's title (pin)
         default: ''
       text:
-        description: topic text (topic) or the choice's description (join-option)
+        description: topic text (topic), the choice's description (join-option) or the message (pin; \n for new lines)
         default: ''
       role:
         description: role the join-menu choice gives (join-option only)

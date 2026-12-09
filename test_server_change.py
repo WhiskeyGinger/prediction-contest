@@ -75,3 +75,41 @@ class JoinOption(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Pin(unittest.TestCase):
+    def fake(self, pins=()):
+        calls = []
+        chans = [{'id': 'K', 'type': 0, 'name': '🎯┃kalshi-picks'}, {'id': 'S', 'type': 0, 'name': '⏱️┃speed-check'}]
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path == '/users/@me/guilds': return [{'id': 'G'}]
+            if path == '/guilds/G/channels': return chans
+            if path == '/users/@me': return {'id': 'bot'}
+            if path.endswith('/pins') and method == 'GET': return list(pins)
+            if method == 'POST': return {'id': 'm1'}
+            return {}
+        return api, calls
+
+    def env(self, mode):
+        return {'DISCORD_BOT_TOKEN': 't', 'MODE': mode, 'ACTION': 'pin', 'CHANNELS': 'speed-check',
+                'NEW_NAME': '⏱️ What this channel shows', 'TEXT': 'line one\\nline two'}
+
+    def test_plan_changes_nothing(self):
+        api, calls = self.fake()
+        self.assertEqual(S.main(self.env('plan'), api), 0)
+        self.assertFalse([c for c in calls if c[0] in ('POST', 'PUT', 'PATCH')])
+
+    def test_apply_posts_and_pins(self):
+        api, calls = self.fake()
+        self.assertEqual(S.main(self.env('apply'), api), 0)
+        post = next(c for c in calls if c[0] == 'POST')
+        self.assertEqual(post[1], '/channels/S/messages')
+        self.assertEqual(post[2]['embeds'][0]['description'], 'line one\nline two')
+        self.assertIn(('PUT', '/channels/S/pins/m1', None), calls)
+
+    def test_rerun_edits_in_place(self):
+        api, calls = self.fake(pins=[{'id': 'old', 'author': {'id': 'bot'}, 'embeds': [{'title': '⏱️ What this channel shows'}]}])
+        self.assertEqual(S.main(self.env('apply'), api), 0)
+        self.assertTrue(any(c[0] == 'PATCH' and c[1] == '/channels/S/messages/old' for c in calls))
+        self.assertFalse(any(c[0] == 'POST' for c in calls))
