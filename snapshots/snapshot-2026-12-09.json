@@ -1,0 +1,2098 @@
+{
+ "guild": {
+  "name": "ODDS & ENDS",
+  "description": "Free automated alerts: insider stock buys, Congress trades, free games, lottery jackpots + weekly NFL Pick'em.",
+  "approximate_member_count": 7,
+  "approximate_presence_count": 3,
+  "verification_level": 2,
+  "explicit_content_filter": 2,
+  "default_message_notifications": 1,
+  "mfa_level": 0,
+  "premium_tier": 0,
+  "premium_subscription_count": 0,
+  "features": [
+   "GUILD_ONBOARDING_HAS_PROMPTS",
+   "GUILD_SERVER_GUIDE",
+   "GUILD_ONBOARDING",
+   "NEWS",
+   "COMMUNITY",
+   "GUILD_ONBOARDING_EVER_ENABLED",
+   "AUTO_MODERATION"
+  ],
+  "vanity_url_code": null,
+  "preferred_locale": "en-US"
+ },
+ "has_icon": true,
+ "has_banner": false,
+ "has_splash": false,
+ "system_channel": "1575721873210343495",
+ "rules_channel": "1575720547289927740",
+ "roles": [
+  {
+   "name": "👑 Owner",
+   "pos": 25,
+   "managed": false,
+   "perms": [
+    "CREATE_INVITE",
+    "VIEW",
+    "SEND",
+    "EMBED",
+    "ATTACH",
+    "HISTORY",
+    "MENTION_EVERYONE",
+    "ADD_REACTIONS",
+    "ADMIN"
+   ],
+   "color": 65496,
+   "hoist": true
+  },
+  {
+   "name": "Odds & Ends Bot",
+   "pos": 1,
+   "managed": true,
+   "perms": [
+    "VIEW",
+    "SEND",
+    "EMBED",
+    "ATTACH",
+    "HISTORY",
+    "ADMIN",
+    "MANAGE_GUILD",
+    "MANAGE_CHANNELS",
+    "MANAGE_ROLES",
+    "MANAGE_WEBHOOKS"
+   ],
+   "color": 0,
+   "hoist": false
+  },
+  {
+   "name": "DISBOARD.org",
+   "pos": 1,
+   "managed": true,
+   "perms": [
+    "CREATE_INVITE",
+    "VIEW",
+    "SEND",
+    "EMBED",
+    "MANAGE_CHANNELS"
+   ],
+   "color": 0,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Kalshi Picks",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 15844367,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Insider Buys",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 1752220,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Congress Trades",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 3447003,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Free Games",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 10181046,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Lottery",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 15277667,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Pick'em",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 15158332,
+   "hoist": false
+  },
+  {
+   "name": "Top.gg",
+   "pos": 1,
+   "managed": true,
+   "perms": [
+    "CREATE_INVITE"
+   ],
+   "color": 0,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Crunch Time",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 6323595,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Meme Alerts",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 2380657,
+   "hoist": false
+  },
+  {
+   "name": "🏆 Week 13 Champ",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 15909424,
+   "hoist": true
+  },
+  {
+   "name": "🥇 Season Leader",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 15909424,
+   "hoist": false
+  },
+  {
+   "name": "🥈 Season #2",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 13226457,
+   "hoist": false
+  },
+  {
+   "name": "🥉 Season #3",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 13470286,
+   "hoist": false
+  },
+  {
+   "name": "🔥 Hot Streak",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 16743001,
+   "hoist": false
+  },
+  {
+   "name": "🥃Whisk3y",
+   "pos": 1,
+   "managed": true,
+   "perms": [
+    "VIEW",
+    "SEND",
+    "EMBED",
+    "ATTACH",
+    "HISTORY",
+    "ADD_REACTIONS"
+   ],
+   "color": 0,
+   "hoist": false
+  },
+  {
+   "name": "🔔 Fantasy Football",
+   "pos": 1,
+   "managed": false,
+   "perms": [],
+   "color": 3113197,
+   "hoist": false
+  },
+  {
+   "name": "Readybot.io",
+   "pos": 1,
+   "managed": true,
+   "perms": [
+    "VIEW",
+    "SEND",
+    "EMBED",
+    "ATTACH",
+    "MENTION_EVERYONE",
+    "ADD_REACTIONS"
+   ],
+   "color": 0,
+   "hoist": false
+  },
+  {
+   "name": "@everyone",
+   "pos": 0,
+   "managed": false,
+   "perms": [
+    "CREATE_INVITE",
+    "POLLS"
+   ],
+   "color": 0,
+   "hoist": false
+  }
+ ],
+ "channels": [
+  {
+   "name": "━━ 🛠️ ADMIN ━━",
+   "type": "category",
+   "id": "1578507686637473924",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    },
+    {
+     "who": "Odds & Ends Bot",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": null
+  },
+  {
+   "name": "bump",
+   "type": "text",
+   "id": "1575917616105652525",
+   "category": "━━ 🛠️ ADMIN ━━",
+   "topic": "Type /bump every 2 hours to push our server to the top of Disboard. Helps the server grow!",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 5.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "system-status",
+   "type": "text",
+   "id": "1577213229455769681",
+   "category": "━━ 🛠️ ADMIN ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "system-status"
+   ]
+  },
+  {
+   "name": "system-status",
+   "type": "text",
+   "id": "1575139986360115321",
+   "category": "━━ 🛠️ ADMIN ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW",
+      "SEND",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ]
+    }
+   ],
+   "webhooks": [
+    "System status"
+   ]
+  },
+  {
+   "name": "error-log",
+   "type": "text",
+   "id": "1575140104014397550",
+   "category": "━━ 🛠️ ADMIN ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 7.5,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW",
+      "SEND",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Error log"
+   ]
+  },
+  {
+   "name": "mod-log",
+   "type": "text",
+   "id": "1575888887287521290",
+   "category": "━━ 🛠️ ADMIN ━━",
+   "topic": "Mod log: joins, leaves, bans, AutoMod alerts. · state 1579639447077523629",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.8,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "🥃┃whisk3y",
+   "type": "text",
+   "id": "1579628391689355304",
+   "category": "━━ 🛠️ ADMIN ━━",
+   "topic": "🔒 You and the bots only. Talk to Whisk3y about the server: status, changes, restarts, jobs. Reports land here. · memory 1579635620144349229",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.9,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    },
+    {
+     "who": "member:1579624456735694910",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": []
+    },
+    {
+     "who": "member:1575909164377575586",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "━━ 📌 START HERE ━━",
+   "type": "category",
+   "id": "1575982243640250368",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [],
+   "webhooks": null
+  },
+  {
+   "name": "👋┃welcome",
+   "type": "text",
+   "id": "1575717969584193627",
+   "category": "━━ 📌 START HERE ━━",
+   "topic": "Start here : What this server is, what each channel does, and how to pick your alerts.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 12.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "📜┃rules",
+   "type": "text",
+   "id": "1575720547289927740",
+   "category": "━━ 📌 START HERE ━━",
+   "topic": "Server rules. Read before posting.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 12.7,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "📊┃dashboard",
+   "type": "text",
+   "id": "1577285744743948318",
+   "category": "━━ 📌 START HERE ━━",
+   "topic": "Live boards that update themselves every hour.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 7.5,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    },
+    {
+     "who": "Odds & Ends Bot",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "📣┃updates",
+   "type": "text",
+   "id": "1464130009844158472",
+   "category": "━━ 📌 START HERE ━━",
+   "topic": "Server news: new features, new scanners and changes.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 320.4,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "🗞️┃weekly-recap",
+   "type": "text",
+   "id": "1575908492089233638",
+   "category": "━━ 📌 START HERE ━━",
+   "topic": "Every Sunday morning: the week's biggest insider buys and Congress trades, how past alerts did vs the S&P 500, and the Kalshi paper record.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 3.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "weekly-recap"
+   ]
+  },
+  {
+   "name": "🎫┃support",
+   "type": "text",
+   "id": "1579639445295075349",
+   "category": "━━ 📌 START HERE ━━",
+   "topic": "🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.",
+   "slowmode": 60,
+   "nsfw": false,
+   "last_post_days": 1.8,
+   "overwrites": [
+    {
+     "who": "member:1579624456735694910",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "📚┃learn",
+   "type": "text",
+   "id": "1579646673901068288",
+   "category": "━━ 📌 START HERE ━━",
+   "topic": "📚 One short lesson a week for beginners: prediction markets, reading our picks, paper trading, meme coins. Ask follow-ups in #❓┃ask-whisk3y.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    },
+    {
+     "who": "member:1575909164377575586",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY"
+     ],
+     "deny": []
+    },
+    {
+     "who": "member:1579624456735694910",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "━━ 📈 KALSHI ━━",
+   "type": "category",
+   "id": "1575139659816902777",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "VIEW",
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": null
+  },
+  {
+   "name": "📈┃kalshi-picks",
+   "type": "text",
+   "id": "1575139777232244736",
+   "category": "━━ 📈 KALSHI ━━",
+   "topic": "Experimental Kalshi research picks, paper-traded with $10 to track results. Not proven yet, not a bet recommendation.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "VIEW",
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Formula 6.0"
+   ]
+  },
+  {
+   "name": "🐋┃whale-buys",
+   "type": "text",
+   "id": "1576456895546392707",
+   "category": "━━ 📈 KALSHI ━━",
+   "topic": "🐋 Big single buys ($5,000+) on Kalshi game markets. Information, not picks: big money isn't always right.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "VIEW",
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Whale buys"
+   ]
+  },
+  {
+   "name": "📄┃paper-trades",
+   "type": "text",
+   "id": "1575998099321655477",
+   "category": "━━ 📈 KALSHI ━━",
+   "topic": "📒 Every Kalshi pick \"bought\" with $10 of fake money and how it turned out. The honest record: wins and losses.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "VIEW",
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "paper-trades"
+   ]
+  },
+  {
+   "name": "🗓️┃daily-summary",
+   "type": "text",
+   "id": "1575139867095077005",
+   "category": "━━ 📈 KALSHI ━━",
+   "topic": "Daily summary of the Kalshi scanner: picks, results and paper-trading record.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.2,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "VIEW",
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "daily-summary"
+   ]
+  },
+  {
+   "name": "🧠┃sharp-bettors",
+   "type": "text",
+   "id": "1579009390122508310",
+   "category": "━━ 📈 KALSHI ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "VIEW",
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "━━ 💼 SMART MONEY ━━",
+   "type": "category",
+   "id": "1575988410437337108",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": null
+  },
+  {
+   "name": "💼┃insider-buys",
+   "type": "text",
+   "id": "1575883322318659664",
+   "category": "━━ 💼 SMART MONEY ━━",
+   "topic": "When CEOs, CFOs, directors or 10% owners buy $100K+ of their own company's stock (SEC Form 4). several insiders buying. Not advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "insider-buys"
+   ]
+  },
+  {
+   "name": "🏛️┃congress-trades",
+   "type": "text",
+   "id": "1575903004924846141",
+   "category": "━━ 💼 SMART MONEY ━━",
+   "topic": "Stock trades disclosed by members of the U.S. House under the STOCK Act. Trades can be up to 45 days old when disclosed. Not advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "congress-trades"
+   ]
+  },
+  {
+   "name": "━━ 🏈 SPORTS ━━",
+   "type": "category",
+   "id": "1575912951620046935",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": null
+  },
+  {
+   "name": "⏱️┃crunch-time",
+   "type": "text",
+   "id": "1576112997120876635",
+   "category": "━━ 🏈 SPORTS ━━",
+   "topic": "🔥 Live alerts when games get close late: NFL, top-25 college football and NBA. Final minutes within one score, overtime, underdogs leading late, plus the final score.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.7,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    },
+    {
+     "who": "Odds & Ends Bot",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": [
+    "🔥 CRUNCH TIME"
+   ]
+  },
+  {
+   "name": "📺┃live-scores",
+   "type": "text",
+   "id": "1576591286654337075",
+   "category": "━━ 🏈 SPORTS ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 10.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": [
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "MENTION_EVERYONE",
+      "ADD_REACTIONS",
+      "MANAGE_ROLES",
+      "MANAGE_WEBHOOKS"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Live Scores"
+   ]
+  },
+  {
+   "name": "🏆┃pick’em-contest",
+   "type": "text",
+   "id": "1575913165261119538",
+   "category": "━━ 🏈 SPORTS ━━",
+   "topic": "Weekly NFL Pick'em : Vote in each poll before kickoff. 1 point per correct pick. Leaderboard after the last game each week. Just for fun.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "POLLS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    },
+    {
+     "who": "Odds & Ends Bot",
+     "allow": [
+      "SEND"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": [
+    "prediction-contest"
+   ]
+  },
+  {
+   "name": "🏈┃fantasy-football",
+   "type": "text",
+   "id": "1579287203970949302",
+   "category": "━━ 🏈 SPORTS ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.2,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    },
+    {
+     "who": "Odds & Ends Bot",
+     "allow": [
+      "VIEW"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "━━ 🎁 FREEBIES ━━",
+   "type": "category",
+   "id": "1577285741464133806",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [],
+   "webhooks": null
+  },
+  {
+   "name": "🎮┃free-games",
+   "type": "text",
+   "id": "1575707467101241384",
+   "category": "━━ 🎁 FREEBIES ━━",
+   "topic": "Free games to claim on Epic, Steam and GOG, posted automatically. Grab them before they expire.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 6.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Free games"
+   ]
+  },
+  {
+   "name": "🎰┃lottery-value",
+   "type": "text",
+   "id": "1575711604778205324",
+   "category": "━━ 🎁 FREEBIES ━━",
+   "topic": "Alerts on Powerball and Mega Millions draw days when the jackpot is big enough that a ticket's expected value is unusually high. Still a lottery: play for fun.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.5,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Lottery value"
+   ]
+  },
+  {
+   "name": "━━ 🐸 CRYPTO ━━",
+   "type": "category",
+   "id": "1578507685068931254",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [],
+   "webhooks": null
+  },
+  {
+   "name": "🎓┃graduates",
+   "type": "text",
+   "id": "1578045595094880368",
+   "category": "━━ 🐸 CRYPTO ━━",
+   "topic": "🎓 Meme coins that just left Pump.fun, safety-checked. Every alert is paper-traded; most meme coins go to zero; not advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "🕵️┃rug-wallets",
+   "type": "text",
+   "id": "1578611799551377459",
+   "category": "━━ 🐸 CRYPTO ━━",
+   "topic": "🕵️ Wallets caught holding coins that collapsed (rug pulls). If one holds a new coin, be careful. Tap 📋 See all for the full list.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.7,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "🕵 Rug wallets board"
+   ]
+  },
+  {
+   "name": "🧠┃smart-money",
+   "type": "text",
+   "id": "1578908549679939625",
+   "category": "━━ 🐸 CRYPTO ━━",
+   "topic": "🧠 Solana wallets that keep buying meme coins early before they run, and the new coins they show up in. Research only, not advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.7,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "🏅┃proven-creators",
+   "type": "text",
+   "id": "1579163558162210947",
+   "category": "━━ 🐸 CRYPTO ━━",
+   "topic": "🏅 Pump.fun creators whose past coins did well, and their new launches. Research only, not advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 2.2,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    },
+    {
+     "who": "Odds & Ends Bot",
+     "allow": [
+      "VIEW"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "🧠┃smart-trades",
+   "type": "text",
+   "id": "1579778991886438436",
+   "category": "━━ 🐸 CRYPTO ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.3,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "📣┃call-check",
+   "type": "text",
+   "id": "1579827408977133638",
+   "category": "━━ 🐸 CRYPTO ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.3,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "📰┃pump-feed",
+   "type": "text",
+   "id": "1579835133609906307",
+   "category": "━━ 🐸 CRYPTO ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice",
+    "Whisk3y Live Feed"
+   ]
+  },
+  {
+   "name": "━━ 💬 COMMUNITY ━━",
+   "type": "category",
+   "id": "1575721416286797855",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "MENTION_EVERYONE",
+      "MANAGE_CHANNELS",
+      "MANAGE_ROLES",
+      "MANAGE_WEBHOOKS"
+     ]
+    }
+   ],
+   "webhooks": null
+  },
+  {
+   "name": "💬┃general-chat",
+   "type": "text",
+   "id": "1575721873210343495",
+   "category": "━━ 💬 COMMUNITY ━━",
+   "topic": "Talk about anything. Say hi, you're new here",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.3,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "MENTION_EVERYONE",
+      "MANAGE_CHANNELS",
+      "MANAGE_ROLES",
+      "MANAGE_WEBHOOKS"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "🗣️┃pick-talk",
+   "type": "text",
+   "id": "1575722248491245648",
+   "category": "━━ 💬 COMMUNITY ━━",
+   "topic": "Discuss picks, alerts and markets. Research and opinions only, not financial advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 11.2,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "MENTION_EVERYONE",
+      "MANAGE_CHANNELS",
+      "MANAGE_ROLES",
+      "MANAGE_WEBHOOKS"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "🏅┃wins-and-losses",
+   "type": "text",
+   "id": "1575722330678894735",
+   "category": "━━ 💬 COMMUNITY ━━",
+   "topic": "Share your wins and your losses. Both welcome, no judgment.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 11.2,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "MENTION_EVERYONE",
+      "MANAGE_CHANNELS",
+      "MANAGE_ROLES",
+      "MANAGE_WEBHOOKS"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "💡┃suggestions",
+   "type": "text",
+   "id": "1575722409837731900",
+   "category": "━━ 💬 COMMUNITY ━━",
+   "topic": "Ideas for new alerts, features or channels? Post them here.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.8,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "MENTION_EVERYONE",
+      "MANAGE_CHANNELS",
+      "MANAGE_ROLES",
+      "MANAGE_WEBHOOKS"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "🎲┃off-topic",
+   "type": "text",
+   "id": "1575722496634781697",
+   "category": "━━ 💬 COMMUNITY ━━",
+   "topic": "Memes, random stuff, anything that doesn't fit elsewhere.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 11.2,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "MENTION_EVERYONE",
+      "MANAGE_CHANNELS",
+      "MANAGE_ROLES",
+      "MANAGE_WEBHOOKS"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "❓┃ask-whisk3y",
+   "type": "text",
+   "id": "1579639443877404682",
+   "category": "━━ 💬 COMMUNITY ━━",
+   "topic": "❓ Ask Whisk3y anything about this server: what a channel does, how picks and paper trades work, what a term means. 👀 Type \"follow NVDA\", \"follow Steelers\" or \"follow $PEPE\" to get a DM when it shows up in an alert. Not financial advice.",
+   "slowmode": 30,
+   "nsfw": false,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "member:1579624456735694910",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "🏁┃league",
+   "type": "text",
+   "id": "1579646670873043045",
+   "category": "━━ 💬 COMMUNITY ━━",
+   "topic": "🏁 Paper league: tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes) to follow it with $10 paper. Leaderboard below, updated automatically. Not real money, not advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "member:1579624456735694910",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": []
+    },
+    {
+     "who": "member:1575909164377575586",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY"
+     ],
+     "deny": []
+    },
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "━━ 🏠 PERSONAL ━━",
+   "type": "category",
+   "id": "1576719640564998144",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": null
+  },
+  {
+   "name": "my-teams",
+   "type": "text",
+   "id": "1576400222903341177",
+   "category": "━━ 🏠 PERSONAL ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.9,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "My teams"
+   ]
+  },
+  {
+   "name": "━━ 🧪 TEST LAB ━━",
+   "type": "category",
+   "id": "1576703359526637709",
+   "category": null,
+   "topic": null,
+   "slowmode": null,
+   "nsfw": null,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": null
+  },
+  {
+   "name": "🧪┃strategy-testing-lab",
+   "type": "text",
+   "id": "1576228180123984002",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Spidey Bot"
+   ]
+  },
+  {
+   "name": "🪤┃resting-orders",
+   "type": "text",
+   "id": "1576713332818317352",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "🪤 Resting orders"
+   ]
+  },
+  {
+   "name": "⏱️┃speed-check",
+   "type": "text",
+   "id": "1580130983980834938",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.3,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "bot-dry-run",
+   "type": "text",
+   "id": "1578889804014162080",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "🥃┃grads-plus-shoen",
+   "type": "text",
+   "id": "1579950267930247358",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    },
+    {
+     "who": "Odds & Ends Bot",
+     "allow": [
+      "VIEW"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  },
+  {
+   "name": "🤖┃my-assistant",
+   "type": "text",
+   "id": "1579201337219096646",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": "🔒 Only you can see this channel. Talk to me like a person: questions, reminders, to-dos, bills, birthdays. · memory 1579201339655725217",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.3,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    },
+    {
+     "who": "member:1575909164377575586",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "ATTACH",
+      "HISTORY"
+     ],
+     "deny": []
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "weekly-pick-em’s",
+   "type": "text",
+   "id": "1576728025511235790",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.9,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Weekly pick em"
+   ]
+  },
+  {
+   "name": "the-🏆-leaderboard",
+   "type": "text",
+   "id": "1576713938954096681",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "The 🏆 leaderboard"
+   ]
+  },
+  {
+   "name": "🎯┃smart-bar",
+   "type": "text",
+   "id": "1576712949639422052",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "🎯 Smart bar"
+   ]
+  },
+  {
+   "name": "⚡┃line-move-watcher",
+   "type": "text",
+   "id": "1576713145601237012",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": null,
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "⚡ Line-move watcher"
+   ]
+  },
+  {
+   "name": "⭐┃favorite-orders",
+   "type": "text",
+   "id": "1577413327448055908",
+   "category": "━━ 🧪 TEST LAB ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 1.0,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "webhooks": [
+    "Odds & Ends · Practice"
+   ]
+  }
+ ],
+ "onboarding": {
+  "guild_id": "1464130009223663715",
+  "prompts": [
+   {
+    "id": "1464746356328632546",
+    "title": "What are you here for?",
+    "options": [
+     {
+      "id": "1464746356328632549",
+      "title": "Kalshi Picks",
+      "description": "Daily research picks and paper trades",
+      "emoji": {
+       "id": null,
+       "name": "📈",
+       "animated": false
+      },
+      "role_ids": [
+       "1575982810144182512"
+      ],
+      "channel_ids": [
+       "1575139659816902777"
+      ]
+     },
+     {
+      "id": "1464746356328632550",
+      "title": "Insider Buys",
+      "description": "CEOs and directors buying their own stock",
+      "emoji": {
+       "id": null,
+       "name": "🕴️",
+       "animated": false
+      },
+      "role_ids": [
+       "1575983076838735904"
+      ],
+      "channel_ids": [
+       "1575883322318659664"
+      ]
+     },
+     {
+      "id": "1575894687523274836",
+      "title": "Free Games",
+      "description": "Games you can claim free on Epic, Steam and GOG",
+      "emoji": {
+       "id": null,
+       "name": "🕹️",
+       "animated": false
+      },
+      "role_ids": [
+       "1575983225829064734"
+      ],
+      "channel_ids": [
+       "1575707467101241384"
+      ]
+     },
+     {
+      "id": "1575894687523274837",
+      "title": "Lottery Value",
+      "description": "Alerts when a lottery jackpot is unusually big",
+      "emoji": {
+       "id": null,
+       "name": "🎰",
+       "animated": false
+      },
+      "role_ids": [
+       "1575983338672357466"
+      ],
+      "channel_ids": [
+       "1575711604778205324"
+      ]
+     },
+     {
+      "id": "1575905668274196555",
+      "title": "Congress Trades",
+      "description": "Stock trades disclosed by members of Congress",
+      "emoji": {
+       "id": null,
+       "name": "🏛️",
+       "animated": false
+      },
+      "role_ids": [
+       "1575983148242698422"
+      ],
+      "channel_ids": [
+       "1575903004924846141"
+      ]
+     },
+     {
+      "id": "1575984479464464549",
+      "title": "🏆 Pick'em Contest",
+      "description": "",
+      "emoji": {
+       "id": null,
+       "name": null,
+       "animated": false
+      },
+      "role_ids": [
+       "1575983415701016780"
+      ],
+      "channel_ids": [
+       "1575913165261119538"
+      ]
+     },
+     {
+      "id": "1576114633410879644",
+      "title": "🔥 Crunch Time Alerts",
+      "description": "🔥 Live alerts when NFL games get close late: final 5 minutes within one score, overtime, and underd",
+      "emoji": {
+       "id": null,
+       "name": null,
+       "animated": false
+      },
+      "role_ids": [
+       "1576113788711600138"
+      ],
+      "channel_ids": [
+       "1576112997120876635"
+      ]
+     },
+     {
+      "id": "1579348772444704842",
+      "title": "Meme coin alerts",
+      "description": "New meme coin graduates and their paper trades",
+      "emoji": {
+       "id": null,
+       "name": "🐸",
+       "animated": false
+      },
+      "role_ids": [
+       "1578047798748913754"
+      ],
+      "channel_ids": [
+       "1578045595094880368"
+      ]
+     }
+    ],
+    "single_select": false,
+    "required": true,
+    "in_onboarding": true,
+    "type": 0
+   }
+  ],
+  "default_channel_ids": [
+   "1575908492089233638",
+   "1464130009844158472",
+   "1575912951620046935",
+   "1575717969584193627",
+   "1575720547289927740",
+   "1575721416286797855"
+  ],
+  "enabled": true,
+  "mode": 0,
+  "below_requirements": false,
+  "responses": [],
+  "onboarding_prompts_seen": {},
+  "onboarding_responses_seen": {}
+ },
+ "welcome_screen": "unavailable: Discord 404 on GET /guilds/1464130009223663715/welcome-screen: {\"message\": \"Unknown Guild Welcome Screen\", \"code\": 10069",
+ "invites": [
+  {
+   "channel": "📜┃rules",
+   "uses": 0,
+   "max_age": 0,
+   "inviter": ".w1skey."
+  },
+  {
+   "channel": "💬┃general-chat",
+   "uses": 0,
+   "max_age": 2592000,
+   "inviter": ".w1skey."
+  },
+  {
+   "channel": "💬┃general-chat",
+   "uses": 0,
+   "max_age": 0,
+   "inviter": ".w1skey."
+  },
+  {
+   "channel": "👋┃welcome",
+   "uses": 2,
+   "max_age": 0,
+   "inviter": "DISBOARD"
+  },
+  {
+   "channel": "💬┃general-chat",
+   "uses": 0,
+   "max_age": 0,
+   "inviter": "Top.gg"
+  },
+  {
+   "channel": "🎲┃off-topic",
+   "uses": 0,
+   "max_age": 2592000,
+   "inviter": ".w1skey."
+  },
+  {
+   "channel": "🏆┃pick’em-contest",
+   "uses": 0,
+   "max_age": 2592000,
+   "inviter": ".w1skey."
+  },
+  {
+   "channel": "📜┃rules",
+   "uses": 0,
+   "max_age": 2592000,
+   "inviter": ".w1skey."
+  }
+ ],
+ "events": [
+  {
+   "name": "🏈 Thursday Night Football: Vikings @ Patriots",
+   "start": "2026-12-11T01:15:00+00:00",
+   "status": 1,
+   "type": 3,
+   "interested": 0
+  },
+  {
+   "name": "🏈 Sunday Night Football: Bills @ Packers",
+   "start": "2026-12-14T01:20:00+00:00",
+   "status": 1,
+   "type": 3,
+   "interested": 0
+  },
+  {
+   "name": "🏈 Monday Night Football: Steelers @ Jaguars",
+   "start": "2026-12-15T01:15:00+00:00",
+   "status": 1,
+   "type": 3,
+   "interested": 0
+  }
+ ],
+ "security": {
+  "by": {
+   "owner": 23,
+   "our bot": 76,
+   "other bots": 0,
+   "members": 1
+  },
+  "alerts": []
+ },
+ "taken_at": "2026-12-09T19:38:34Z"
+}
