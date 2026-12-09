@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install the secret-encryption library (to save logins you paste)
         run: pip install --quiet pynacl
       - name: Assistant
