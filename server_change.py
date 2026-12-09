@@ -8,6 +8,9 @@ ACTION=protect  set up Discord's AutoMod rules (protect.py): scams, spam, mentio
 ACTION=join-option  CHANNELS="graduates"  NEW_NAME="🐸 Meme coin alerts"  ROLE="Meme Alerts"  TEXT="description"
                  add an option to the join menu (Onboarding question "What are you here for?"): picking it gives ROLE
                  and shows the channel. Skipped if an option already gives that role. Needs the bot's Manage Server.
+ACTION=pin       CHANNELS="speed-check"  NEW_NAME="title"  TEXT="message"   post a bot message (an embed) in one channel and
+                 pin it. Rerun with the same title: the pinned message is edited in place instead of posting a new one.
+                 TEXT may use \\n for new lines. Needs the bot's Send Messages + Pin Messages (or Manage Messages) there.
 mode=plan (default) prints what would change; mode=apply does it. Names are matched without their emoji prefix
 ('weather-v3' matches '🌡️-weather-v3'), and a name also matches a longer one that starts with it plus '-'
 ('weather-v2' matches '🌡️-weather-v2-the-old-weather-rules…'). A name that matches 0 or 2+ channels stops the run before
@@ -36,11 +39,11 @@ def matches(chans, key):
 
 def plan(chans, action, names, new_name='', text=''):
     """[(verb, channel, detail)] or raise ValueError with a plain reason."""
-    if action not in ('delete', 'rename', 'topic', 'join-option'):
-        raise ValueError('unknown action %r (use delete, rename, topic or join-option)' % action)
+    if action not in ('delete', 'rename', 'topic', 'join-option', 'pin'):
+        raise ValueError('unknown action %r (use delete, rename, topic, join-option or pin)' % action)
     if not names:
         raise ValueError('no channel names given')
-    if action in ('rename', 'topic', 'join-option') and len(names) != 1:
+    if action in ('rename', 'topic', 'join-option', 'pin') and len(names) != 1:
         raise ValueError('%s takes exactly one channel' % action)
     if action in ('rename', 'join-option') and not new_name:
         raise ValueError('%s needs NEW_NAME' % action)
@@ -97,6 +100,34 @@ def join_option(onboarding, roles, channel, title, role_name, description='', pr
     return body, 'add "%s" to "%s": gives %s, shows #%s' % (title, prompt['title'], role['name'], channel['name'])
 
 
+def pin_body(title, text, color=0x3B82F6):
+    return {'embeds': [{'title': title, 'description': text.replace('\\n', '\n')[:4000], 'color': color}],
+            'allowed_mentions': {'parse': []}}
+
+
+def pin(api, c, title, text, mode):
+    """Post TEXT under TITLE in channel c and pin it; if the bot already pinned a message with that title, edit it."""
+    if not title or not text.strip():
+        print('Stopped: pin needs a title (new_name) and the message (text). Nothing was changed.')
+        return 1
+    me = api('GET', '/users/@me')
+    pins = api('GET', '/channels/%s/pins' % c['id']) or []
+    old = next((m for m in pins if m.get('author', {}).get('id') == me['id']
+                and any(e.get('title') == title for e in m.get('embeds') or [])), None)
+    print('Plan:\n  %s pinned message "%s" in #%s' % ('update the' if old else 'post and pin a', title, c['name']))
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    if old:
+        api('PATCH', '/channels/%s/messages/%s' % (c['id'], old['id']), pin_body(title, text))
+        print('Done: updated the pinned message in #%s' % c['name'])
+        return 0
+    msg = api('POST', '/channels/%s/messages' % c['id'], pin_body(title, text))
+    api('PUT', '/channels/%s/pins/%s' % (c['id'], msg['id']))
+    print('Done: posted and pinned in #%s' % c['name'])
+    return 0
+
+
 def main(env=os.environ, api=None):
     token = env.get('DISCORD_BOT_TOKEN', '')
     mode = (env.get('MODE') or 'plan').lower()
@@ -145,6 +176,8 @@ def main(env=os.environ, api=None):
         api('PUT', '/guilds/%s/onboarding' % gid, body)
         print('Done: join menu updated.')
         return 0
+    if action == 'pin':                                # 📌 post (or update) a pinned bot message
+        return pin(api, steps[0][1], env.get('NEW_NAME', '').strip(), env.get('TEXT', ''), mode)
     print('Plan:')
     for verb, c, detail in steps:
         print('  %s #%s%s' % (verb, c['name'], (' → %s' % detail) if detail else ''))
