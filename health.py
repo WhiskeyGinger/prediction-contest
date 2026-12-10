@@ -111,7 +111,10 @@ STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
 
 # Discord: channels that must exist, and what the bot needs where it posts itself (the rest post through webhooks).
 EXPECTED_CHANNELS = ['kalshi-picks', 'paper-trades', 'whale-buys', 'insider-buys', 'congress-trades', 'free-games',
-                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard']   # private ones are invisible to the bot
+                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard',
+                     # every other public channel a scanner or the Whisk3y bot feeds (added 2026-12-08)
+                     'daily-summary', 'sharp-bettors', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators',
+                     'smart-trades', 'call-check', 'pump-feed', 'support', 'learn', 'ask-whisk3y', 'league']   # private ones are invisible to the bot
 P = {'VIEW': 1 << 10, 'SEND': 1 << 11, 'EMBED': 1 << 14, 'ATTACH': 1 << 15, 'HISTORY': 1 << 16, 'POLLS': 1 << 49, 'ADMIN': 1 << 3,
      'THREADS': 1 << 35, 'SEND_THREADS': 1 << 38}
 BOT_NEEDS = {'VIEW', 'SEND', 'EMBED', 'ATTACH', 'HISTORY'}
@@ -648,7 +651,7 @@ def meme_summary(http):
     except ValueError:
         return None
     rows = [('scoreboard', '🟢 Alerts'), ('graduate_scoreboard', '🎓 Graduates'), ('practice_scoreboard', '🧪 Near-misses'),
-            ('graduate_practice_scoreboard', '🧪 Graduate near-misses')]
+            ('graduate_practice_scoreboard', '🧪 Overnight graduates')]
     out = []
     for key, name in rows:
         b = d.get(key) or {}
