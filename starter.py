@@ -41,6 +41,10 @@ JOBS = [
     # 🏈 Fantasy football (added 2026-12-06): every slot 7 AM-10 PM so inactive alerts land within ~15 min of the news;
     # each run exits in seconds unless the Tuesday board or a kickoff window is due.
     ('Fantasy football', 'prediction-contest', 'fantasy.yml', EVERY_DAY, range(7, 23), range(0, 60)),
+    # 🗿 Cult coins (added 2026-12-07): its daily 9:47 AM GitHub schedule kept arriving ~7 hours late (4:29 PM on
+    # Dec 4, 5 and 6), so the starter now starts it at 9:52 AM, with an 11:52 AM backup. cult.py runs once per
+    # Central day ("Already ran today"), so the backup and the old GitHub schedule do nothing once it has run.
+    ('Cult coins', 'meme-radar', 'cult.yml', EVERY_DAY, (9, 11), range(45, 60)),
 ]
 # Watchers that stay on for hours: while one is running or waiting, starting another only queues a run that GitHub
 # cancels later (it clutters the run list and can look "stuck in the queue" to the health check), so it is skipped.
