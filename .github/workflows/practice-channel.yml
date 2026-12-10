@@ -13,7 +13,7 @@ on:
         description: new channel name
         default: favorite-orders
       secret:
-        description: GitHub secret name in Kalshi-Formula-6
+        description: GitHub secret name in the repo, or dm to just DM the link (e.g. for an iPhone Shortcut)
         default: DISCORD_TEST_FAVORITE_WEBHOOK
       emoji:
         description: channel emoji

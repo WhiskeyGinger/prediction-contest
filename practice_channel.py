@@ -79,6 +79,13 @@ def save_secret(token, repo, name, value, call=gh, encrypt=seal):
         return type(e).__name__
 
 
+def link_text(name, url):
+    """secret = dm: just DM the link (for something outside GitHub, like an iPhone Shortcut)."""
+    return ('🔗 **Webhook for #%s**: paste this into whatever should post there (e.g. your iPhone Shortcut\'s '
+            '"Get contents of" URL):\n\n%s\n\n_Anyone with this link can post in the channel, so don\'t share it._'
+            % (name, url))
+
+
 def saved_text(name, secret, repo):
     return ('🧪 **#%s is ready** and its webhook is saved as `%s` in **%s**. Nothing for you to do: it starts posting '
             'on the next scan.' % (name, secret, repo))
@@ -122,7 +129,9 @@ def main(env=os.environ, api=None, save=save_secret):
     print('  webhook: add one (or reuse the existing one)')
     gh_token = env.get('SECRETS_TOKEN') or env.get('STARTER_TOKEN') or ''
     repo = env.get('REPO') or 'Kalshi-Formula-6'
-    print('  secret: save the link as %s in %s%s' % (secret, repo, '' if gh_token else ' (no GitHub token: DM it instead)'))
+    dm_only = secret.lower() == 'dm'
+    if dm_only: print('  secret: none (secret = dm), the link is DMed to the owner')
+    else: print('  secret: save the link as %s in %s%s' % (secret, repo, '' if gh_token else ' (no GitHub token: DM it instead)'))
     print('  DM the owner when done' if owner else '  owner unknown: no DM')
     if mode != 'apply':
         print('\nPlan only. Run again with mode = apply to do it.')
@@ -145,11 +154,12 @@ def main(env=os.environ, api=None, save=save_secret):
     hook = hooks[0] if hooks else api('POST', '/channels/%s/webhooks' % target['id'], {'name': WEBHOOK_NAME})
     print('Webhook %s.' % ('reused' if hooks else 'created'))
     url = 'https://discord.com/api/webhooks/%s/%s' % (hook['id'], hook['token'])
-    why = save(gh_token, repo, secret, url) if gh_token else 'no GitHub token'
+    why = 'dm only' if dm_only else save(gh_token, repo, secret, url) if gh_token else 'no GitHub token'
     if why is None: print('Saved the webhook as GitHub secret %s in %s.' % (secret, repo))
-    else: print('Could not save the secret automatically (%s); DMing the link instead.' % why)
+    elif not dm_only: print('Could not save the secret automatically (%s); DMing the link instead.' % why)
     dm = api('POST', '/users/@me/channels', {'recipient_id': owner})
-    text = saved_text(target['name'], secret, repo) if why is None else dm_text(target['name'], url, secret, repo)
+    text = (link_text(target['name'], url) if dm_only else
+            saved_text(target['name'], secret, repo) if why is None else dm_text(target['name'], url, secret, repo))
     api('POST', '/channels/%s/messages' % dm['id'], {'content': text, 'allowed_mentions': {'parse': []}})
     print('Sent the owner a DM (%s).' % ('done, nothing to save' if why is None else 'with the link to save; not shown here'))
     return 0
