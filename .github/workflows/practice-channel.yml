@@ -19,11 +19,14 @@ on:
         description: channel emoji
         default: ⭐
       like:
-        description: existing private channel to copy (category + privacy)
+        description: existing channel whose category and permissions to copy (a members channel like free-games makes it public)
         default: resting-orders
       repo:
-        description: GitHub repo the DM says to save the secret in
+        description: GitHub repo the secret goes in (named in the DM)
         default: Kalshi-Formula-6
+      topic:
+        description: channel topic (blank = copy the other channel's)
+        default: ''
 jobs:
   channel:
     runs-on: ubuntu-latest
@@ -44,4 +47,5 @@ jobs:
           EMOJI: ${{ inputs.emoji }}
           LIKE: ${{ inputs.like || 'resting-orders' }}
           REPO: ${{ inputs.repo || 'Kalshi-Formula-6' }}
+          TOPIC: ${{ inputs.topic }}
         run: python3 practice_channel.py
