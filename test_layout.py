@@ -148,15 +148,15 @@ class Lab(unittest.TestCase):
         self.assertEqual(L.lab_name('meme-radar'), 'meme-radar')
 
     def test_private_channels_go_to_lab_public_extras_stay(self):
-        cs = chans() + [self.priv('x1', '🪤-resting-orders'), self.priv('x2', 'system-status'),
+        cs = chans() + [self.priv('x1', '🪤-elon-watch'), self.priv('x2', 'system-status'),
                         {'id': 'x3', 'name': 'random-public', 'type': 0, 'parent_id': 'p1', 'permission_overwrites': []}]
         lay = L.full_layout(cs, 'g')
         secs = {name: chs for _, name, chs in lay}
-        self.assertEqual(secs[L.LAB], [('x1', '🪤┃resting-orders')])
+        self.assertEqual(secs[L.LAB], [('x1', '🪤┃elon-watch')])
         self.assertEqual(secs['━━ 🛠️ ADMIN ━━'], [('x2', 'system-status')])
         steps = L.plan(cs, lay)
         self.assertIn(('create_category', L.LAB), steps)
-        self.assertIn(('rename', 'x1', '🪤-resting-orders', '🪤┃resting-orders'), steps)
+        self.assertIn(('rename', 'x1', '🪤-elon-watch', '🪤┃elon-watch'), steps)
         self.assertFalse(any(s[1] == 'x3' for s in steps if len(s) > 1))
 
     def test_sections_by_name(self):
@@ -204,7 +204,7 @@ class Lab(unittest.TestCase):
         def api(method, path, body=None):
             calls.append((method, path, body))
             if path == '/users/@me/guilds': return [{'id': 'g'}]
-            if method == 'GET' and path.endswith('/channels'): return chans() + [self.priv('x1', '🪤-resting-orders')]
+            if method == 'GET' and path.endswith('/channels'): return chans() + [self.priv('x1', '🪤-elon-watch')]
             if path == '/users/@me': return {'id': 'b'}
             if '/members/' in path: return {'roles': ['r']}
             if path.endswith('/roles'): return [{'id': 'g', 'permissions': '0'}, {'id': 'r', 'permissions': str(8), 'managed': True}]
@@ -224,3 +224,12 @@ class Lab(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TidyDec9(unittest.TestCase):
+    def test_kalshi_tests_in_kalshi_and_assistant_personal(self):
+        kal = next(chs for _, name, chs in L.LAYOUT if 'KALSHI' in name)
+        ids = [cid for cid, _ in kal]
+        for n in ('sharp-bettors', 'resting-orders', 'smart-bar', 'line-move-watcher', 'favorite-orders'):
+            self.assertIn('NAME:' + n, ids); self.assertIn(n, L.KEEP_PRIVATE)
+        self.assertEqual(L.section_for('🤖┃my-assistant'), '━━ 🏠 PERSONAL ━━')

@@ -44,7 +44,13 @@ LAYOUT = [
         ('1575139777232244736', '📈┃kalshi-picks'),
         ('1576456895546392707', '🐋┃whale-buys'),
         ('1575998099321655477', '📄┃paper-trades'),
-        ('1575139867095077005', '🗓️┃daily-summary')]),
+        ('1575139867095077005', '🗓️┃daily-summary'),
+        # Dec 9: the Kalshi practice tests moved here out of 🧪 TEST LAB (owner's ask: less clutter); the section is private.
+        ('NAME:sharp-bettors', '🧠┃sharp-bettors'),
+        ('NAME:resting-orders', '🪤┃resting-orders'),
+        ('NAME:smart-bar', '🎯┃smart-bar'),
+        ('NAME:line-move-watcher', '⚡┃line-move-watcher'),
+        ('NAME:favorite-orders', '⭐┃favorite-orders')]),
     ('1575988410437337108', '━━ 💼 SMART MONEY ━━', [
         ('1575883322318659664', '💼┃insider-buys'),
         ('1575903004924846141', '🏛️┃congress-trades')]),
@@ -74,7 +80,7 @@ LAYOUT = [
 # or test channels end up there automatically. Dec 2026: replaces the single 🔒 LAB dump.
 LAB = '━━ 🧪 TEST LAB ━━'
 PRIVATE_SECTIONS = [
-    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams'}),
+    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams', 'my-assistant'}),
     ('1576703359526637709', LAB, None),
     ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump', 'whisk3y'}),
 ]
@@ -83,7 +89,7 @@ PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Private practice channels that sit in a public section: moved without ever becoming visible to members.
-KEEP_PRIVATE = set()
+KEEP_PRIVATE = {'sharp-bettors', 'resting-orders', 'smart-bar', 'line-move-watcher', 'favorite-orders'}
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
 TOPICS = {'NEW:dashboard': 'Live boards that update themselves every hour.',
