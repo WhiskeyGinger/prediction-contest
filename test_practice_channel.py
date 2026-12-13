@@ -78,6 +78,19 @@ class AutoSaveSecret(unittest.TestCase):
         dm = next(b for m, p, b in api.calls if p == '/channels/dm/messages')['content']
         self.assertIn('Nothing for you to do', dm); self.assertNotIn('secrettoken', dm); self.assertNotIn('secrettoken', out.getvalue())
 
+    def test_secret_dm_only_dms_the_link_and_saves_nothing(self):
+        import io, contextlib
+        saved = []
+        api = FakeApi([{'id': 'x', 'name': '🐦-x-feed', 'type': 0}]); out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            r = P.main({**ENV, 'STARTER_TOKEN': 'gh', 'SECRET': 'dm', 'CHANNEL': 'x-feed', 'LIKE': 'x-feed'}, api,
+                       save=lambda *a: saved.append(a))
+        self.assertEqual((r, saved), (0, []))
+        self.assertFalse(any(m == 'POST' and p == '/guilds/g/channels' for m, p, _ in api.calls))   # existing channel reused
+        dm = next(b for m, p, b in api.calls if p == '/channels/dm/messages')['content']
+        self.assertIn('https://discord.com/api/webhooks/w1/secrettoken', dm); self.assertNotIn('GitHub', dm)
+        self.assertNotIn('secrettoken', out.getvalue())
+
     def test_falls_back_to_dm_when_saving_fails(self):
         api = FakeApi([LIKE])
         self.assertEqual(P.main({**ENV, 'STARTER_TOKEN': 'gh'}, api, save=lambda *a: 'GitHub 403'), 0)
