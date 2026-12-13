@@ -59,16 +59,35 @@ def payload(g, name):
             'scheduled_start_time':g['kickoff'].astimezone(dt.timezone.utc).isoformat(),
             'scheduled_end_time':(g['kickoff']+LENGTH).astimezone(dt.timezone.utc).isoformat(),'description':description(g)[:1000]}
 
+def start_key(t):
+    """A start time as a comparable UTC minute ('2026-12-14T01:20'), from a datetime or Discord's ISO text."""
+    try:
+        if isinstance(t,str): t=dt.datetime.fromisoformat(t.replace('Z','+00:00'))
+        return t.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M')
+    except (AttributeError,ValueError,TypeError): return None
+
 def run(api, now, boards, state_path=STATE_PATH):
     try: s=json.loads(Path(state_path).read_text())
     except (OSError,ValueError): s={}
     s.setdefault('created',{}); rep={'created':[],'errors':[]}
     gid=s.get('guild') or api('GET','/users/@me/guilds')[0]['id']; s['guild']=gid
+    # Discord's own list is the real check: a lost state file (or two runs at once) used to create the same game twice.
+    seen=set(); rep['removed']=[]
+    try: listed=api('GET','/guilds/%s/scheduled-events'%gid)
+    except Exception as e: listed=[]; print('could not list events (copies not checked):',str(e)[:160])
+    for e in sorted(listed if isinstance(listed,list) else [],key=lambda e:str(e.get('id'))):
+        key=(e.get('name'),start_key(e.get('scheduled_start_time')))
+        if key in seen and e.get('entity_type')==3:     # an exact copy (same name, same start): delete the newer one
+            try: api('DELETE','/guilds/%s/scheduled-events/%s'%(gid,e['id'])); rep['removed'].append(e.get('name'))
+            except Exception as x: rep['errors'].append('remove copy: %s'%str(x)[:160])
+        seen.add(key)
     for league,board in boards:
         for g in games(board,league):
             name=pick(g)
             if not name or g['id'] in s['created'] or g['state']!='pre': continue
             if not (now+dt.timedelta(hours=1) < g['kickoff'] <= now+AHEAD): continue
+            if (name[:100],start_key(g['kickoff'])) in seen:
+                s['created'][g['id']]={'event':None,'at':now.isoformat()}; continue
             try:
                 ev=api('POST','/guilds/%s/scheduled-events'%gid,payload(g,name))
                 s['created'][g['id']]={'event':ev.get('id'),'at':now.isoformat()}; rep['created'].append(name)
