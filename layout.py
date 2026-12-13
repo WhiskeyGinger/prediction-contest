@@ -86,6 +86,7 @@ READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 KEEP_PRIVATE = set()
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
+ADMIN_ID = '1578507686637473924'   # 🛠️ ADMIN; only private copies there count
 TOPICS = {'NEW:dashboard': 'Live boards that update themselves every hour.',
           'NEW:graduates': '🎓 Coins that just left Pump.fun, checked for safety. Paper signals only: nothing here is financial advice.'}
 GRAD_HOOK_NAME = 'Odds & Ends · Graduates'
@@ -141,7 +142,8 @@ def full_layout(guild_channels, everyone_id=None, layout=LAYOUT, skip=()):
 def extra_singles(api, guild_channels, now_ms=None):
     """Extra #system-status channels that are safe to delete: ([(id, name, why)], note). Only deletes when exactly one
     copy has a webhook (the health checker posts through one) and the others have no webhook and no post in 7 days."""
-    copies = [c for c in guild_channels if c.get('type') == 0 and norm(c['name']) == SINGLE]
+    copies = [c for c in guild_channels if c.get('type') == 0 and norm(c['name']) == SINGLE
+              and c.get('parent_id') in (None, ADMIN_ID)]   # the public PERFORMANCE CENTER #system-status is never a duplicate
     if len(copies) < 2:
         return [], ''
     now_ms = now_ms if now_ms is not None else time.time() * 1000
