@@ -74,20 +74,20 @@ class Plan(unittest.TestCase):
 
 
 class ProvenCreators(unittest.TestCase):
-    CRYPTO = 'cr'
+    CRYPTO = '1581329047047114832'   # 🧠 ON-CHAIN INTELLIGENCE since Blueprint V2 (Dec 13)
 
     def guild(self, own_lock):
         lab = {'id': '1576703359526637709', 'name': L.LAB, 'type': 4,
                'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)}]}
         pc = {'id': 'pc', 'name': '🏅┃proven-creators', 'type': 0, 'parent_id': lab['id'],
               'permission_overwrites': lab['permission_overwrites'] if own_lock else []}
-        crypto = {'id': self.CRYPTO, 'name': '━━ 🐸 CRYPTO ━━', 'type': 4}
+        crypto = {'id': self.CRYPTO, 'name': '🧠 ON-CHAIN INTELLIGENCE', 'type': 4}
         return [lab, pc, crypto]
 
     def test_moves_into_crypto_not_lab(self):
         g = self.guild(True)
         lay = L.full_layout(g, 'g')
-        crypto = next(chs for _, n, chs in lay if 'CRYPTO' in n)
+        crypto = next(chs for _, n, chs in lay if 'ON-CHAIN' in n)
         self.assertIn(('NAME:proven-creators', '🏅┃proven-creators'), crypto)
         self.assertFalse(any('proven' in n for _, sec, chs in lay if sec == L.LAB for _, n in chs))
         steps = L.plan(g, lay, 'g')
@@ -115,7 +115,7 @@ class ProvenCreators(unittest.TestCase):
 
 class Only(unittest.TestCase):
     def test_only_touches_named_channel(self):
-        steps = [('move', 'pc', '🏅┃proven-creators', 'cr'), ('move', 'ff', '🏈┃fantasy-football', 'lab'),
+        steps = [('move', 'pc', '🏅┃proven-creators', ProvenCreators.CRYPTO), ('move', 'ff', '🏈┃fantasy-football', 'lab'),
                  ('create_category', 'X'), ('delete', 'd', 'system-status', 'why')]
         self.assertEqual(L.only_steps(steps, {'proven-creators'}), [steps[0]])
         g = ProvenCreators().guild(True)
@@ -123,7 +123,7 @@ class Only(unittest.TestCase):
         L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n'}, 'g', g, [steps[0]], 'bot', 'g',
                 L.full_layout(g, 'g'), {'proven-creators'})
         self.assertEqual([c for c in calls if c[0] == 'PATCH'][0][2],
-                         [{'id': 'pc', 'position': 3, 'parent_id': ProvenCreators.CRYPTO, 'lock_permissions': False}])
+                         [{'id': 'pc', 'position': 2, 'parent_id': ProvenCreators.CRYPTO, 'lock_permissions': False}])
 
 
 class DuplicateSections(unittest.TestCase):
@@ -233,3 +233,27 @@ class TidyDec9(unittest.TestCase):
         for n in ('sharp-bettors', 'resting-orders', 'smart-bar', 'line-move-watcher', 'favorite-orders'):
             self.assertIn('NAME:' + n, ids); self.assertIn(n, L.KEEP_PRIVATE)
         self.assertEqual(L.section_for('🤖┃my-assistant'), '━━ 🏠 PERSONAL ━━')
+
+
+class BlueprintV2(unittest.TestCase):
+    """Dec 13: the owner's Blueprint V2 names and sections are what the layout keeps (nothing gets moved back)."""
+    def test_names_and_sections(self):
+        secs = {name: [n for _, n in chs] for _, name, chs in L.LAYOUT}
+        self.assertIn('💬┃general', secs['━━ 💬 COMMUNITY ━━'])
+        self.assertIn('🎫┃support', secs['━━ 💬 COMMUNITY ━━'])
+        self.assertIn('📣┃updates', secs['━━ 💬 COMMUNITY ━━'])
+        self.assertIn('🥇┃wins-and-losses', secs['━━ 💬 COMMUNITY ━━'])
+        self.assertIn('🎓┃graduates', secs['🚀 MEMECOIN SCANNERS'])
+        self.assertIn('🕵️┃rug-wallets', secs['🧠 ON-CHAIN INTELLIGENCE'])
+        self.assertEqual(L.section_for('🛠️・scanner-health'), '━━ 🛠️ ADMIN ━━')
+        self.assertIn('meme-scanner', L.KEEP_PRIVATE)
+        self.assertIn('fantasy-football', L.KEEP_PRIVATE)
+
+    def test_unknown_sections_keep_their_order(self):
+        g = ProvenCreators().guild(True) + [{'id': 'bp', 'name': '💎 PREMIUM INTELLIGENCE', 'type': 4}]
+        calls = []
+        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n'}, 'g', g, [], 'bot', 'g',
+                L.full_layout(g, 'g'), None)
+        patches = [c for c in calls if c[0] == 'PATCH' and c[1].endswith('/channels')]
+        self.assertTrue(patches)
+        self.assertFalse(any('parent_id' not in x for x in patches[0][2]))   # no section was re-ordered
