@@ -224,7 +224,8 @@ def create_private_channel(api, gid, chans, owner, bot_id):
     """Create #my-assistant hidden from everyone but you. Discord only lets the bot hand out permissions it has itself
     (asking for more is a 403), so the bot's entry asks for exactly what it has; if Discord still refuses, simpler
     setups are tried. You are the server owner, so you always see it without an entry of your own."""
-    status = next((c for c in chans if c.get('type') == 0 and norm_channel(c.get('name')) == 'system-status'), None)
+    status = next((c for c in chans if c.get('type') == 0 and norm_channel(c.get('name')) == 'system-status'
+                   and c.get('parent_id') != '1581329296096497788'), None)   # skip the public PERFORMANCE CENTER one
     have = bot_permissions(api, gid, bot_id)
     want = ME_PERMS | MANAGE_MSG
     mine = want & have if have is not None else VIEW | SEND | EMBED | HISTORY_PERM

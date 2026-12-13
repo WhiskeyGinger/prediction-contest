@@ -8,6 +8,10 @@ ACTION=protect  set up Discord's AutoMod rules (protect.py): scams, spam, mentio
 ACTION=join-option  CHANNELS="graduates"  NEW_NAME="🐸 Meme coin alerts"  ROLE="Meme Alerts"  TEXT="description"
                  add an option to the join menu (Onboarding question "What are you here for?"): picking it gives ROLE
                  and shows the channel. Skipped if an option already gives that role. Needs the bot's Manage Server.
+ACTION=blueprint  WHISK3Y Master Blueprint V2 channel step (tracker items 003 and 063, approved 2026-12-13): renames and
+                 moves the Performance Center and Community channels by ID (IDs, history and webhooks kept) and creates
+                 #top-ranked-tokens, #rising-stars and #risk-alerts (members read-only) in PREMIUM INTELLIGENCE. Safe to rerun:
+                 anything already right is skipped. No CHANNELS needed.
 ACTION=pin       CHANNELS="speed-check"  NEW_NAME="title"  TEXT="message"   post a bot message (an embed) in one channel and
                  pin it. Rerun with the same title: the pinned message is edited in place instead of posting a new one.
                  TEXT may use \\n for new lines. Needs the bot's Send Messages + Pin Messages (or Manage Messages) there.
@@ -27,7 +31,9 @@ from layout import Discord
 
 CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap', 'kalshi-picks', 'whale-buys', 'paper-trades',
         'daily-summary', 'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
-        'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn'}
+        'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn',
+        'general', 'trade-discussion', 'daily-recap', 'weekly-performance', 'system-status', 'crypto-results',
+        'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls'}
 TEXT, VOICE, FORUM = 0, 2, 15
 
 
@@ -59,6 +65,91 @@ def plan(chans, action, names, new_name='', text=''):
             raise ValueError('#%s is a core channel and is never deleted by this workflow' % c['name'])
         steps.append((action, c, new_name if action in ('rename', 'join-option') else text))
     return steps
+
+
+# ── WHISK3Y Master Blueprint V2: Performance Center + Community names, and the three V2 channels ──────────────────
+# Matched by channel ID (from the 2026-12-13 server snapshot), so a name already changed is simply skipped.
+SEND_BIT, VIEW_BIT, HISTORY_BIT = 1 << 11, 1 << 10, 1 << 16
+CAT_PREMIUM, CAT_PERFORMANCE, CAT_COMMUNITY, CAT_CRYPTO = (
+    '1581329042290901142', '1581329296096497788', '1575721416286797855', '1578507685068931254')
+# (channel id, new name or None to keep, new category id or None to keep, make members read-only?)
+BLUEPRINT_MOVES = [
+    ('1581331567156924518', 'weekly-performance', None, False),           # was #kalshi-performance
+    ('1581331570860761261', 'system-status', None, False),                # was #scanner-status (public feed health)
+    ('1581334075837517985', 'daily-recap', CAT_PERFORMANCE, True),       # was #kalshi-discussion (never posted)
+    ('1575721873210343495', '💬┃general', None, False),                  # was #general-chat
+    ('1581334073018683414', 'trade-discussion', None, False),            # was #crypto-discussion
+    ('1579639445295075349', None, CAT_COMMUNITY, False),                 # 🎫┃support joins COMMUNITY
+    ('1580587849584222308', None, CAT_CRYPTO, False),                    # #pump-calls (bot feed) leaves COMMUNITY
+]
+BLUEPRINT_NEW = [  # (name, category, topic)
+    ('top-ranked-tokens', CAT_PREMIUM, 'Top 10 eligible S+/S/A tokens by Universal Alpha Score, one message edited in place. Research only, not financial advice.'),
+    ('rising-stars', CAT_PREMIUM, 'Tokens up 8+ points in five minutes, A tier or better, all gates passed. Research only, not financial advice.'),
+    ('risk-alerts', CAT_PREMIUM, 'Downgrades, insider selling, stale data and invalidations, linked to the original alert.'),
+]
+
+
+def blueprint_plan(chans, gid):
+    """[(verb, channel id or None, detail dict, line)] — what still needs doing. Pure: easy to test."""
+    by_id = {c['id']: c for c in chans}
+    steps = []
+    for cid, name, cat, read_only in BLUEPRINT_MOVES:
+        c = by_id.get(cid)
+        if not c:
+            raise ValueError('channel %s from the blueprint list is missing; run a server snapshot first' % cid)
+        patch = {}
+        if name and c['name'] != name:
+            patch['name'] = name
+        if cat and c.get('parent_id') != cat:
+            patch['parent_id'] = cat
+        if patch:
+            steps.append(('patch', cid, patch, '#%s: %s' % (c['name'], ', '.join(
+                ('rename to #%s' % v) if k == 'name' else 'move to %s' % by_id.get(v, {}).get('name', v) for k, v in patch.items()))))
+        if read_only:
+            ow = next((o for o in c.get('permission_overwrites') or [] if o['id'] == gid), None)
+            if not ow or not int(ow.get('deny', 0)) & SEND_BIT:
+                allow = (int(ow['allow']) if ow else 0) & ~SEND_BIT
+                deny = (int(ow['deny']) if ow else 0) | SEND_BIT
+                steps.append(('readonly', cid, {'type': 0, 'allow': str(allow), 'deny': str(deny)}, '#%s: members read-only' % (name or c['name'])))
+    names = {norm_channel(c['name']) for c in chans}
+    for name, cat, topic in BLUEPRINT_NEW:
+        if name not in names:
+            steps.append(('create', None, {'name': name, 'type': 0, 'parent_id': cat, 'topic': topic,
+                                           'permission_overwrites': [{'id': gid, 'type': 0, 'allow': str(VIEW_BIT | HISTORY_BIT), 'deny': str(SEND_BIT)}]},
+                          'create #%s in %s (members read-only)' % (name, by_id.get(cat, {}).get('name', cat))))
+    return steps
+
+
+def blueprint(api, gid, chans, mode):
+    try:
+        steps = blueprint_plan(chans, gid)
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    print('Plan:' if steps else 'Nothing to change: the blueprint channel step is already done.')
+    for _, _, _, line in steps:
+        print('  ' + line)
+    if not steps:
+        return 0
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    for verb, cid, body, line in steps:
+        if verb == 'patch':
+            api('PATCH', '/channels/%s' % cid, body)
+        elif verb == 'readonly':
+            api('PUT', '/channels/%s/permissions/%s' % (cid, gid), body)
+        else:
+            try:
+                api('POST', '/guilds/%s/channels' % gid, body)
+            except RuntimeError as e:
+                if 'Discord 403' not in str(e):
+                    raise
+                plain = {k: v for k, v in body.items() if k != 'permission_overwrites'}
+                api('POST', '/guilds/%s/channels' % gid, plain)
+                line += ' (created WITHOUT the read-only setting: the bot lacks Manage Permissions)'
+        print('Done: ' + line)
+    return 0
 
 
 def role_key(name):
@@ -154,6 +245,8 @@ def main(env=os.environ, api=None):
         api('PATCH', '/guilds/%s/roles/%s' % (gid, gid), {'permissions': str(perms | 1)})
         print('Done: members can now create invite links.')
         return 0
+    if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
+        return blueprint(api, gid, chans, mode)
     if action == 'protect':                            # 🛡️ AutoMod rules (protect.py); no channel names needed
         import protect
         return protect.run(api, gid, chans, mode, norm_channel)
