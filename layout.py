@@ -45,10 +45,7 @@ LAYOUT = [
         ('1575139867095077005', '🗓️┃daily-summary'),
         # Dec 9: the Kalshi practice tests moved here out of 🧪 TEST LAB (owner's ask: less clutter); the section is private.
         ('NAME:sharp-bettors', '🧠┃sharp-bettors'),
-        ('NAME:resting-orders', '🪤┃resting-orders'),
-        ('NAME:smart-bar', '🎯┃smart-bar'),
-        ('NAME:line-move-watcher', '⚡┃line-move-watcher'),
-        ('NAME:favorite-orders', '⭐┃favorite-orders')]),
+        ('NAME:resting-orders', '🪤┃resting-orders')]),   # Dec 13: retired 🎯 smart-bar, ⚡ line-move-watcher, ⭐ favorite-orders channels deleted (owner approved)
     ('1575988410437337108', '━━ 💼 SMART MONEY ━━', [
         ('1575883322318659664', '💼┃insider-buys'),
         ('1575903004924846141', '🏛️┃congress-trades')]),
@@ -95,7 +92,7 @@ PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators', 'NAME:fantasy-football'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Private practice channels that sit in a public section: moved without ever becoming visible to members.
-KEEP_PRIVATE = {'sharp-bettors', 'resting-orders', 'smart-bar', 'line-move-watcher', 'favorite-orders', 'meme-scanner'}
+KEEP_PRIVATE = {'sharp-bettors', 'resting-orders', 'meme-scanner'}
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
 ADMIN_ID = '1578507686637473924'   # 🛠️ ADMIN; only private copies there count
