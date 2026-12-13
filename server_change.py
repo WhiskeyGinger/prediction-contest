@@ -3,6 +3,23 @@
 ACTION=delete    CHANNELS="weather-v2, weather-v3"   delete those text channels
 ACTION=rename    CHANNELS="old-name"  NEW_NAME="🧪-new-name"   rename one channel
 ACTION=topic     CHANNELS="name"  TEXT="..."   set a channel's topic
+ACTION=invites  let members (@everyone) create invite links (needed for invite rewards).
+ACTION=protect  set up Discord's AutoMod rules (protect.py): scams, spam, mention raids, slurs; alerts in #mod-log.
+ACTION=join-option  CHANNELS="graduates"  NEW_NAME="🐸 Meme coin alerts"  ROLE="Meme Alerts"  TEXT="description"
+                 add an option to the join menu (Onboarding question "What are you here for?"): picking it gives ROLE
+                 and shows the channel. Skipped if an option already gives that role. Needs the bot's Manage Server.
+ACTION=blueprint  WHISK3Y Master Blueprint V2 channel step (tracker items 003 and 063, approved 2026-12-13): renames and
+                 moves the Performance Center and Community channels by ID (IDs, history and webhooks kept) and creates
+                 #top-ranked-tokens, #rising-stars and #risk-alerts (members read-only) in PREMIUM INTELLIGENCE. Safe to rerun:
+                 anything already right is skipped. No CHANNELS needed.
+ACTION=pin       CHANNELS="speed-check"  NEW_NAME="title"  TEXT="message"   post a bot message (an embed) in one channel and
+                 pin it. Rerun with the same title: the pinned message is edited in place instead of posting a new one.
+                 TEXT may use \\n for new lines. Needs the bot's Send Messages + Pin Messages (or Manage Messages) there.
+ACTION=access    CHANNELS="kalshi, kalshi-picks"  TEXT="read-only" (or "chat")   members' access to channels or sections
+                 (a section is matched by its name without the ━━ and emoji, e.g. 'kalshi'): read-only = view, read history,
+                 react, no typing; chat = view, read, type, attach, react and write in threads (tickets). Only the @everyone
+                 overwrite changes; a channel with its own lock (deny View) inside a section stays private.
+ACTION=description  TEXT="..."   set the server description (Discovery / invite card). Needs the bot's Manage Server.
 mode=plan (default) prints what would change; mode=apply does it. Names are matched without their emoji prefix
 ('weather-v3' matches '🌡️-weather-v3'), and a name also matches a longer one that starts with it plus '-'
 ('weather-v2' matches '🌡️-weather-v2-the-old-weather-rules…'). A name that matches 0 or 2+ channels stops the run before
@@ -10,14 +27,18 @@ anything changes, and the core public channels (CORE) can never be deleted. Priv
 Administrator.
 """
 import os
+import re
 import sys
+import time
 
 from health import norm_channel
 from layout import Discord
 
 CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap', 'kalshi-picks', 'whale-buys', 'paper-trades',
         'daily-summary', 'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
-        'lottery-value', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic'}
+        'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn',
+        'general', 'trade-discussion', 'daily-recap', 'weekly-performance', 'system-status', 'crypto-results',
+        'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls'}
 TEXT, VOICE, FORUM = 0, 2, 15
 
 
@@ -29,14 +50,14 @@ def matches(chans, key):
 
 def plan(chans, action, names, new_name='', text=''):
     """[(verb, channel, detail)] or raise ValueError with a plain reason."""
-    if action not in ('delete', 'rename', 'topic'):
-        raise ValueError('unknown action %r (use delete, rename or topic)' % action)
+    if action not in ('delete', 'rename', 'topic', 'join-option', 'pin'):
+        raise ValueError('unknown action %r (use delete, rename, topic, join-option or pin)' % action)
     if not names:
         raise ValueError('no channel names given')
-    if action in ('rename', 'topic') and len(names) != 1:
+    if action in ('rename', 'topic', 'join-option', 'pin') and len(names) != 1:
         raise ValueError('%s takes exactly one channel' % action)
-    if action == 'rename' and not new_name:
-        raise ValueError('rename needs NEW_NAME')
+    if action in ('rename', 'join-option') and not new_name:
+        raise ValueError('%s needs NEW_NAME' % action)
     steps = []
     for n in names:
         m = matches(chans, n)
@@ -47,8 +68,225 @@ def plan(chans, action, names, new_name='', text=''):
         c = m[0]
         if action == 'delete' and norm_channel(c['name']) in CORE:
             raise ValueError('#%s is a core channel and is never deleted by this workflow' % c['name'])
-        steps.append((action, c, new_name if action == 'rename' else text))
+        steps.append((action, c, new_name if action in ('rename', 'join-option') else text))
     return steps
+
+
+# ── WHISK3Y Master Blueprint V2: Performance Center + Community names, and the three V2 channels ──────────────────
+# Matched by channel ID (from the 2026-12-13 server snapshot), so a name already changed is simply skipped.
+SEND_BIT, VIEW_BIT, HISTORY_BIT = 1 << 11, 1 << 10, 1 << 16
+CAT_PREMIUM, CAT_PERFORMANCE, CAT_COMMUNITY, CAT_CRYPTO = (
+    '1581329042290901142', '1581329296096497788', '1575721416286797855', '1578507685068931254')
+# (channel id, new name or None to keep, new category id or None to keep, make members read-only?)
+BLUEPRINT_MOVES = [
+    ('1581331567156924518', 'weekly-performance', None, False),           # was #kalshi-performance
+    ('1581331570860761261', 'system-status', None, False),                # was #scanner-status (public feed health)
+    ('1581334075837517985', 'daily-recap', CAT_PERFORMANCE, True),       # was #kalshi-discussion (never posted)
+    ('1575721873210343495', '💬┃general', None, False),                  # was #general-chat
+    ('1581334073018683414', 'trade-discussion', None, False),            # was #crypto-discussion
+    ('1579639445295075349', None, CAT_COMMUNITY, False),                 # 🎫┃support joins COMMUNITY
+    ('1580587849584222308', None, CAT_CRYPTO, False),                    # #pump-calls (bot feed) leaves COMMUNITY
+]
+BLUEPRINT_NEW = [  # (name, category, topic)
+    ('top-ranked-tokens', CAT_PREMIUM, 'Top 10 eligible S+/S/A tokens by Universal Alpha Score, one message edited in place. Research only, not financial advice.'),
+    ('rising-stars', CAT_PREMIUM, 'Tokens up 8+ points in five minutes, A tier or better, all gates passed. Research only, not financial advice.'),
+    ('risk-alerts', CAT_PREMIUM, 'Downgrades, insider selling, stale data and invalidations, linked to the original alert.'),
+]
+
+
+def blueprint_plan(chans, gid):
+    """[(verb, channel id or None, detail dict, line)] — what still needs doing. Pure: easy to test."""
+    by_id = {c['id']: c for c in chans}
+    steps = []
+    for cid, name, cat, read_only in BLUEPRINT_MOVES:
+        c = by_id.get(cid)
+        if not c:
+            raise ValueError('channel %s from the blueprint list is missing; run a server snapshot first' % cid)
+        patch = {}
+        if name and c['name'] != name:
+            patch['name'] = name
+        if cat and c.get('parent_id') != cat:
+            patch['parent_id'] = cat
+        if patch:
+            steps.append(('patch', cid, patch, '#%s: %s' % (c['name'], ', '.join(
+                ('rename to #%s' % v) if k == 'name' else 'move to %s' % by_id.get(v, {}).get('name', v) for k, v in patch.items()))))
+        if read_only:
+            ow = next((o for o in c.get('permission_overwrites') or [] if o['id'] == gid), None)
+            if not ow or not int(ow.get('deny', 0)) & SEND_BIT:
+                allow = (int(ow['allow']) if ow else 0) & ~SEND_BIT
+                deny = (int(ow['deny']) if ow else 0) | SEND_BIT
+                steps.append(('readonly', cid, {'type': 0, 'allow': str(allow), 'deny': str(deny)}, '#%s: members read-only' % (name or c['name'])))
+    names = {norm_channel(c['name']) for c in chans}
+    for name, cat, topic in BLUEPRINT_NEW:
+        if name not in names:
+            steps.append(('create', None, {'name': name, 'type': 0, 'parent_id': cat, 'topic': topic,
+                                           'permission_overwrites': [{'id': gid, 'type': 0, 'allow': str(VIEW_BIT | HISTORY_BIT), 'deny': str(SEND_BIT)}]},
+                          'create #%s in %s (members read-only)' % (name, by_id.get(cat, {}).get('name', cat))))
+    return steps
+
+
+def blueprint(api, gid, chans, mode):
+    try:
+        steps = blueprint_plan(chans, gid)
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    print('Plan:' if steps else 'Nothing to change: the blueprint channel step is already done.')
+    for _, _, _, line in steps:
+        print('  ' + line)
+    if not steps:
+        return 0
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    for verb, cid, body, line in steps:
+        if verb == 'patch':
+            api('PATCH', '/channels/%s' % cid, body)
+        elif verb == 'readonly':
+            api('PUT', '/channels/%s/permissions/%s' % (cid, gid), body)
+        else:
+            try:
+                api('POST', '/guilds/%s/channels' % gid, body)
+            except RuntimeError as e:
+                if 'Discord 403' not in str(e):
+                    raise
+                plain = {k: v for k, v in body.items() if k != 'permission_overwrites'}
+                api('POST', '/guilds/%s/channels' % gid, plain)
+                line += ' (created WITHOUT the read-only setting: the bot lacks Manage Permissions)'
+        print('Done: ' + line)
+    return 0
+
+
+def role_key(name):
+    return re.sub(r'[^a-z0-9]', '', str(name or '').lower())
+
+
+def split_emoji(title):
+    """'🐸 Meme coin alerts' -> ('🐸', 'Meme coin alerts')."""
+    head, _, rest = title.strip().partition(' ')
+    return (head, rest.strip()) if rest and not re.search(r'[A-Za-z0-9]', head) else (None, title.strip())
+
+
+def join_option(onboarding, roles, channel, title, role_name, description='', prompt_title='What are you here for?', now=time.time):
+    """(new onboarding body for PUT, message) or (None, why it's skipped/stopped). Pure: easy to test."""
+    role = next((r for r in roles if role_key(r['name']) == role_key(role_name)), None)
+    if not role:
+        return None, 'no role named %r' % role_name
+    prompts = onboarding.get('prompts') or []
+    prompt = next((p for p in prompts if role_key(p.get('title')) == role_key(prompt_title)), None)
+    if not prompt:
+        return None, 'no join-menu question %r' % prompt_title
+    if any(role['id'] in (o.get('role_ids') or []) for o in prompt.get('options') or []):
+        return None, 'the join menu already has an option for %s' % role['name']
+
+    def put_option(o):
+        e = o.get('emoji') or {}
+        out = {k: o.get(k) for k in ('id', 'title', 'description', 'role_ids', 'channel_ids')}
+        out.update(emoji_id=e.get('id'), emoji_name=e.get('name'), emoji_animated=bool(e.get('animated')))
+        return out
+    emoji, text = split_emoji(title)
+    new = {'id': str((int(now() * 1000) - 1420070400000) << 22), 'title': text, 'description': description or None,
+           'role_ids': [role['id']], 'channel_ids': [channel['id']], 'emoji_id': None, 'emoji_name': emoji, 'emoji_animated': False}
+    body = {'prompts': [], 'default_channel_ids': onboarding.get('default_channel_ids') or [],
+            'enabled': onboarding.get('enabled', True), 'mode': onboarding.get('mode', 0)}
+    for p in prompts:
+        q = {k: p.get(k) for k in ('id', 'type', 'title', 'single_select', 'required', 'in_onboarding')}
+        q['options'] = [put_option(o) for o in p.get('options') or []] + ([new] if p is prompt else [])
+        body['prompts'].append(q)
+    return body, 'add "%s" to "%s": gives %s, shows #%s' % (title, prompt['title'], role['name'], channel['name'])
+
+
+def pin_body(title, text, color=0x3B82F6):
+    return {'embeds': [{'title': title, 'description': text.replace('\\n', '\n')[:4000], 'color': color}],
+            'allowed_mentions': {'parse': []}}
+
+
+def pin(api, c, title, text, mode):
+    """Post TEXT under TITLE in channel c and pin it; if the bot already pinned a message with that title, edit it."""
+    if not title or not text.strip():
+        print('Stopped: pin needs a title (new_name) and the message (text). Nothing was changed.')
+        return 1
+    me = api('GET', '/users/@me')
+    pins = api('GET', '/channels/%s/pins' % c['id']) or []
+    old = next((m for m in pins if m.get('author', {}).get('id') == me['id']
+                and any(e.get('title') == title for e in m.get('embeds') or [])), None)
+    print('Plan:\n  %s pinned message "%s" in #%s' % ('update the' if old else 'post and pin a', title, c['name']))
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    if old:
+        api('PATCH', '/channels/%s/messages/%s' % (c['id'], old['id']), pin_body(title, text))
+        print('Done: updated the pinned message in #%s' % c['name'])
+        return 0
+    msg = api('POST', '/channels/%s/messages' % c['id'], pin_body(title, text))
+    api('PUT', '/channels/%s/pins/%s' % (c['id'], msg['id']))
+    print('Done: posted and pinned in #%s' % c['name'])
+    return 0
+
+
+# ── members' access and the server description ─────────────────────────────────────────────────────────────────────
+ACCESS = {  # allow, deny for @everyone
+    'read-only': ((1 << 10) | (1 << 16) | (1 << 6), 1 << 11),
+    'chat': ((1 << 10) | (1 << 16) | (1 << 6) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 38), 1 << 17),
+}
+
+
+def access_plan(chans, gid, names, level):
+    """[(channel, new overwrites)] giving @everyone the ACCESS level on each named text channel or section."""
+    if level not in ACCESS:
+        raise ValueError('text must be one of: %s' % ', '.join(ACCESS))
+    if not names:
+        raise ValueError('name at least one channel or section')
+    allow, deny = ACCESS[level]
+    out = []
+    for n in names:
+        key = norm_channel(n)
+        found = [c for c in chans if c.get('type') in (0, 4) and norm_channel(c['name']) == key]
+        if len(found) != 1:
+            raise ValueError('"%s" matches %d channels or sections' % (n, len(found)))
+        c = found[0]
+        ow = [o for o in c.get('permission_overwrites') or [] if o.get('id') != gid]
+        cur = next((o for o in c.get('permission_overwrites') or [] if o.get('id') == gid), None)
+        if cur and int(cur.get('allow', 0)) == allow and int(cur.get('deny', 0)) == deny:
+            continue
+        out.append((c, [{'id': gid, 'type': 0, 'allow': str(allow), 'deny': str(deny)}] + ow))
+    return out
+
+
+def access(api, gid, chans, names, level, mode):
+    try:
+        steps = access_plan(chans, gid, names, (level or '').strip().lower())
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    print('Plan:' if steps else 'Nothing to change: members already have that access.')
+    for c, _ in steps:
+        print('  members get %s access to %s%s' % (level, '' if c.get('type') == 4 else '#', c['name']))
+    if not steps or mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.' if steps else '')
+        return 0
+    for c, ow in steps:
+        api('PATCH', '/channels/%s' % c['id'], {'permission_overwrites': ow})
+        print('Done: %s is now %s for members' % (c['name'], level))
+    return 0
+
+
+def description(api, gid, text, mode):
+    text = (text or '').strip()
+    if not text or len(text) > 120:
+        print('Stopped: the description must be 1–120 characters (Discord\'s limit); this one is %d. Nothing was changed.' % len(text))
+        return 1
+    old = api('GET', '/guilds/%s' % gid).get('description') or ''
+    if old == text:
+        print('Nothing to change: the description is already that.')
+        return 0
+    print('Plan:\n  server description: "%s"\n                 → "%s"' % (old, text))
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    api('PATCH', '/guilds/%s' % gid, {'description': text})
+    print('Done: server description updated.')
+    return 0
 
 
 def main(env=os.environ, api=None):
@@ -66,11 +304,47 @@ def main(env=os.environ, api=None):
         cs = api('GET', '/guilds/%s/channels' % g['id'])
         if chans is None or matches(cs, 'kalshi-picks'):
             gid, chans = g['id'], cs
+    if action == 'invites':                            # 🔗 let members make invite links (for invite rewards)
+        roles = api('GET', '/guilds/%s/roles' % gid)
+        ev = next(r for r in roles if r['id'] == gid)
+        perms = int(ev['permissions'])
+        print('Plan:\n  %s' % ('members can already create invites' if perms & 1 else 'let members (@everyone) create invite links'))
+        if perms & 1 or mode != 'apply':
+            print('\nNothing to change.' if perms & 1 else '\nPlan only. Run again with mode = apply to do it.')
+            return 0
+        api('PATCH', '/guilds/%s/roles/%s' % (gid, gid), {'permissions': str(perms | 1)})
+        print('Done: members can now create invite links.')
+        return 0
+    if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
+        return blueprint(api, gid, chans, mode)
+    if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections
+        return access(api, gid, chans, names, env.get('TEXT', ''), mode)
+    if action == 'description':                        # 📝 server description
+        return description(api, gid, env.get('TEXT', ''), mode)
+    if action == 'protect':                            # 🛡️ AutoMod rules (protect.py); no channel names needed
+        import protect
+        return protect.run(api, gid, chans, mode, norm_channel)
     try:
         steps = plan(chans, action, names, env.get('NEW_NAME', '').strip(), env.get('TEXT', ''))
     except ValueError as e:
         print('Stopped: %s. Nothing was changed.' % e)
         return 1
+    if action == 'join-option':
+        board = api('GET', '/guilds/%s/onboarding' % gid)
+        body, msg = join_option(board, api('GET', '/guilds/%s/roles' % gid), steps[0][1], steps[0][2],
+                                env.get('ROLE', ''), env.get('TEXT', ''), env.get('PROMPT') or 'What are you here for?')
+        print('Plan:\n  %s' % msg)
+        if body is None:
+            print('Nothing to change.')
+            return 0 if 'already' in msg else 1
+        if mode != 'apply':
+            print('\nPlan only. Run again with mode = apply to do it.')
+            return 0
+        api('PUT', '/guilds/%s/onboarding' % gid, body)
+        print('Done: join menu updated.')
+        return 0
+    if action == 'pin':                                # 📌 post (or update) a pinned bot message
+        return pin(api, steps[0][1], env.get('NEW_NAME', '').strip(), env.get('TEXT', ''), mode)
     print('Plan:')
     for verb, c, detail in steps:
         print('  %s #%s%s' % (verb, c['name'], (' → %s' % detail) if detail else ''))

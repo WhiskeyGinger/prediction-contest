@@ -1,6 +1,8 @@
 name: Practice channel
-# Makes a private Kalshi practice-test channel + webhook and DMs the webhook link to the owner (practice_channel.py).
-# plan = show what would happen; apply = do it (give the bot Administrator for a minute first). Safe to rerun.
+# Makes a private practice/test channel + webhook (Kalshi tests by default; any repo via like/repo), saves the webhook as the
+# GitHub secret in that repo (token with Secrets: write, SECRETS_TOKEN or STARTER_TOKEN) and DMs the owner (practice_channel.py).
+# plan = show what would happen; apply = do it. The bot keeps Manage Channels + Manage Webhooks and can see the private
+# practice category, so no Administrator toggling is needed. Safe to rerun.
 on:
   workflow_dispatch:
     inputs:
@@ -11,24 +13,35 @@ on:
         description: new channel name
         default: favorite-orders
       secret:
-        description: GitHub secret name in Kalshi-Formula-6
+        description: GitHub secret name in the repo, or dm to just DM the link (e.g. for an iPhone Shortcut)
         default: DISCORD_TEST_FAVORITE_WEBHOOK
       emoji:
         description: channel emoji
         default: ⭐
+      like:
+        description: existing private channel to copy (category + privacy)
+        default: resting-orders
+      repo:
+        description: GitHub repo the DM says to save the secret in
+        default: Kalshi-Formula-6
 jobs:
   channel:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Install the secret-encryption library
+        run: pip install --quiet pynacl
       - name: Practice channel
         env:
+          SECRETS_TOKEN: ${{ secrets.SECRETS_TOKEN }}   # optional; falls back to STARTER_TOKEN
+          STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
           MODE: ${{ inputs.mode || 'plan' }}
           CHANNEL: ${{ inputs.channel }}
           SECRET: ${{ inputs.secret }}
           EMOJI: ${{ inputs.emoji }}
-          LIKE: resting-orders
+          LIKE: ${{ inputs.like || 'resting-orders' }}
+          REPO: ${{ inputs.repo || 'Kalshi-Formula-6' }}
         run: python3 practice_channel.py

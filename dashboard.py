@@ -42,14 +42,15 @@ def pct(x):
 def status_embed(hstate, now):
     bad = hstate.get('bad') or {}
     checked = hstate.get('checked_at')
-    scanners = [c for c in health.CHECKS if c[0] in bad]
+    public = [c for c in health.CHECKS if c[0] not in health.PRIVATE_CHECKS]     # private test scanners stay off this page
+    scanners = [c for c in public if c[0] in bad]
     if not checked:
         line = '⚪ Status coming up after the next check.'
     elif not bad:
         line = '🟢 **All systems running.** Every scanner checked in on time.'
     elif scanners:
         line = '🟡 **%d of %d scanners catching up.** Alerts may be a little late; it fixes itself automatically.' % (
-            len(scanners), len(health.CHECKS))
+            len(scanners), len(public))
     else:
         line = '🟢 **All scanners running.**'
     when = stamp(checked).astimezone(health.CENTRAL).strftime('%-I:%M %p') if checked else '—'

@@ -57,6 +57,8 @@ channel: one 🩺 board edited in place, one ⚠️ alert per new problem (pings
 ☀️ morning briefing at 8 AM Central.
 - **Scanners:** missed, failed, stuck or queued runs, watchers that stopped, and Discord delivery errors in the newest
   finished run's log (a green run that posted nothing).
+  The meme-radar side scanners (🧠 Smart money, 🕵️ Rug intel, 🔭 Mitch's trench test, 🗿 Cult coins) are checked too
+  (from 2026-12-06), but only on this private board: `PRIVATE_CHECKS` keeps them off the members' 📊 Live dashboard.
 - **🔁 Auto-restart:** a scanner that missed its run or failed is started again, once per problem (not stuck runs).
   Variable `STATUS_AUTO_RESTART=off` turns this off.
 - **🏆 Boards:** the Kalshi 🏆 practice leaderboard, every practice scoreboard, the 📊 track record, the 🐋 whale board
@@ -64,7 +66,8 @@ channel: one 🩺 board edited in place, one ⚠️ alert per new problem (pings
   missing or hasn't updated in 7.5 h turns red.
 - **System:** starter-token expiry (warns 14 days ahead), GitHub minutes used on the private Kalshi repo (warns at 75%
   or when on pace to pass the limit; variable `STATUS_MINUTES_LIMIT`, default 2000), Odds API credits (from the Kalshi
-  scan log), data freshness (Kalshi research data, Meme radar scoreboard), 12 outside services plus GitHub's and
+  scan log), data freshness (Kalshi research data, Meme radar scoreboard), 15 outside services (including Polymarket for the Kalshi 🧠 sharp bettors test, Jupiter for the meme 🤖 bot
+  dry run, and the /rugcheck Cloudflare worker) plus GitHub's and
   Discord's status pages (a service counts as down after two failed checks), and the Discord bot's permissions and
   channels.
 - **☀️ Briefing:** problems and restarts in the last 24 h, Kalshi live and practice results (which versions are ready
@@ -83,7 +86,10 @@ and win % since Dec 2 by pick type, latest picks), 🐋 biggest Kalshi buys righ
 ## 🗂️ Server layout (one-time)
 `layout.yml` / `layout.py`, run by hand: mode `plan` prints the changes, `apply` makes them (bot needs Manage Channels).
 Emoji-prefixed names (`📈┃kalshi-picks`), divider sections (START HERE, KALSHI, SMART MONEY, SPORTS, FREEBIES,
-COMMUNITY), a clean order, and the 📊┃dashboard channel. Matched by channel ID; webhooks keep working; safe to rerun.
+COMMUNITY, plus 🐸 CRYPTO with 🎓┃graduates and 🕵️┃rug-wallets, and private 🏠 PERSONAL, 🧪 TEST LAB and 🛠️ ADMIN sections at the bottom), a clean order,
+and the 📊┃dashboard channel. Give the bot Administrator for the run so it can see the private channels; if #graduates has no
+webhook, it adds one and DMs you the link to save in meme-radar as `DISCORD_GRADUATES_WEBHOOK`. `audit.yml` (Server snapshot)
+prints a read-only snapshot of the server. Matched by channel ID; webhooks keep working; safe to rerun.
 
 ## 🛠️ Server changes (the bot does them)
 All Discord server changes go through the bot, not by hand. `server-change.yml` / `server_change.py`: action `delete`,
@@ -92,10 +98,13 @@ All Discord server changes go through the bot, not by hand. `server-change.yml` 
 are never deleted. Private channels need the bot to have Administrator. New practice channels: see below.
 
 ## 🧪 New Kalshi practice channel
-`practice-channel.yml` / `practice_channel.py`, run by hand: mode `plan` shows, `apply` does (bot needs Administrator
-for a minute, since practice channels are private). Creates the channel (default `⭐-favorite-orders`) next to
-🪤-resting-orders with the same category and permissions, adds a webhook, and **DMs the webhook link** to the owner
-(`vars.STATUS_PING_USER_ID`) with the Kalshi-Formula-6 secret name to save it under. The link never goes in the log.
+`practice-channel.yml` / `practice_channel.py`: mode `plan` shows, `apply` does. Creates the channel (default
+`⭐-favorite-orders`) next to 🪤-resting-orders with the same category and permissions, adds a webhook, and **saves the
+webhook straight into the repo's GitHub secrets** (input `repo`, secret name `secret`), then DMs the owner that it's done.
+Hands-off since 2026-12-06: the bot role keeps **Manage Channels** and **Manage Webhooks** and has **View Channel** on the
+private practice category, so no Administrator toggling. Saving needs a token with **Secrets: Read and write** on the
+target repo (`SECRETS_TOKEN`, else `STARTER_TOKEN`); without one it falls back to DMing the link to save by hand.
+The link never goes in the log.
 
 ## ✨ First impression (one-time) and 👋 welcome cards
 - `setup.yml` / `setup.py`: mode `plan` shows, `apply` does (bot needs Administrator for a minute): uploads the house
@@ -108,3 +117,44 @@ for a minute, since practice channels are private). Creates the channel (default
 `rewards.py`, called when a week's results post: 🏆 Week N Champ (moves to each week's winners), 🥇🥈🥉 season top 3
 (gold, silver, bronze names) and 🔥 Hot Streak (above the weekly average three weeks running). Needs **Manage Roles** on
 the bot. `PICKEM_REWARDS=off` turns it off. Failures never block the results post.
+
+## 🤖 Personal assistant (private)
+
+`assistant.py` runs your private **#my-assistant** channel (only you and the bot can see it). Talk to it like a person:
+questions (Claude API + web search), reminders that ping you, to-dos, bills (pay links, paid/unpaid tracking), birthdays,
+packages and notes. It also:
+
+- reads your **Google Calendar** (secret iCal link, `assistant_cal.py`) and warns about clashes,
+- reads **Gmail** read-only over IMAP with an app password (`assistant_mail.py`): bills, payment confirmations, shipping
+  updates and appointments are added by themselves,
+- posts a **7 AM briefing** and a **Sunday 6 PM week-ahead**,
+- **nudges**: events and your teams' games 30 min ahead, hard-freeze warnings, National Weather Service alerts for
+  Indiahoma, bills due tomorrow (6 PM) and bills with no payment seen the morning after,
+- keeps a **long-term memory**: older chat is folded into a short summary instead of forgotten,
+- **drafts emails** for you (e.g. "ask Complete Eye Care for an exam next week") and sends one from your Gmail only after
+  you approve that exact draft: reply `✅` / `send` / `send 12`, or tap the ✅ reaction (`❌` / `cancel` drops it). A plain
+  "yes" never sends. At most 10 a day; drafts expire after 48 hours; replies from people you emailed are always reported.
+
+It never pays or buys anything and sends no email you haven't approved. Logins you paste in the channel (calendar link, Gmail address + app password,
+Claude key) are saved as encrypted GitHub secrets (needs `SECRETS_TOKEN` or `STARTER_TOKEN` with Secrets: write) and your
+message is deleted. Nothing personal lives in this public repo or its logs: your lists are in a JSON file attached to
+the assistant's memory message inside the private channel. Optional variable `ASSISTANT_MODEL` (default `claude-sonnet-5-5`).
+
+## 🏈 Fantasy football (private, #🏈┃fantasy-football)
+`fantasy.py`, workflow **Fantasy football** (`fantasy.yml`), started every 15 minutes 7 AM–10 PM by the starter. Not
+tied to any league: what the experts and the crowd say, checked against real usage. All free, no keys, no Odds API credits.
+- **🏈 Waiver board** (Tuesday from 9 AM, once per NFL week): top 8 pickups ranked by how many outlets' waiver columns
+  name them (found through Bing News, Google News and fantasy sites' feeds; only names are counted), Sleeper's
+  most-added list, ESPN's roster % and its change, and usage from nflverse (snaps, targets, carries). Players rostered
+  in 60%+ of ESPN leagues are never listed. Each pick gets a plain reason ("fills in for X (out)", "snaps 41% → 78%").
+  **🔍 Under the radar**: usage jumping while few experts mention him yet.
+- **🗓️ Fantasy playoff schedules** (with the board, until the fantasy final): easiest/toughest matchups by position for
+  the playoff weeks (repo variable `FANTASY_PLAYOFF_WEEKS`, default 15,16,17), from points each defense has allowed.
+- **🚨 Inactive alerts** (every game day, from 2 hours before each kickoff): fantasy-relevant players newly ruled
+  Out/Doubtful with who's next up, plus game-time decisions in the first post of each kickoff slot.
+- **Picture cards** (house style) on the waiver board and inactive alerts (`DISCORD_PICK_IMAGES`, default on; falls back to
+  text), and both ping the **🔔 Fantasy Football** role. The bot creates that role once (mentionable) and gives it to
+  the owner; when the channel goes public, add the role to Server Settings → Onboarding so members can pick it.
+  `FANTASY_ROLE_ID` (repo variable) pings a different role instead.
+- Modes (Actions → Fantasy football → Run workflow): `run` (default), `preview` (prints, posts nothing), `now` (post
+  both boards now). Posts through `DISCORD_FANTASY_WEBHOOK` if set, otherwise the bot uses the channel's own webhook.
