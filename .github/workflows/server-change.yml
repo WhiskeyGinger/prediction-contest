@@ -1,5 +1,6 @@
 name: Server change
-# General Discord server changes done by the bot (server_change.py): delete, rename or set the topic of channels.
+# General Discord server changes done by the bot (server_change.py): delete, rename or set the topic of channels,
+# or add a join-menu (Onboarding) choice that gives a role (needs the bot's Manage Server).
 # plan = show what would change; apply = do it. Private channels need the bot to have Administrator.
 on:
   workflow_dispatch:
@@ -8,16 +9,19 @@ on:
         description: plan or apply
         default: plan
       action:
-        description: delete, rename or topic
+        description: delete, rename, topic, blueprint (WHISK3Y Blueprint V2 channel step), join-option (add a join-menu choice), pin (post + pin a bot message; title in new_name), protect (AutoMod rules) or invites (let members make invite links)
         default: delete
       channels:
         description: channel names, comma-separated (emoji prefix not needed)
         default: ''
       new_name:
-        description: new name (rename only)
+        description: new name (rename) or the pinned message's title (pin)
         default: ''
       text:
-        description: topic text (topic only)
+        description: topic text (topic), the choice's description (join-option) or the message (pin; \n for new lines)
+        default: ''
+      role:
+        description: role the join-menu choice gives (join-option only)
         default: ''
 jobs:
   change:
@@ -33,4 +37,5 @@ jobs:
           CHANNELS: ${{ inputs.channels }}
           NEW_NAME: ${{ inputs.new_name }}
           TEXT: ${{ inputs.text }}
+          ROLE: ${{ inputs.role }}
         run: python3 server_change.py

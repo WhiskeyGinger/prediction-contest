@@ -51,5 +51,65 @@ class ServerChange(unittest.TestCase):
         self.assertEqual(run(MODE='apply', ACTION='rename', CHANNELS='smart-bar')[0], 1)
 
 
+class JoinOption(unittest.TestCase):
+    BOARD = {'enabled': True, 'mode': 0, 'default_channel_ids': ['1'],
+             'prompts': [{'id': '10', 'type': 0, 'title': 'What are you here for?', 'single_select': False, 'required': True,
+                          'in_onboarding': True, 'options': [{'id': '11', 'title': 'Kalshi Picks', 'description': 'd',
+                                                              'emoji': {'id': None, 'name': '📈', 'animated': False},
+                                                              'role_ids': ['100'], 'channel_ids': ['200']}]}]}
+    ROLES = [{'id': '100', 'name': '🔔 Kalshi Picks'}, {'id': '101', 'name': '🔔 Meme Alerts'}]
+
+    def test_adds_choice_and_keeps_the_rest(self):
+        body, msg = S.join_option(self.BOARD, self.ROLES, {'id': '300', 'name': '🎓┃graduates'},
+                                              '🐸 Meme coin alerts', 'Meme Alerts', 'New graduates', now=lambda: 1.8e9)
+        opts = body['prompts'][0]['options']
+        self.assertEqual(len(opts), 2)
+        self.assertEqual(opts[0]['emoji_name'], '📈'); self.assertEqual(opts[0]['id'], '11')      # existing choice resent as-is
+        self.assertEqual((opts[1]['title'], opts[1]['emoji_name'], opts[1]['role_ids'], opts[1]['channel_ids']),
+                         ('Meme coin alerts', '🐸', ['101'], ['300']))
+        self.assertEqual(body['default_channel_ids'], ['1']); self.assertIn('Meme Alerts', msg)
+
+    def test_skips_when_already_there_or_role_missing(self):
+        self.assertIsNone(S.join_option(self.BOARD, self.ROLES, {'id': '2', 'name': 'x'}, 'Kalshi', '🔔 Kalshi Picks')[0])
+        self.assertIn('no role', S.join_option(self.BOARD, self.ROLES, {'id': '2', 'name': 'x'}, 'X', 'Nope')[1])
+
 if __name__ == '__main__':
     unittest.main()
+
+
+class Pin(unittest.TestCase):
+    def fake(self, pins=()):
+        calls = []
+        chans = [{'id': 'K', 'type': 0, 'name': '🎯┃kalshi-picks'}, {'id': 'S', 'type': 0, 'name': '⏱️┃speed-check'}]
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path == '/users/@me/guilds': return [{'id': 'G'}]
+            if path == '/guilds/G/channels': return chans
+            if path == '/users/@me': return {'id': 'bot'}
+            if path.endswith('/pins') and method == 'GET': return list(pins)
+            if method == 'POST': return {'id': 'm1'}
+            return {}
+        return api, calls
+
+    def env(self, mode):
+        return {'DISCORD_BOT_TOKEN': 't', 'MODE': mode, 'ACTION': 'pin', 'CHANNELS': 'speed-check',
+                'NEW_NAME': '⏱️ What this channel shows', 'TEXT': 'line one\\nline two'}
+
+    def test_plan_changes_nothing(self):
+        api, calls = self.fake()
+        self.assertEqual(S.main(self.env('plan'), api), 0)
+        self.assertFalse([c for c in calls if c[0] in ('POST', 'PUT', 'PATCH')])
+
+    def test_apply_posts_and_pins(self):
+        api, calls = self.fake()
+        self.assertEqual(S.main(self.env('apply'), api), 0)
+        post = next(c for c in calls if c[0] == 'POST')
+        self.assertEqual(post[1], '/channels/S/messages')
+        self.assertEqual(post[2]['embeds'][0]['description'], 'line one\nline two')
+        self.assertIn(('PUT', '/channels/S/pins/m1', None), calls)
+
+    def test_rerun_edits_in_place(self):
+        api, calls = self.fake(pins=[{'id': 'old', 'author': {'id': 'bot'}, 'embeds': [{'title': '⏱️ What this channel shows'}]}])
+        self.assertEqual(S.main(self.env('apply'), api), 0)
+        self.assertTrue(any(c[0] == 'PATCH' and c[1] == '/channels/S/messages/old' for c in calls))
+        self.assertFalse(any(c[0] == 'POST' for c in calls))

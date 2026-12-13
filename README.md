@@ -117,3 +117,44 @@ The link never goes in the log.
 `rewards.py`, called when a week's results post: 🏆 Week N Champ (moves to each week's winners), 🥇🥈🥉 season top 3
 (gold, silver, bronze names) and 🔥 Hot Streak (above the weekly average three weeks running). Needs **Manage Roles** on
 the bot. `PICKEM_REWARDS=off` turns it off. Failures never block the results post.
+
+## 🤖 Personal assistant (private)
+
+`assistant.py` runs your private **#my-assistant** channel (only you and the bot can see it). Talk to it like a person:
+questions (Claude API + web search), reminders that ping you, to-dos, bills (pay links, paid/unpaid tracking), birthdays,
+packages and notes. It also:
+
+- reads your **Google Calendar** (secret iCal link, `assistant_cal.py`) and warns about clashes,
+- reads **Gmail** read-only over IMAP with an app password (`assistant_mail.py`): bills, payment confirmations, shipping
+  updates and appointments are added by themselves,
+- posts a **7 AM briefing** and a **Sunday 6 PM week-ahead**,
+- **nudges**: events and your teams' games 30 min ahead, hard-freeze warnings, National Weather Service alerts for
+  Indiahoma, bills due tomorrow (6 PM) and bills with no payment seen the morning after,
+- keeps a **long-term memory**: older chat is folded into a short summary instead of forgotten,
+- **drafts emails** for you (e.g. "ask Complete Eye Care for an exam next week") and sends one from your Gmail only after
+  you approve that exact draft: reply `✅` / `send` / `send 12`, or tap the ✅ reaction (`❌` / `cancel` drops it). A plain
+  "yes" never sends. At most 10 a day; drafts expire after 48 hours; replies from people you emailed are always reported.
+
+It never pays or buys anything and sends no email you haven't approved. Logins you paste in the channel (calendar link, Gmail address + app password,
+Claude key) are saved as encrypted GitHub secrets (needs `SECRETS_TOKEN` or `STARTER_TOKEN` with Secrets: write) and your
+message is deleted. Nothing personal lives in this public repo or its logs: your lists are in a JSON file attached to
+the assistant's memory message inside the private channel. Optional variable `ASSISTANT_MODEL` (default `claude-sonnet-5-5`).
+
+## 🏈 Fantasy football (private, #🏈┃fantasy-football)
+`fantasy.py`, workflow **Fantasy football** (`fantasy.yml`), started every 15 minutes 7 AM–10 PM by the starter. Not
+tied to any league: what the experts and the crowd say, checked against real usage. All free, no keys, no Odds API credits.
+- **🏈 Waiver board** (Tuesday from 9 AM, once per NFL week): top 8 pickups ranked by how many outlets' waiver columns
+  name them (found through Bing News, Google News and fantasy sites' feeds; only names are counted), Sleeper's
+  most-added list, ESPN's roster % and its change, and usage from nflverse (snaps, targets, carries). Players rostered
+  in 60%+ of ESPN leagues are never listed. Each pick gets a plain reason ("fills in for X (out)", "snaps 41% → 78%").
+  **🔍 Under the radar**: usage jumping while few experts mention him yet.
+- **🗓️ Fantasy playoff schedules** (with the board, until the fantasy final): easiest/toughest matchups by position for
+  the playoff weeks (repo variable `FANTASY_PLAYOFF_WEEKS`, default 15,16,17), from points each defense has allowed.
+- **🚨 Inactive alerts** (every game day, from 2 hours before each kickoff): fantasy-relevant players newly ruled
+  Out/Doubtful with who's next up, plus game-time decisions in the first post of each kickoff slot.
+- **Picture cards** (house style) on the waiver board and inactive alerts (`DISCORD_PICK_IMAGES`, default on; falls back to
+  text), and both ping the **🔔 Fantasy Football** role. The bot creates that role once (mentionable) and gives it to
+  the owner; when the channel goes public, add the role to Server Settings → Onboarding so members can pick it.
+  `FANTASY_ROLE_ID` (repo variable) pings a different role instead.
+- Modes (Actions → Fantasy football → Run workflow): `run` (default), `preview` (prints, posts nothing), `now` (post
+  both boards now). Posts through `DISCORD_FANTASY_WEBHOOK` if set, otherwise the bot uses the channel's own webhook.

@@ -39,6 +39,9 @@ class FakeHttp:
 
     def __call__(self, url, method='GET', body=None, headers=None, auth=None, timeout=20):
         self.calls.append((method, url))
+        if url == health.WHISK3Y_HEALTH:   # X feed Worker status: healthy by default
+            snap = {'checkedAt': iso(NOW), 'accounts': [{'account': 'a', 'status': 'ok', 'feed': {'source': 'fxtwitter'}}]}
+            return 200, json.dumps({'lastSnapshot': snap}).encode(), {}
         if url.startswith(health.GH):
             self.token_expiry = self.expiry
             path = url[len(health.GH):]
@@ -382,3 +385,35 @@ class Main(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class XFeedTests(unittest.TestCase):
+    def snap(self, checked_min_ago=5, accounts=None):
+        accounts = accounts if accounts is not None else [
+            {'account': 'TyrelleAB', 'status': 'ok', 'feed': {'source': 'fxtwitter'}},
+            {'account': 'elonmusk', 'status': 'ok', 'feed': {'source': 'nitter-mie'}}]
+        t = NOW - dt.timedelta(minutes=checked_min_ago)
+        return json.dumps({'lastSnapshot': {'checkedAt': iso(t), 'accounts': accounts}}).encode()
+
+    def test_healthy(self):
+        self.assertEqual(health.x_feed_row(lambda *a, **k: (200, self.snap(), {}), NOW)[0], 'warn')  # elonmusk on fallback
+        ok = [{'account': 'a', 'status': 'ok', 'feed': {'source': 'fxtwitter'}}]
+        self.assertEqual(health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=ok), {}), NOW)[0], 'ok')
+
+    def test_fallback_is_warning_and_named(self):
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(), {}), NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('@elonmusk on nitter-mie', line)
+
+    def test_failed_account_is_bad(self):
+        acc = [{'account': 'treysocial', 'status': 'feed_http_404', 'feed': {'source': None}}]
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=acc), {}), NOW)
+        self.assertEqual(st, 'bad'); self.assertIn('@treysocial feed_http_404', line)
+
+    def test_stale_snapshot_is_bad(self):
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(checked_min_ago=45), {}), NOW)
+        self.assertEqual(st, 'bad'); self.assertIn('stopped scanning', line)
+
+    def test_no_answer_is_warning(self):
+        self.assertEqual(health.x_feed_row(lambda *a, **k: (None, b'', {}), NOW)[0], 'warn')
+
+    def test_unreadable_is_warning(self):
+        self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')

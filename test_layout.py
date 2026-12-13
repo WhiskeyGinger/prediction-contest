@@ -9,7 +9,7 @@ def chans():
             out.append({'id': cat_id, 'name': 'OLD ' + cat_id[-3:], 'type': 4})
         for cid, name in chs:
             if not cid.startswith('NEW:'):
-                out.append({'id': cid, 'name': name.split('┃')[-1], 'type': 0, 'parent_id': cat_id or '1575988410437337108'})
+                out.append({'id': cid.replace(':', ''), 'name': name.split('┃')[-1], 'type': 0, 'parent_id': cat_id or '1575988410437337108'})
     return out
 
 
@@ -29,7 +29,7 @@ class Plan(unittest.TestCase):
             cid = cat_id or 'newcat'
             done.append({'id': cid, 'name': cat_name, 'type': 4})
             for ch, name in chs:
-                done.append({'id': 'dash' if ch.startswith('NEW:') else ch, 'name': name, 'type': 0, 'parent_id': cid})
+                done.append({'id': ch.replace(':', '') if ':' in ch else ch, 'name': name, 'type': 0, 'parent_id': cid})
         self.assertEqual(L.plan(done), [])
 
     def test_plan_mode_changes_nothing(self):
@@ -71,6 +71,70 @@ class Plan(unittest.TestCase):
         self.assertEqual(order[0], {'id': '1575982243640250368', 'position': 0})
         dash = [c for c in calls if c[0] == 'POST' and c[2].get('name') == '📊┃dashboard'][0][2]
         self.assertEqual(dash['permission_overwrites'][0]['deny'], str(L.SEND))
+
+
+class ProvenCreators(unittest.TestCase):
+    CRYPTO = 'cr'
+
+    def guild(self, own_lock):
+        lab = {'id': '1576703359526637709', 'name': L.LAB, 'type': 4,
+               'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)}]}
+        pc = {'id': 'pc', 'name': '🏅┃proven-creators', 'type': 0, 'parent_id': lab['id'],
+              'permission_overwrites': lab['permission_overwrites'] if own_lock else []}
+        crypto = {'id': self.CRYPTO, 'name': '━━ 🐸 CRYPTO ━━', 'type': 4}
+        return [lab, pc, crypto]
+
+    def test_moves_into_crypto_not_lab(self):
+        g = self.guild(True)
+        lay = L.full_layout(g, 'g')
+        crypto = next(chs for _, n, chs in lay if 'CRYPTO' in n)
+        self.assertIn(('NAME:proven-creators', '🏅┃proven-creators'), crypto)
+        self.assertFalse(any('proven' in n for _, sec, chs in lay if sec == L.LAB for _, n in chs))
+        steps = L.plan(g, lay, 'g')
+        self.assertIn(('move', 'pc', '🏅┃proven-creators', self.CRYPTO), steps)
+        self.assertFalse(any(s[0] == 'keep_private' for s in steps))   # already locked on its own
+
+    def test_made_public_read_only(self):
+        g = self.guild(True)
+        g[1]['parent_id'] = self.CRYPTO        # already moved
+        steps = L.plan(g, L.full_layout(g, 'g'), 'g')
+        self.assertEqual([s for s in steps if s[1] == 'pc'], [('lock', 'pc', '🏅┃proven-creators')])
+        calls = []
+        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n%d' % len(calls)}, 'g', g, steps, 'bot', 'g',
+                L.full_layout(g, 'g'), {'proven-creators'})
+        ow = [c for c in calls if c[1] == '/channels/pc'][0][2]['permission_overwrites']
+        self.assertEqual(ow, [{'id': 'g', 'type': 0, 'allow': str(L.READ_ONLY_ALLOW), 'deny': str(L.SEND)}])
+        g[1]['permission_overwrites'] = ow
+        self.assertEqual([s for s in L.plan(g, L.full_layout(g, 'g'), 'g') if s[1] == 'pc'], [])   # second run: nothing
+
+    def test_never_created(self):
+        steps = L.plan([], None, None)
+        self.assertIn(('missing', 'NAME:proven-creators', '🏅┃proven-creators'), steps)
+        self.assertFalse(any(s[0] == 'create_channel' and 'proven' in s[2] for s in steps))
+
+
+class Only(unittest.TestCase):
+    def test_only_touches_named_channel(self):
+        steps = [('move', 'pc', '🏅┃proven-creators', 'cr'), ('move', 'ff', '🏈┃fantasy-football', 'lab'),
+                 ('create_category', 'X'), ('delete', 'd', 'system-status', 'why')]
+        self.assertEqual(L.only_steps(steps, {'proven-creators'}), [steps[0]])
+        g = ProvenCreators().guild(True)
+        calls = []
+        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n'}, 'g', g, [steps[0]], 'bot', 'g',
+                L.full_layout(g, 'g'), {'proven-creators'})
+        self.assertEqual([c for c in calls if c[0] == 'PATCH'][0][2],
+                         [{'id': 'pc', 'position': 3, 'parent_id': ProvenCreators.CRYPTO, 'lock_permissions': False}])
+
+
+class DuplicateSections(unittest.TestCase):
+    def test_empty_copy_deleted_only_once_emptied(self):
+        home = '1576719640564998144'
+        g = [{'id': home, 'name': '━━ 🏠 PERSONAL ━━', 'type': 4}, {'id': 'dup', 'name': '━━ 🏠 PERSONAL ━━', 'type': 4},
+             {'id': 'a', 'name': 'x', 'type': 0, 'parent_id': 'dup'}]
+        lay = [(home, '━━ 🏠 PERSONAL ━━', [('a', 'x')])]
+        self.assertEqual(L.empty_duplicates(g, lay, []), [])                       # still holds a channel
+        self.assertEqual(L.empty_duplicates(g, lay, [('move', 'a', 'x', home)]), [('delete_category', 'dup', '━━ 🏠 PERSONAL ━━')])
+        self.assertEqual(L.empty_duplicates(g[1:], lay, [('move', 'a', 'x', home)]), [])   # no original to keep: never deleted
 
 
 class Lab(unittest.TestCase):
