@@ -3,7 +3,7 @@
   "name": "ODDS & ENDS",
   "description": "Free automated alerts: insider stock buys, Congress trades, free games, lottery jackpots + weekly NFL Pick'em.",
   "approximate_member_count": 8,
-  "approximate_presence_count": 3,
+  "approximate_presence_count": 4,
   "verification_level": 2,
   "explicit_content_filter": 2,
   "default_message_notifications": 1,
@@ -14,10 +14,10 @@
    "AUTO_MODERATION",
    "GUILD_ONBOARDING_EVER_ENABLED",
    "NEWS",
-   "GUILD_ONBOARDING",
    "GUILD_SERVER_GUIDE",
-   "COMMUNITY",
-   "GUILD_ONBOARDING_HAS_PROMPTS"
+   "GUILD_ONBOARDING_HAS_PROMPTS",
+   "GUILD_ONBOARDING",
+   "COMMUNITY"
   ],
   "vanity_url_code": null,
   "preferred_locale": "en-US"
@@ -44,7 +44,10 @@
     "ADMIN"
    ],
    "color": 65496,
-   "hoist": true
+   "hoist": true,
+   "id": "1464130009563271361",
+   "raw_permissions": "104320585",
+   "mentionable": false
   },
   {
    "name": "Odds & Ends Bot",
@@ -63,7 +66,10 @@
     "MANAGE_WEBHOOKS"
    ],
    "color": 0,
-   "hoist": false
+   "hoist": false,
+   "id": "1575910570224525394",
+   "raw_permissions": "17592991468600",
+   "mentionable": false
   },
   {
    "name": "DISBOARD.org",
@@ -77,7 +83,10 @@
     "MANAGE_CHANNELS"
    ],
    "color": 0,
-   "hoist": false
+   "hoist": false,
+   "id": "1575917483704197274",
+   "raw_permissions": "19473",
+   "mentionable": false
   },
   {
    "name": "🔔 Kalshi Picks",
@@ -85,7 +94,10 @@
    "managed": false,
    "perms": [],
    "color": 15844367,
-   "hoist": false
+   "hoist": false,
+   "id": "1575982810144182512",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🔔 Insider Buys",
@@ -93,7 +105,10 @@
    "managed": false,
    "perms": [],
    "color": 1752220,
-   "hoist": false
+   "hoist": false,
+   "id": "1575983076838735904",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🔔 Congress Trades",
@@ -101,7 +116,10 @@
    "managed": false,
    "perms": [],
    "color": 3447003,
-   "hoist": false
+   "hoist": false,
+   "id": "1575983148242698422",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🔔 Free Games",
@@ -109,7 +127,10 @@
    "managed": false,
    "perms": [],
    "color": 10181046,
-   "hoist": false
+   "hoist": false,
+   "id": "1575983225829064734",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🔔 Lottery",
@@ -117,7 +138,10 @@
    "managed": false,
    "perms": [],
    "color": 15277667,
-   "hoist": false
+   "hoist": false,
+   "id": "1575983338672357466",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🔔 Pick'em",
@@ -125,7 +149,10 @@
    "managed": false,
    "perms": [],
    "color": 15158332,
-   "hoist": false
+   "hoist": false,
+   "id": "1575983415701016780",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "Top.gg",
@@ -135,7 +162,10 @@
     "CREATE_INVITE"
    ],
    "color": 0,
-   "hoist": false
+   "hoist": false,
+   "id": "1575991019499954257",
+   "raw_permissions": "1",
+   "mentionable": false
   },
   {
    "name": "🔔 Crunch Time",
@@ -143,7 +173,10 @@
    "managed": false,
    "perms": [],
    "color": 6323595,
-   "hoist": false
+   "hoist": false,
+   "id": "1576113788711600138",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🔔 Meme Alerts",
@@ -151,7 +184,10 @@
    "managed": false,
    "perms": [],
    "color": 2380657,
-   "hoist": false
+   "hoist": false,
+   "id": "1578047798748913754",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🏆 Week 13 Champ",
@@ -159,7 +195,10 @@
    "managed": false,
    "perms": [],
    "color": 15909424,
-   "hoist": true
+   "hoist": true,
+   "id": "1579352406330843166",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🥇 Season Leader",
@@ -167,7 +206,10 @@
    "managed": false,
    "perms": [],
    "color": 15909424,
-   "hoist": false
+   "hoist": false,
+   "id": "1579352407954034758",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🥈 Season #2",
@@ -175,7 +217,10 @@
    "managed": false,
    "perms": [],
    "color": 13226457,
-   "hoist": false
+   "hoist": false,
+   "id": "1579352409443139666",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🥉 Season #3",
@@ -183,7 +228,10 @@
    "managed": false,
    "perms": [],
    "color": 13470286,
-   "hoist": false
+   "hoist": false,
+   "id": "1579352410353180703",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🔥 Hot Streak",
@@ -191,7 +239,10 @@
    "managed": false,
    "perms": [],
    "color": 16743001,
-   "hoist": false
+   "hoist": false,
+   "id": "1579352411326255164",
+   "raw_permissions": "0",
+   "mentionable": false
   },
   {
    "name": "🥃Whisk3y",
@@ -206,7 +257,10 @@
     "ADD_REACTIONS"
    ],
    "color": 0,
-   "hoist": false
+   "hoist": false,
+   "id": "1579625665869906025",
+   "raw_permissions": "117824",
+   "mentionable": false
   },
   {
    "name": "🔔 Fantasy Football",
@@ -214,7 +268,10 @@
    "managed": false,
    "perms": [],
    "color": 3113197,
-   "hoist": false
+   "hoist": false,
+   "id": "1579639233541316648",
+   "raw_permissions": "0",
+   "mentionable": true
   },
   {
    "name": "Readybot.io",
@@ -229,7 +286,10 @@
     "ADD_REACTIONS"
    ],
    "color": 0,
-   "hoist": false
+   "hoist": false,
+   "id": "1579844131910320271",
+   "raw_permissions": "515396521024",
+   "mentionable": false
   },
   {
    "name": "Whisk3y Intelligence",
@@ -241,7 +301,10 @@
     "MANAGE_CHANNELS"
    ],
    "color": 0,
-   "hoist": false
+   "hoist": false,
+   "id": "1581239546933157992",
+   "raw_permissions": "2251799813751824",
+   "mentionable": false
   },
   {
    "name": "@everyone",
@@ -252,7 +315,10 @@
     "POLLS"
    ],
    "color": 0,
-   "hoist": false
+   "hoist": false,
+   "id": "1464130009223663715",
+   "raw_permissions": "2221941201043457",
+   "mentionable": false
   }
  ],
  "channels": [
@@ -274,6 +340,17 @@
       "HISTORY"
      ],
      "deny": []
+    }
+   ],
+   "parent_id": null,
+   "position": 0,
+   "type_id": 4,
+   "raw_overwrites": [
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "2251799813753856",
+     "deny": "0"
     }
    ],
    "webhooks": null
@@ -306,6 +383,23 @@
      "deny": []
     }
    ],
+   "parent_id": null,
+   "position": 0,
+   "type_id": 4,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
+    },
+    {
+     "id": "1575910570224525394",
+     "type": 0,
+     "allow": "84992",
+     "deny": "0"
+    }
+   ],
    "webhooks": null
   },
   {
@@ -329,6 +423,17 @@
      ]
     }
    ],
+   "parent_id": "1575982243640250368",
+   "position": 0,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "1088",
+     "deny": "377957124096"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -339,7 +444,7 @@
    "topic": "Type /bump every 2 hours to push our server to the top of Disboard. Helps the server grow!",
    "slowmode": 0,
    "nsfw": false,
-   "last_post_days": 8.4,
+   "last_post_days": 8.5,
    "overwrites": [
     {
      "who": "@everyone",
@@ -347,6 +452,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1578507686637473924",
+   "position": 0,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
     }
    ],
    "webhooks": []
@@ -367,6 +483,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1578507686637473924",
+   "position": 1,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
     }
    ],
    "webhooks": [
@@ -393,6 +520,17 @@
      "deny": []
     }
    ],
+   "parent_id": "1575982243640250368",
+   "position": 1,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "2251799813753856",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -414,6 +552,17 @@
       "HISTORY",
       "ADD_REACTIONS"
      ]
+    }
+   ],
+   "parent_id": "1578507686637473924",
+   "position": 2,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "377957190720"
     }
    ],
    "webhooks": [
@@ -440,6 +589,17 @@
      "deny": []
     }
    ],
+   "parent_id": "1575982243640250368",
+   "position": 2,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "2251799813753856",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -461,6 +621,17 @@
       "HISTORY",
       "ADD_REACTIONS"
      ]
+    }
+   ],
+   "parent_id": "1578507686637473924",
+   "position": 3,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "377957190720"
     }
    ],
    "webhooks": [
@@ -487,6 +658,17 @@
      "deny": []
     }
    ],
+   "parent_id": "1575982243640250368",
+   "position": 3,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "2251799813753856",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -497,7 +679,7 @@
    "topic": "Mod log: joins, leaves, bans, AutoMod alerts. · state 1579639447077523629",
    "slowmode": 0,
    "nsfw": false,
-   "last_post_days": 0.6,
+   "last_post_days": 0.7,
    "overwrites": [
     {
      "who": "@everyone",
@@ -505,6 +687,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1578507686637473924",
+   "position": 4,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
     }
    ],
    "webhooks": []
@@ -551,6 +744,29 @@
      "deny": []
     }
    ],
+   "parent_id": "1578507686637473924",
+   "position": 5,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
+    },
+    {
+     "id": "1579624456735694910",
+     "type": 1,
+     "allow": "117824",
+     "deny": "0"
+    },
+    {
+     "id": "1575909164377575586",
+     "type": 1,
+     "allow": "117824",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -574,6 +790,17 @@
      ]
     }
    ],
+   "parent_id": "1575982243640250368",
+   "position": 9,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "1088",
+     "deny": "377957124096"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -584,7 +811,7 @@
    "topic": "Live boards that update themselves every hour.",
    "slowmode": 0,
    "nsfw": false,
-   "last_post_days": 10.9,
+   "last_post_days": 11.0,
    "overwrites": [
     {
      "who": "@everyone",
@@ -605,6 +832,23 @@
       "HISTORY"
      ],
      "deny": []
+    }
+   ],
+   "parent_id": "1575982243640250368",
+   "position": 10,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66560",
+     "deny": "2048"
+    },
+    {
+     "id": "1575910570224525394",
+     "type": 0,
+     "allow": "84992",
+     "deny": "0"
     }
    ],
    "webhooks": []
@@ -630,33 +874,20 @@
      ]
     }
    ],
+   "parent_id": "1575982243640250368",
+   "position": 11,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66560",
+     "deny": "377957124096"
+    }
+   ],
    "webhooks": [
     "weekly-recap"
    ]
-  },
-  {
-   "name": "🎫┃support",
-   "type": "text",
-   "id": "1579639445295075349",
-   "category": "━━ 📌 START HERE ━━",
-   "topic": "🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.",
-   "slowmode": 60,
-   "nsfw": false,
-   "last_post_days": 5.3,
-   "overwrites": [
-    {
-     "who": "member:1579624456735694910",
-     "allow": [
-      "VIEW",
-      "SEND",
-      "EMBED",
-      "HISTORY",
-      "ADD_REACTIONS"
-     ],
-     "deny": []
-    }
-   ],
-   "webhooks": []
   },
   {
    "name": "📚┃learn",
@@ -669,15 +900,14 @@
    "last_post_days": null,
    "overwrites": [
     {
-     "who": "@everyone",
+     "who": "member:1575909164377575586",
      "allow": [
       "VIEW",
-      "HISTORY",
-      "ADD_REACTIONS"
+      "SEND",
+      "EMBED",
+      "HISTORY"
      ],
-     "deny": [
-      "SEND"
-     ]
+     "deny": []
     },
     {
      "who": "member:1579624456735694910",
@@ -691,14 +921,38 @@
      "deny": []
     },
     {
-     "who": "member:1575909164377575586",
+     "who": "@everyone",
      "allow": [
       "VIEW",
-      "SEND",
-      "EMBED",
-      "HISTORY"
+      "HISTORY",
+      "ADD_REACTIONS"
      ],
-     "deny": []
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "parent_id": "1575982243640250368",
+   "position": 13,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1575909164377575586",
+     "type": 1,
+     "allow": "84992",
+     "deny": "0"
+    },
+    {
+     "id": "1579624456735694910",
+     "type": 1,
+     "allow": "85056",
+     "deny": "0"
+    },
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "2048"
     }
    ],
    "webhooks": []
@@ -713,6 +967,10 @@
    "nsfw": false,
    "last_post_days": 0.0,
    "overwrites": [],
+   "parent_id": "1578507686637473924",
+   "position": 58,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": [
     "🛠・scanner-health"
    ]
@@ -735,6 +993,17 @@
      ]
     }
    ],
+   "parent_id": null,
+   "position": 1,
+   "type_id": 4,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
+    }
+   ],
    "webhooks": null
   },
   {
@@ -747,6 +1016,10 @@
    "nsfw": null,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": null,
+   "position": 1,
+   "type_id": 4,
+   "raw_overwrites": [],
    "webhooks": null
   },
   {
@@ -768,6 +1041,17 @@
      "deny": []
     }
    ],
+   "parent_id": "1581329042290901142",
+   "position": 4,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "66560",
+     "deny": "0"
+    }
+   ],
    "webhooks": [
     "Spidey Bot",
     "🥃・ultimate-meme."
@@ -783,6 +1067,10 @@
    "nsfw": false,
    "last_post_days": 0.0,
    "overwrites": [],
+   "parent_id": "1581329042290901142",
+   "position": 5,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": [
     "⚡ pump-alpha"
    ]
@@ -816,6 +1104,23 @@
      "deny": []
     }
    ],
+   "parent_id": "1576719640564998144",
+   "position": 6,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
+    },
+    {
+     "id": "1575909164377575586",
+     "type": 1,
+     "allow": "117760",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -828,6 +1133,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329042290901142",
+   "position": 6,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -848,9 +1157,122 @@
      ]
     }
    ],
+   "parent_id": "1576719640564998144",
+   "position": 7,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
+    }
+   ],
    "webhooks": [
     "My teams"
    ]
+  },
+  {
+   "name": "top-ranked-tokens",
+   "type": "text",
+   "id": "1581570458829062166",
+   "category": "💎 PREMIUM INTELLIGENCE",
+   "topic": "Top 10 eligible S+/S/A tokens by Universal Alpha Score, one message edited in place. Research only, not financial advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "parent_id": "1581329042290901142",
+   "position": 59,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66560",
+     "deny": "2048"
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "rising-stars",
+   "type": "text",
+   "id": "1581570459839889512",
+   "category": "💎 PREMIUM INTELLIGENCE",
+   "topic": "Tokens up 8+ points in five minutes, A tier or better, all gates passed. Research only, not financial advice.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "parent_id": "1581329042290901142",
+   "position": 60,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66560",
+     "deny": "2048"
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "risk-alerts",
+   "type": "text",
+   "id": "1581570460951388250",
+   "category": "💎 PREMIUM INTELLIGENCE",
+   "topic": "Downgrades, insider selling, stale data and invalidations, linked to the original alert.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "HISTORY"
+     ],
+     "deny": [
+      "SEND"
+     ]
+    }
+   ],
+   "parent_id": "1581329042290901142",
+   "position": 61,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66560",
+     "deny": "2048"
+    }
+   ],
+   "webhooks": []
   },
   {
    "name": "🚀 MEMECOIN SCANNERS",
@@ -862,6 +1284,10 @@
    "nsfw": null,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": null,
+   "position": 2,
+   "type_id": 4,
+   "raw_overwrites": [],
    "webhooks": null
   },
   {
@@ -874,6 +1300,10 @@
    "nsfw": false,
    "last_post_days": 0.0,
    "overwrites": [],
+   "parent_id": "1581329044723470627",
+   "position": 7,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": [
     "🚀・new-launches"
    ]
@@ -888,6 +1318,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329044723470627",
+   "position": 8,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -912,6 +1346,17 @@
      ]
     }
    ],
+   "parent_id": "1581329044723470627",
+   "position": 9,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "377957124096"
+    }
+   ],
    "webhooks": [
     "Odds & Ends · Practice"
    ]
@@ -926,6 +1371,10 @@
    "nsfw": false,
    "last_post_days": 2.0,
    "overwrites": [],
+   "parent_id": "1581329044723470627",
+   "position": 10,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": [
     "Odds & Ends · Practice"
    ]
@@ -940,6 +1389,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329044723470627",
+   "position": 11,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -952,6 +1405,10 @@
    "nsfw": null,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": null,
+   "position": 3,
+   "type_id": 4,
+   "raw_overwrites": [],
    "webhooks": null
   },
   {
@@ -964,6 +1421,10 @@
    "nsfw": null,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": null,
+   "position": 3,
+   "type_id": 4,
+   "raw_overwrites": [],
    "webhooks": null
   },
   {
@@ -986,6 +1447,17 @@
      "deny": [
       "SEND"
      ]
+    }
+   ],
+   "parent_id": "1581329047047114832",
+   "position": 12,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "2048"
     }
    ],
    "webhooks": [
@@ -1011,6 +1483,17 @@
       "HISTORY"
      ],
      "deny": []
+    }
+   ],
+   "parent_id": "1581329047047114832",
+   "position": 13,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "84992",
+     "deny": "0"
     }
    ],
    "webhooks": []
@@ -1044,6 +1527,23 @@
      "deny": []
     }
    ],
+   "parent_id": "1581329047047114832",
+   "position": 14,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "2048"
+    },
+    {
+     "id": "1575910570224525394",
+     "type": 0,
+     "allow": "1024",
+     "deny": "0"
+    }
+   ],
    "webhooks": [
     "Odds & Ends · Practice"
    ]
@@ -1070,6 +1570,17 @@
      ]
     }
    ],
+   "parent_id": "1581329047047114832",
+   "position": 15,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "2048"
+    }
+   ],
    "webhooks": [
     "🕵 Rug wallets board"
    ]
@@ -1084,7 +1595,42 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329047047114832",
+   "position": 16,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
+  },
+  {
+   "name": "pump-calls",
+   "type": "text",
+   "id": "1580587849584222308",
+   "category": "━━ 🐸 CRYPTO ━━",
+   "topic": "Private practice test: paper trades only, nothing here is a pick.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": 0.1,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": []
+    }
+   ],
+   "parent_id": "1578507685068931254",
+   "position": 31,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "0"
+    }
+   ],
+   "webhooks": [
+    "Spidey Bot"
+   ]
   },
   {
    "name": "meme-scanner",
@@ -1102,6 +1648,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1578507685068931254",
+   "position": 57,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
     }
    ],
    "webhooks": [
@@ -1130,6 +1687,17 @@
      ]
     }
    ],
+   "parent_id": null,
+   "position": 4,
+   "type_id": 4,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "65600",
+     "deny": "377957125120"
+    }
+   ],
    "webhooks": null
   },
   {
@@ -1142,6 +1710,10 @@
    "nsfw": null,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": null,
+   "position": 4,
+   "type_id": 4,
+   "raw_overwrites": [],
    "webhooks": null
   },
   {
@@ -1154,6 +1726,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329289901637685",
+   "position": 17,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -1166,6 +1742,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329289901637685",
+   "position": 18,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -1178,6 +1758,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329289901637685",
+   "position": 19,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -1190,6 +1774,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329289901637685",
+   "position": 20,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -1202,6 +1790,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329289901637685",
+   "position": 21,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -1220,6 +1812,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1575139659816902777",
+   "position": 23,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
     }
    ],
    "webhooks": [
@@ -1244,6 +1847,17 @@
      ]
     }
    ],
+   "parent_id": "1575139659816902777",
+   "position": 24,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
+    }
+   ],
    "webhooks": [
     "🎯 Smart bar"
    ]
@@ -1266,6 +1880,17 @@
      ]
     }
    ],
+   "parent_id": "1575139659816902777",
+   "position": 25,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
+    }
+   ],
    "webhooks": [
     "⚡ Line-move watcher"
    ]
@@ -1286,6 +1911,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1575139659816902777",
+   "position": 26,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
     }
    ],
    "webhooks": [
@@ -1314,6 +1950,17 @@
      ]
     }
    ],
+   "parent_id": "1575139659816902777",
+   "position": 27,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "65600",
+     "deny": "377957125120"
+    }
+   ],
    "webhooks": [
     "Formula 6.0"
    ]
@@ -1338,6 +1985,17 @@
       "VIEW",
       "SEND"
      ]
+    }
+   ],
+   "parent_id": "1575139659816902777",
+   "position": 28,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "65600",
+     "deny": "377957125120"
     }
    ],
    "webhooks": [
@@ -1366,6 +2024,17 @@
      ]
     }
    ],
+   "parent_id": "1575139659816902777",
+   "position": 29,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "65600",
+     "deny": "377957125120"
+    }
+   ],
    "webhooks": [
     "paper-trades"
    ]
@@ -1390,6 +2059,17 @@
       "VIEW",
       "SEND"
      ]
+    }
+   ],
+   "parent_id": "1575139659816902777",
+   "position": 30,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "65600",
+     "deny": "377957125120"
     }
    ],
    "webhooks": [
@@ -1418,6 +2098,17 @@
      ]
     }
    ],
+   "parent_id": null,
+   "position": 5,
+   "type_id": 4,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "377957124096"
+    }
+   ],
    "webhooks": null
   },
   {
@@ -1430,6 +2121,10 @@
    "nsfw": null,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": null,
+   "position": 5,
+   "type_id": 4,
+   "raw_overwrites": [],
    "webhooks": null
   },
   {
@@ -1448,6 +2143,17 @@
      "deny": []
     }
    ],
+   "parent_id": "1581329291881357438",
+   "position": 22,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "0"
+    }
+   ],
    "webhooks": [
     "Odds & Ends · Practice",
     "Whisk3y Live Feed"
@@ -1463,6 +2169,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329291881357438",
+   "position": 23,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -1475,6 +2185,10 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329291881357438",
+   "position": 24,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
@@ -1497,6 +2211,17 @@
      "deny": [
       "SEND"
      ]
+    }
+   ],
+   "parent_id": "1575988410437337108",
+   "position": 31,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "377957124096"
     }
    ],
    "webhooks": [
@@ -1525,6 +2250,17 @@
      ]
     }
    ],
+   "parent_id": "1575988410437337108",
+   "position": 32,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "377957124096"
+    }
+   ],
    "webhooks": [
     "congress-trades"
    ]
@@ -1550,6 +2286,17 @@
      ]
     }
    ],
+   "parent_id": null,
+   "position": 6,
+   "type_id": 4,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66560",
+     "deny": "309237647360"
+    }
+   ],
    "webhooks": null
   },
   {
@@ -1562,6 +2309,10 @@
    "nsfw": null,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": null,
+   "position": 6,
+   "type_id": 4,
+   "raw_overwrites": [],
    "webhooks": null
   },
   {
@@ -1585,10 +2336,21 @@
      "deny": []
     }
    ],
+   "parent_id": "1581329296096497788",
+   "position": 25,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "84992",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
-   "name": "kalshi-performance",
+   "name": "weekly-performance",
    "type": "text",
    "id": "1581331567156924518",
    "category": "🏆 PERFORMANCE CENTER",
@@ -1597,10 +2359,14 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329296096497788",
+   "position": 26,
+   "type_id": 0,
+   "raw_overwrites": [],
    "webhooks": []
   },
   {
-   "name": "scanner-status",
+   "name": "system-status",
    "type": "text",
    "id": "1581331570860761261",
    "category": "🏆 PERFORMANCE CENTER",
@@ -1609,6 +2375,64 @@
    "nsfw": false,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": "1581329296096497788",
+   "position": 27,
+   "type_id": 0,
+   "raw_overwrites": [],
+   "webhooks": []
+  },
+  {
+   "name": "daily-recap",
+   "type": "text",
+   "id": "1581334075837517985",
+   "category": "🏆 PERFORMANCE CENTER",
+   "topic": "WHISK3Y LAYOUT PLACEHOLDER — planned channel; remove this marker only when a real feed is connected.",
+   "slowmode": 0,
+   "nsfw": false,
+   "last_post_days": null,
+   "overwrites": [
+    {
+     "who": "@everyone",
+     "allow": [
+      "VIEW",
+      "EMBED",
+      "ATTACH",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": [
+      "SEND",
+      "MENTION_EVERYONE",
+      "MANAGE_CHANNELS",
+      "MANAGE_ROLES",
+      "MANAGE_WEBHOOKS"
+     ]
+    },
+    {
+     "who": "Whisk3y Intelligence",
+     "allow": [
+      "MANAGE_CHANNELS"
+     ],
+     "deny": []
+    }
+   ],
+   "parent_id": "1581329296096497788",
+   "position": 30,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "309237761088",
+     "deny": "805439504"
+    },
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "16",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -1641,6 +2465,23 @@
      "deny": []
     }
    ],
+   "parent_id": "1575912951620046935",
+   "position": 33,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "377957124096"
+    },
+    {
+     "id": "1575910570224525394",
+     "type": 0,
+     "allow": "309237711872",
+     "deny": "0"
+    }
+   ],
    "webhooks": [
     "🔥 CRUNCH TIME"
    ]
@@ -1670,6 +2511,17 @@
       "MANAGE_ROLES",
       "MANAGE_WEBHOOKS"
      ]
+    }
+   ],
+   "parent_id": "1575912951620046935",
+   "position": 34,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66560",
+     "deny": "310043134016"
     }
    ],
    "webhooks": [
@@ -1705,6 +2557,23 @@
      "deny": []
     }
    ],
+   "parent_id": "1575912951620046935",
+   "position": 35,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "562949953487872",
+     "deny": "309237647360"
+    },
+    {
+     "id": "1575910570224525394",
+     "type": 0,
+     "allow": "2048",
+     "deny": "0"
+    }
+   ],
    "webhooks": [
     "prediction-contest"
    ]
@@ -1732,6 +2601,23 @@
       "VIEW"
      ],
      "deny": []
+    }
+   ],
+   "parent_id": "1575912951620046935",
+   "position": 36,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
+    },
+    {
+     "id": "1575910570224525394",
+     "type": 0,
+     "allow": "1024",
+     "deny": "0"
     }
    ],
    "webhooks": [
@@ -1773,6 +2659,23 @@
      "deny": []
     }
    ],
+   "parent_id": null,
+   "position": 7,
+   "type_id": 4,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "309237763136",
+     "deny": "805437456"
+    },
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "16",
+     "deny": "0"
+    }
+   ],
    "webhooks": null
   },
   {
@@ -1785,10 +2688,49 @@
    "nsfw": null,
    "last_post_days": null,
    "overwrites": [],
+   "parent_id": null,
+   "position": 7,
+   "type_id": 4,
+   "raw_overwrites": [],
    "webhooks": null
   },
   {
-   "name": "💬┃general-chat",
+   "name": "🎫┃support",
+   "type": "text",
+   "id": "1579639445295075349",
+   "category": "━━ 💬 COMMUNITY ━━",
+   "topic": "🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.",
+   "slowmode": 60,
+   "nsfw": false,
+   "last_post_days": 5.3,
+   "overwrites": [
+    {
+     "who": "member:1579624456735694910",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": []
+    }
+   ],
+   "parent_id": "1575721416286797855",
+   "position": 12,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1579624456735694910",
+     "type": 1,
+     "allow": "85056",
+     "deny": "0"
+    }
+   ],
+   "webhooks": []
+  },
+  {
+   "name": "💬┃general",
    "type": "text",
    "id": "1575721873210343495",
    "category": "━━ 💬 COMMUNITY ━━",
@@ -1822,10 +2764,27 @@
      "deny": []
     }
    ],
+   "parent_id": "1575721416286797855",
+   "position": 28,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "309237763136",
+     "deny": "805437456"
+    },
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "16",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
-   "name": "crypto-discussion",
+   "name": "trade-discussion",
    "type": "text",
    "id": "1581334073018683414",
    "category": "━━ 💬 COMMUNITY ━━",
@@ -1859,64 +2818,24 @@
      "deny": []
     }
    ],
-   "webhooks": []
-  },
-  {
-   "name": "kalshi-discussion",
-   "type": "text",
-   "id": "1581334075837517985",
-   "category": "━━ 💬 COMMUNITY ━━",
-   "topic": "WHISK3Y LAYOUT PLACEHOLDER — planned channel; remove this marker only when a real feed is connected.",
-   "slowmode": 0,
-   "nsfw": false,
-   "last_post_days": null,
-   "overwrites": [
+   "parent_id": "1575721416286797855",
+   "position": 29,
+   "type_id": 0,
+   "raw_overwrites": [
     {
-     "who": "@everyone",
-     "allow": [
-      "VIEW",
-      "SEND",
-      "EMBED",
-      "ATTACH",
-      "HISTORY",
-      "ADD_REACTIONS"
-     ],
-     "deny": [
-      "MENTION_EVERYONE",
-      "MANAGE_CHANNELS",
-      "MANAGE_ROLES",
-      "MANAGE_WEBHOOKS"
-     ]
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "309237763136",
+     "deny": "805437456"
     },
     {
-     "who": "Whisk3y Intelligence",
-     "allow": [
-      "MANAGE_CHANNELS"
-     ],
-     "deny": []
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "16",
+     "deny": "0"
     }
    ],
    "webhooks": []
-  },
-  {
-   "name": "pump-calls",
-   "type": "text",
-   "id": "1580587849584222308",
-   "category": "━━ 💬 COMMUNITY ━━",
-   "topic": "Private practice test: paper trades only, nothing here is a pick.",
-   "slowmode": 0,
-   "nsfw": false,
-   "last_post_days": 0.1,
-   "overwrites": [
-    {
-     "who": "@everyone",
-     "allow": [],
-     "deny": []
-    }
-   ],
-   "webhooks": [
-    "Spidey Bot"
-   ]
   },
   {
    "name": "💡┃suggestions",
@@ -1953,6 +2872,23 @@
      "deny": []
     }
    ],
+   "parent_id": "1575721416286797855",
+   "position": 32,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "309237763136",
+     "deny": "805437456"
+    },
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "16",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -1975,6 +2911,17 @@
      "deny": [
       "SEND"
      ]
+    }
+   ],
+   "parent_id": "1577285741464133806",
+   "position": 37,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "377957124096"
     }
    ],
    "webhooks": [
@@ -2003,6 +2950,17 @@
      ]
     }
    ],
+   "parent_id": "1577285741464133806",
+   "position": 38,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "377957124096"
+    }
+   ],
    "webhooks": [
     "Lottery value"
    ]
@@ -2026,6 +2984,17 @@
      "deny": [
       "SEND"
      ]
+    }
+   ],
+   "parent_id": "1575721416286797855",
+   "position": 39,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66560",
+     "deny": "2048"
     }
    ],
    "webhooks": []
@@ -2065,6 +3034,23 @@
      "deny": []
     }
    ],
+   "parent_id": "1575721416286797855",
+   "position": 41,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "309237763136",
+     "deny": "805437456"
+    },
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "16",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -2100,6 +3086,23 @@
       "MANAGE_CHANNELS"
      ],
      "deny": []
+    }
+   ],
+   "parent_id": "1575721416286797855",
+   "position": 42,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "309237763136",
+     "deny": "805437456"
+    },
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "16",
+     "deny": "0"
     }
    ],
    "webhooks": []
@@ -2139,6 +3142,23 @@
      "deny": []
     }
    ],
+   "parent_id": "1575721416286797855",
+   "position": 44,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "309237763136",
+     "deny": "805437456"
+    },
+    {
+     "id": "1581239546933157992",
+     "type": 0,
+     "allow": "16",
+     "deny": "0"
+    }
+   ],
    "webhooks": []
   },
   {
@@ -2161,6 +3181,17 @@
       "ADD_REACTIONS"
      ],
      "deny": []
+    }
+   ],
+   "parent_id": "1575721416286797855",
+   "position": 45,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1579624456735694910",
+     "type": 1,
+     "allow": "85056",
+     "deny": "0"
     }
    ],
    "webhooks": []
@@ -2186,17 +3217,6 @@
      "deny": []
     },
     {
-     "who": "member:1579624456735694910",
-     "allow": [
-      "VIEW",
-      "SEND",
-      "EMBED",
-      "HISTORY",
-      "ADD_REACTIONS"
-     ],
-     "deny": []
-    },
-    {
      "who": "@everyone",
      "allow": [
       "VIEW",
@@ -2206,6 +3226,40 @@
      "deny": [
       "SEND"
      ]
+    },
+    {
+     "who": "member:1579624456735694910",
+     "allow": [
+      "VIEW",
+      "SEND",
+      "EMBED",
+      "HISTORY",
+      "ADD_REACTIONS"
+     ],
+     "deny": []
+    }
+   ],
+   "parent_id": "1575721416286797855",
+   "position": 46,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1575909164377575586",
+     "type": 1,
+     "allow": "84992",
+     "deny": "0"
+    },
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "66624",
+     "deny": "2048"
+    },
+    {
+     "id": "1579624456735694910",
+     "type": 1,
+     "allow": "85056",
+     "deny": "0"
     }
    ],
    "webhooks": []
@@ -2228,6 +3282,17 @@
      ]
     }
    ],
+   "parent_id": null,
+   "position": 9,
+   "type_id": 4,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
+    }
+   ],
    "webhooks": null
   },
   {
@@ -2241,13 +3306,6 @@
    "last_post_days": 0.0,
    "overwrites": [
     {
-     "who": "@everyone",
-     "allow": [],
-     "deny": [
-      "VIEW"
-     ]
-    },
-    {
      "who": "member:1575909164377575586",
      "allow": [
       "VIEW",
@@ -2258,6 +3316,30 @@
       "ADD_REACTIONS"
      ],
      "deny": []
+    },
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "parent_id": "1576703359526637709",
+   "position": 47,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1575909164377575586",
+     "type": 1,
+     "allow": "117824",
+     "deny": "0"
+    },
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
     }
    ],
    "webhooks": [
@@ -2275,13 +3357,6 @@
    "last_post_days": 0.0,
    "overwrites": [
     {
-     "who": "@everyone",
-     "allow": [],
-     "deny": [
-      "VIEW"
-     ]
-    },
-    {
      "who": "member:1575909164377575586",
      "allow": [
       "VIEW",
@@ -2292,6 +3367,30 @@
       "ADD_REACTIONS"
      ],
      "deny": []
+    },
+    {
+     "who": "@everyone",
+     "allow": [],
+     "deny": [
+      "VIEW"
+     ]
+    }
+   ],
+   "parent_id": "1576703359526637709",
+   "position": 48,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1575909164377575586",
+     "type": 1,
+     "allow": "117824",
+     "deny": "0"
+    },
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
     }
    ],
    "webhooks": [
@@ -2320,6 +3419,17 @@
      ]
     }
    ],
+   "parent_id": "1576703359526637709",
+   "position": 49,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "65600",
+     "deny": "377957125120"
+    }
+   ],
    "webhooks": [
     "Odds & Ends · Practice"
    ]
@@ -2340,6 +3450,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1576703359526637709",
+   "position": 50,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
     }
    ],
    "webhooks": [
@@ -2364,6 +3485,17 @@
      ]
     }
    ],
+   "parent_id": "1576703359526637709",
+   "position": 51,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
+    }
+   ],
    "webhooks": [
     "Odds & Ends · Practice"
    ]
@@ -2384,6 +3516,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1576703359526637709",
+   "position": 52,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
     }
    ],
    "webhooks": [
@@ -2408,6 +3551,17 @@
      ]
     }
    ],
+   "parent_id": "1576703359526637709",
+   "position": 53,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
+    }
+   ],
    "webhooks": [
     "Odds & Ends · Practice"
    ]
@@ -2420,7 +3574,7 @@
    "topic": "Private practice test: paper trades only, nothing here is a pick.",
    "slowmode": 0,
    "nsfw": false,
-   "last_post_days": 0.2,
+   "last_post_days": 0.3,
    "overwrites": [
     {
      "who": "@everyone",
@@ -2435,6 +3589,23 @@
       "VIEW"
      ],
      "deny": []
+    }
+   ],
+   "parent_id": "1576703359526637709",
+   "position": 54,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1024"
+    },
+    {
+     "id": "1575910570224525394",
+     "type": 0,
+     "allow": "1024",
+     "deny": "0"
     }
    ],
    "webhooks": [
@@ -2457,6 +3628,17 @@
      "deny": [
       "VIEW"
      ]
+    }
+   ],
+   "parent_id": "1576703359526637709",
+   "position": 55,
+   "type_id": 0,
+   "raw_overwrites": [
+    {
+     "id": "1464130009223663715",
+     "type": 0,
+     "allow": "0",
+     "deny": "1049600"
     }
    ],
    "webhooks": [
@@ -2630,13 +3812,13 @@
    "inviter": ".w1skey."
   },
   {
-   "channel": "💬┃general-chat",
+   "channel": "💬┃general",
    "uses": 0,
    "max_age": 2592000,
    "inviter": ".w1skey."
   },
   {
-   "channel": "💬┃general-chat",
+   "channel": "💬┃general",
    "uses": 0,
    "max_age": 0,
    "inviter": ".w1skey."
@@ -2648,7 +3830,7 @@
    "inviter": "DISBOARD"
   },
   {
-   "channel": "💬┃general-chat",
+   "channel": "💬┃general",
    "uses": 0,
    "max_age": 0,
    "inviter": "Top.gg"
@@ -2704,8 +3886,8 @@
  ],
  "security": {
   "by": {
-   "owner": 52,
-   "our bot": 3,
+   "owner": 41,
+   "our bot": 14,
    "other bots": 41,
    "members": 4
   },
@@ -2718,5 +3900,5 @@
    }
   ]
  },
- "taken_at": "2026-12-13T07:09:25Z"
+ "taken_at": "2026-12-13T07:18:37Z"
 }
