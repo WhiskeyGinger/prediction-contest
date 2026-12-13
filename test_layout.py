@@ -247,7 +247,7 @@ class BlueprintV2(unittest.TestCase):
         self.assertIn('🕵️┃rug-wallets', secs['🧠 ON-CHAIN INTELLIGENCE'])
         self.assertEqual(L.section_for('🛠️・scanner-health'), '━━ 🛠️ ADMIN ━━')
         self.assertIn('meme-scanner', L.KEEP_PRIVATE)
-        self.assertIn('fantasy-football', L.KEEP_PRIVATE)
+        self.assertNotIn('fantasy-football', L.KEEP_PRIVATE); self.assertIn('NAME:fantasy-football', L.READ_ONLY)
 
     def test_unknown_sections_keep_their_order(self):
         g = ProvenCreators().guild(True) + [{'id': 'bp', 'name': '💎 PREMIUM INTELLIGENCE', 'type': 4}]
