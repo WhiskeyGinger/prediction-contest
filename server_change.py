@@ -15,6 +15,11 @@ ACTION=blueprint  WHISK3Y Master Blueprint V2 channel step (tracker items 003 an
 ACTION=pin       CHANNELS="speed-check"  NEW_NAME="title"  TEXT="message"   post a bot message (an embed) in one channel and
                  pin it. Rerun with the same title: the pinned message is edited in place instead of posting a new one.
                  TEXT may use \\n for new lines. Needs the bot's Send Messages + Pin Messages (or Manage Messages) there.
+ACTION=access    CHANNELS="kalshi, kalshi-picks"  TEXT="read-only" (or "chat")   members' access to channels or sections
+                 (a section is matched by its name without the ━━ and emoji, e.g. 'kalshi'): read-only = view, read history,
+                 react, no typing; chat = view, read, type, attach, react and write in threads (tickets). Only the @everyone
+                 overwrite changes; a channel with its own lock (deny View) inside a section stays private.
+ACTION=description  TEXT="..."   set the server description (Discovery / invite card). Needs the bot's Manage Server.
 mode=plan (default) prints what would change; mode=apply does it. Names are matched without their emoji prefix
 ('weather-v3' matches '🌡️-weather-v3'), and a name also matches a longer one that starts with it plus '-'
 ('weather-v2' matches '🌡️-weather-v2-the-old-weather-rules…'). A name that matches 0 or 2+ channels stops the run before
@@ -219,6 +224,71 @@ def pin(api, c, title, text, mode):
     return 0
 
 
+# ── members' access and the server description ─────────────────────────────────────────────────────────────────────
+ACCESS = {  # allow, deny for @everyone
+    'read-only': ((1 << 10) | (1 << 16) | (1 << 6), 1 << 11),
+    'chat': ((1 << 10) | (1 << 16) | (1 << 6) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 38), 1 << 17),
+}
+
+
+def access_plan(chans, gid, names, level):
+    """[(channel, new overwrites)] giving @everyone the ACCESS level on each named text channel or section."""
+    if level not in ACCESS:
+        raise ValueError('text must be one of: %s' % ', '.join(ACCESS))
+    if not names:
+        raise ValueError('name at least one channel or section')
+    allow, deny = ACCESS[level]
+    out = []
+    for n in names:
+        key = norm_channel(n)
+        found = [c for c in chans if c.get('type') in (0, 4) and norm_channel(c['name']) == key]
+        if len(found) != 1:
+            raise ValueError('"%s" matches %d channels or sections' % (n, len(found)))
+        c = found[0]
+        ow = [o for o in c.get('permission_overwrites') or [] if o.get('id') != gid]
+        cur = next((o for o in c.get('permission_overwrites') or [] if o.get('id') == gid), None)
+        if cur and int(cur.get('allow', 0)) == allow and int(cur.get('deny', 0)) == deny:
+            continue
+        out.append((c, [{'id': gid, 'type': 0, 'allow': str(allow), 'deny': str(deny)}] + ow))
+    return out
+
+
+def access(api, gid, chans, names, level, mode):
+    try:
+        steps = access_plan(chans, gid, names, (level or '').strip().lower())
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    print('Plan:' if steps else 'Nothing to change: members already have that access.')
+    for c, _ in steps:
+        print('  members get %s access to %s%s' % (level, '' if c.get('type') == 4 else '#', c['name']))
+    if not steps or mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.' if steps else '')
+        return 0
+    for c, ow in steps:
+        api('PATCH', '/channels/%s' % c['id'], {'permission_overwrites': ow})
+        print('Done: %s is now %s for members' % (c['name'], level))
+    return 0
+
+
+def description(api, gid, text, mode):
+    text = (text or '').strip()
+    if not text or len(text) > 120:
+        print('Stopped: the description must be 1–120 characters (Discord\'s limit); this one is %d. Nothing was changed.' % len(text))
+        return 1
+    old = api('GET', '/guilds/%s' % gid).get('description') or ''
+    if old == text:
+        print('Nothing to change: the description is already that.')
+        return 0
+    print('Plan:\n  server description: "%s"\n                 → "%s"' % (old, text))
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    api('PATCH', '/guilds/%s' % gid, {'description': text})
+    print('Done: server description updated.')
+    return 0
+
+
 def main(env=os.environ, api=None):
     token = env.get('DISCORD_BOT_TOKEN', '')
     mode = (env.get('MODE') or 'plan').lower()
@@ -247,6 +317,10 @@ def main(env=os.environ, api=None):
         return 0
     if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
         return blueprint(api, gid, chans, mode)
+    if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections
+        return access(api, gid, chans, names, env.get('TEXT', ''), mode)
+    if action == 'description':                        # 📝 server description
+        return description(api, gid, env.get('TEXT', ''), mode)
     if action == 'protect':                            # 🛡️ AutoMod rules (protect.py); no channel names needed
         import protect
         return protect.run(api, gid, chans, mode, norm_channel)

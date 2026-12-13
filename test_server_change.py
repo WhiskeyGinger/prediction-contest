@@ -113,3 +113,46 @@ class Pin(unittest.TestCase):
         self.assertEqual(S.main(self.env('apply'), api), 0)
         self.assertTrue(any(c[0] == 'PATCH' and c[1] == '/channels/S/messages/old' for c in calls))
         self.assertFalse(any(c[0] == 'POST' for c in calls))
+
+
+class AccessAndDescription(unittest.TestCase):
+    """Dec 13: members' access (read-only / chat) and the server description, done by the bot."""
+    def chans(self):
+        lock = [{'id': 'G', 'type': 0, 'allow': str(1 << 16), 'deny': str((1 << 10) | (1 << 11))}]
+        return [{'id': 'cat', 'type': 4, 'name': '━━ 📈 KALSHI ━━', 'permission_overwrites': lock},
+                {'id': 'kp', 'type': 0, 'name': '📈┃kalshi-picks', 'parent_id': 'cat',
+                 'permission_overwrites': lock + [{'id': 'bot', 'type': 1, 'allow': '1024', 'deny': '0'}]},
+                {'id': 'sp', 'type': 0, 'name': '🎫┃support', 'permission_overwrites': []}]
+
+    def test_read_only_section_and_channel(self):
+        steps = S.access_plan(self.chans(), 'G', ['kalshi', 'kalshi-picks'], 'read-only')
+        self.assertEqual([c['id'] for c, _ in steps], ['cat', 'kp'])
+        ow = steps[1][1]
+        self.assertEqual(ow[0], {'id': 'G', 'type': 0, 'allow': str((1 << 10) | (1 << 16) | (1 << 6)), 'deny': str(1 << 11)})
+        self.assertIn({'id': 'bot', 'type': 1, 'allow': '1024', 'deny': '0'}, ow)   # other overwrites kept
+
+    def test_chat_lets_members_type_and_use_tickets(self):
+        (c, ow), = S.access_plan(self.chans(), 'G', ['support'], 'chat')
+        allow = int(ow[0]['allow'])
+        for bit in (10, 11, 16, 38):
+            self.assertTrue(allow & (1 << bit))
+        self.assertEqual(S.access_plan([dict(c, permission_overwrites=ow)], 'G', ['support'], 'chat'), [])  # rerun: nothing
+
+    def test_bad_input_stops(self):
+        with self.assertRaises(ValueError):
+            S.access_plan(self.chans(), 'G', ['support'], 'public')
+        with self.assertRaises(ValueError):
+            S.access_plan(self.chans(), 'G', ['nope'], 'chat')
+
+    def test_apply_and_description(self):
+        calls = []
+        def api(m, p, b=None):
+            calls.append((m, p, b))
+            return {'description': 'old'} if m == 'GET' else {}
+        self.assertEqual(S.access(api, 'G', self.chans(), ['support'], 'chat', 'plan'), 0)
+        self.assertFalse([c for c in calls if c[0] == 'PATCH'])
+        S.access(api, 'G', self.chans(), ['support'], 'chat', 'apply')
+        self.assertEqual(calls[-1][1], '/channels/sp')
+        self.assertEqual(S.description(api, 'G', 'x' * 121, 'apply'), 1)
+        S.description(api, 'G', 'New text', 'apply')
+        self.assertEqual(calls[-1], ('PATCH', '/guilds/G', {'description': 'New text'}))
