@@ -1,0 +1,19 @@
+name: Restore check
+# Read-only restore test (WHISK3Y Blueprint item 002): what would a restore from the newest server-backup snapshot put
+# back? Changes nothing on the server.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the backups
+        run: git fetch -q --depth=1 origin server-backup && git archive FETCH_HEAD snapshots | tar -x
+      - name: Restore check
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: python3 restore_check.py

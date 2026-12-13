@@ -81,7 +81,8 @@ def meme_lines(s, mitch, cult):
     practice = [board(s.get('graduate_practice_v2_scoreboard'), '🎓 Near-miss graduates (score 55–69)', '🧪'),
                 board(s.get('practice_v2_scoreboard'), '🐸 Radar near misses', '🧪'),
                 board(s.get('creator_practice_scoreboard'), '🏅 Proven creators', '🧪'),
-                board((mitch or {}).get('scoreboard'), "🔭 Mitch's", '🧪'),
+                board((mitch or {}).get('scoreboard'), "🔭 Mitch's" + (' (retired %s)' % (mitch or {})['retired'] if (mitch or {}).get('retired') else ''),
+                      '⚪' if (mitch or {}).get('retired') else '🧪'),
                 board((cult or {}).get('scoreboard'), '🗿 Cult coins', '🧪')]
     bot = s.get('bot_dry_run') or {}
     if bot.get('finished'):

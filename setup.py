@@ -48,7 +48,7 @@ def guide(chans, emoji_ids):
         {'name': '🎁 Freebies', 'value': '%s games free to keep · %s when a lottery ticket is actually worth more than it costs'
                                          % (m('free-games'), m('lottery-value'))},
         {'name': '💬 Hang out', 'value': '%s · %s · %s · %s'
-                                         % (m('general-chat'), m('pick-talk'), m('wins-and-losses'), m('suggestions'))},
+                                         % ((m('general') if m('general') != '#general' else m('general-chat')), m('pick-talk'), m('wins-and-losses'), m('suggestions'))},
         {'name': '🔔 Choose your pings', 'value': 'Server name at the top → **Channels & Roles** to pick which alerts notify you.'},
     ]
     if legend:

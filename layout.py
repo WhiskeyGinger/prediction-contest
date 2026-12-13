@@ -36,34 +36,43 @@ LAYOUT = [
         ('1575717969584193627', '👋┃welcome'),
         ('1575720547289927740', '📜┃rules'),
         ('NEW:dashboard', '📊┃dashboard'),
-        ('1464130009844158472', '📣┃updates'),
         ('1575908492089233638', '🗞️┃weekly-recap'),
-        ('NAME:support', '🎫┃support'),
         ('NAME:learn', '📚┃learn')]),
     ('1575139659816902777', '━━ 📈 KALSHI ━━', [
         ('1575139777232244736', '📈┃kalshi-picks'),
         ('1576456895546392707', '🐋┃whale-buys'),
         ('1575998099321655477', '📄┃paper-trades'),
-        ('1575139867095077005', '🗓️┃daily-summary')]),
+        ('1575139867095077005', '🗓️┃daily-summary'),
+        # Dec 9: the Kalshi practice tests moved here out of 🧪 TEST LAB (owner's ask: less clutter); the section is private.
+        ('NAME:sharp-bettors', '🧠┃sharp-bettors'),
+        ('NAME:resting-orders', '🪤┃resting-orders')]),   # Dec 13: retired 🎯 smart-bar, ⚡ line-move-watcher, ⭐ favorite-orders channels deleted (owner approved)
     ('1575988410437337108', '━━ 💼 SMART MONEY ━━', [
         ('1575883322318659664', '💼┃insider-buys'),
         ('1575903004924846141', '🏛️┃congress-trades')]),
     ('1575912951620046935', '━━ 🏈 SPORTS ━━', [
         ('1576112997120876635', '⏱️┃crunch-time'),
         ('1576591286654337075', '📺┃live-scores'),
-        ('1575913165261119538', '🏆┃pick’em-contest')]),
+        ('1575913165261119538', '🏆┃pick’em-contest'),
+        ('NAME:fantasy-football', '🏈┃fantasy-football')]),   # public, read-only for members since 2026-12-13 (owner approved)
     (None, '━━ 🎁 FREEBIES ━━', [
         ('1575707467101241384', '🎮┃free-games'),
         ('1575711604778205324', '🎰┃lottery-value')]),
-    (None, '━━ 🐸 CRYPTO ━━', [
-        ('NEW:graduates', '🎓┃graduates'),
+    # Dec 13: WHISK3Y Blueprint V2 (owner-approved) moved the crypto member channels into its own sections. Only the
+    # channels this tool already managed are listed there; the blueprint's other channels are left alone.
+    ('1581329044723470627', '🚀 MEMECOIN SCANNERS', [
+        ('NEW:graduates', '🎓┃graduates')]),
+    ('1578507685068931254', '━━ 🐸 CRYPTO ━━', [
+        ('NAME:meme-scanner', 'meme-scanner')]),                     # private bot feed, stays private
+    ('1581329047047114832', '🧠 ON-CHAIN INTELLIGENCE', [
         ('1578611799551377459', '🕵️┃rug-wallets'),
         ('1578908549679939625', '🧠┃smart-money'),
         ('NAME:proven-creators', '🏅┃proven-creators')]),
     ('1575721416286797855', '━━ 💬 COMMUNITY ━━', [
-        ('1575721873210343495', '💬┃general-chat'),
+        ('1575721873210343495', '💬┃general'),                       # Blueprint V2 name (was general-chat)
+        ('NAME:support', '🎫┃support'),                               # Blueprint V2: support joins COMMUNITY
+        ('1464130009844158472', '📣┃updates'),
         ('1575722248491245648', '🗣️┃pick-talk'),
-        ('1575722330678894735', '🏅┃wins-and-losses'),
+        ('1575722330678894735', '🥇┃wins-and-losses'),
         ('1575722409837731900', '💡┃suggestions'),
         ('1575722496634781697', '🎲┃off-topic'),
         ('NAME:ask-whisk3y', '❓┃ask-whisk3y'),
@@ -74,18 +83,19 @@ LAYOUT = [
 # or test channels end up there automatically. Dec 2026: replaces the single 🔒 LAB dump.
 LAB = '━━ 🧪 TEST LAB ━━'
 PRIVATE_SECTIONS = [
-    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams'}),
+    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams', 'my-assistant'}),
     ('1576703359526637709', LAB, None),
-    ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump', 'whisk3y'}),
+    ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump', 'whisk3y', 'scanner-health'}),
 ]
 PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 # Public channels that must be read-only for members (they can view, read history and react, not type).
-READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators'}
+READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators', 'NAME:fantasy-football'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Private practice channels that sit in a public section: moved without ever becoming visible to members.
-KEEP_PRIVATE = set()
+KEEP_PRIVATE = {'sharp-bettors', 'resting-orders', 'meme-scanner'}
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
+ADMIN_ID = '1578507686637473924'   # 🛠️ ADMIN; only private copies there count
 TOPICS = {'NEW:dashboard': 'Live boards that update themselves every hour.',
           'NEW:graduates': '🎓 Coins that just left Pump.fun, checked for safety. Paper signals only: nothing here is financial advice.'}
 GRAD_HOOK_NAME = 'Odds & Ends · Graduates'
@@ -141,7 +151,8 @@ def full_layout(guild_channels, everyone_id=None, layout=LAYOUT, skip=()):
 def extra_singles(api, guild_channels, now_ms=None):
     """Extra #system-status channels that are safe to delete: ([(id, name, why)], note). Only deletes when exactly one
     copy has a webhook (the health checker posts through one) and the others have no webhook and no post in 7 days."""
-    copies = [c for c in guild_channels if c.get('type') == 0 and norm(c['name']) == SINGLE]
+    copies = [c for c in guild_channels if c.get('type') == 0 and norm(c['name']) == SINGLE
+              and c.get('parent_id') in (None, ADMIN_ID)]   # the public PERFORMANCE CENTER #system-status is never a duplicate
     if len(copies) < 2:
         return [], ''
     now_ms = now_ms if now_ms is not None else time.time() * 1000
@@ -352,13 +363,19 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
             print('locked', s[2], '(read-only for members)')
     # Order: categories top to bottom, channels inside each, moving any channel into its section (permissions kept).
     positions = []
+    # Sections the layout doesn't know (e.g. the owner's Blueprint V2 sections) keep their place: when any exist, section
+    # order is left alone and only channels inside the known sections are ordered.
+    known = {x for cat_id, cat_name, _ in layout for x in (cat_id, cat_name) if x}
+    foreign = [c['name'] for c in guild_channels if c.get('type') == 4 and c['id'] not in known and c['name'] not in known]
+    if foreign and not only:
+        print('left the section order alone: %d sections are not in the layout (%s)' % (len(foreign), ', '.join(foreign)))
     for i, (cat_id, cat_name, chans) in enumerate(layout):
         key = cat_id if cat_id and any(c['id'] == cat_id for c in guild_channels) else None
         if not key:
             key = made.get('NEW:' + cat_name) or next((c['id'] for c in guild_channels if c.get('type') == 4 and c['name'] == cat_name), None)
         if not key:
             continue
-        if not only:
+        if not only and not foreign:
             positions.append({'id': key, 'position': i})
         for j, (ch_id, ch_name) in enumerate(chans):
             if only and norm(ch_name) not in only:
