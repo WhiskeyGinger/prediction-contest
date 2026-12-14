@@ -1,4 +1,4 @@
-import unittest
+import unittest, io, contextlib
 import practice_channel as P
 
 LIKE = {'id': 'r', 'name': '🪤-resting-orders', 'type': 0, 'parent_id': 'cat', 'position': 4,
@@ -107,3 +107,20 @@ class AutoSaveSecret(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MembersChannel(unittest.TestCase):
+    def test_copies_a_public_channel_and_names_the_right_repo(self):
+        pub = {'id': 'fg', 'name': '🎮┃free-games', 'type': 0, 'parent_id': 'members', 'position': 2,
+               'permission_overwrites': [], 'topic': 'Free games'}
+        api = FakeApi([LIKE, pub]); out = io.StringIO()
+        env = {'DISCORD_BOT_TOKEN': 't', 'MODE': 'apply', 'OWNER_ID': '9', 'CHANNEL': 'graduates', 'EMOJI': '🎓', 'LIKE': 'free-games',
+               'SECRET': 'DISCORD_GRADUATES_WEBHOOK', 'REPO': 'meme-radar', 'TOPIC': 'Meme coins that just left Pump.fun'}
+        with contextlib.redirect_stdout(out): self.assertEqual(P.main(env, api), 0)
+        made = [b for m, p, b in api.calls if m == 'POST' and p.endswith('/channels') and b and b.get('type') == 0][0]
+        self.assertEqual((made['name'], made['parent_id'], made['permission_overwrites'], made['topic']),
+                         ('🎓┃graduates', 'members', [], 'Meme coins that just left Pump.fun'))
+        dm = [b for m, p, b in api.calls if m == 'POST' and p.endswith('/messages')][0]['content']
+        self.assertIn('**meme-radar**', dm); self.assertIn('DISCORD_GRADUATES_WEBHOOK', dm)
+        self.assertNotIn('discord.com/api/webhooks', out.getvalue())
+

@@ -55,7 +55,7 @@ CHECKS = [
     ('🎮 Free games', 'free-game-alerts', 'free-games.yml', ALL, (0, 24), 3.5, False, True),
     ('🎰 Lottery value', 'lottery-value', 'lottery.yml', ALL, (0, 24), 26, False, True),
     ('🏈 Team tracker', 'team-tracker', 'tracker.yml', ALL, (0, 24), 12, True, True),
-    # meme-radar side scanners (added 2026-12-06). Started hourly (cult: daily 9:47 AM with two backups).
+    # meme-radar side scanners (added 2026-12-06). Started after each radar run (cult: daily, by the starter at 9:52 AM).
     ('🧠 Smart money', 'meme-radar', 'smart.yml', ALL, (0, 24), 2.5, False, True),
     ('🕵️ Rug intel', 'meme-radar', 'wallets.yml', ALL, (0, 24), 2.5, False, True),
     ("🔭 Mitch's trench test", 'meme-radar', 'mitch.yml', ALL, (0, 24), 2.5, True, True),

@@ -143,7 +143,7 @@ def main(env=os.environ, api=None, save=save_secret):
         target = api('POST', '/guilds/%s/channels' % gid, {
             'name': name, 'type': 0, 'parent_id': like.get('parent_id'),
             'permission_overwrites': like.get('permission_overwrites') or [],
-            'topic': like.get('topic') or 'Private practice test: paper trades only, nothing here is a pick.'})
+            'topic': env.get('TOPIC') or like.get('topic') or 'Private practice test: paper trades only, nothing here is a pick.'})
         if like.get('position') is not None:
             try:
                 api('PATCH', '/guilds/%s/channels' % gid, [{'id': target['id'], 'position': like['position'] + 1}])
