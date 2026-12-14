@@ -7,16 +7,20 @@ on:
       mint:
         description: 'optional token mint for token-level samples; blank = busiest pump.fun pool'
         default: ''
+      mode:
+        description: 'probe (Worker /health + samples) or bench (10 timed requests per free source, p50/p95; item 015)'
+        default: probe
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Probe
         env:
           MINT: ${{ inputs.mint }}
+          MODE: ${{ inputs.mode }}
         run: |
-          python3 api_probe.py
+          if [ "$MODE" = "bench" ]; then python3 api_bench.py; else python3 api_probe.py; fi
