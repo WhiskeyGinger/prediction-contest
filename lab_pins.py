@@ -21,9 +21,8 @@ CARDS = {
                                   'hold 30% or less, no insider wallets, no RugCheck danger. Checked again right before buying.'),
             ('Sell (both, v2)', '🎯 **+50%** take profit · 🛑 **−30%** stop loss · ⏰ **24 h** limit, whichever comes first. Bought right after the '
                                 '🟢 BUY post and sold right after the 🔴 SELL post, with fees and slippage (1.5–3%) taken off.'),
-            ('🧪 Strategy lab (silent)', 'The same coins re-run with other sell rules side by side: bigger target (+100%), quick (+30/−20%), '
-                                        'tight stop (−15%), fast (1 h), wide stop (−50%), wait-10-min-confirm, half-hour and small win (+20/−20%, 1 h). '
-                                        'Results are on the pinned board.'),
+            ('🧪 Strategy lab (silent)', 'The same coins re-run with other buy and sell rules side by side: the half-hour exit (+50% / −30%, '
+                                        'sold after 30 min) and six variants of it. Results are on the pinned 🧪 All tests board.'),
             ('How it\'s judged', '**Average return per trade** over many trades. Overnight (11 PM–7 AM) it trades silently, without posts.'),
         ]},
     'grads-plus-shoen': {
@@ -59,53 +58,18 @@ CARDS = {
             ('How it\'s judged', '**Closing price check** (did the price move our way by game time?) and the fill rate. The catch: orders tend to fill '
                                  'when news goes against you.'),
         ]},
-    'favorite-orders': {
-        'title': '⭐ Favorite orders · ⚪ RETIRED Dec 2',
-        'what': 'Resting buy order on the **big favorite only** (75–95% to win per Pinnacle), 1¢ under Pinnacle\'s fair price after the maker fee.',
-        'fields': [
-            ('Rules', 'One order per game, 75–95¢. Counted as bought only if Kalshi traded through the price before the start. No odds credits.'),
-            ('Status', 'No new trades. The idea now lives inside 🪤 Resting orders (favorites, 10–90¢). This channel keeps its final record.'),
-        ]},
-    'smart-bar': {
-        'title': '🎯 Smart bar · ⚪ RETIRED Dec 2',
-        'what': 'Like the live game picks, but the fair price came from three sharp sources: **Pinnacle 55% + the Betfair and Matchbook exchanges 45%**.',
-        'fields': [
-            ('Rules', 'A moving bar: 0.5¢ + 1.5 × how much the sharp books disagreed (0.5–8¢). Games priced 10–90¢, bought at Kalshi\'s price plus the fee.'),
-            ('Status', 'No new trades. This channel keeps its final record.'),
-        ]},
-    'line-move-watcher': {
-        'title': '⚡ Line-move watcher · ⚪ RETIRED Dec 2',
-        'what': 'Watched for Pinnacle\'s odds **jumping 3+ points within about 3 hours** (injuries, lineups, sharp money) and bought the side Pinnacle '
-                'moved toward if Kalshi hadn\'t caught up.',
-        'fields': [
-            ('Rules', 'Needed a gap of 2¢+ after the fee, games priced 10–90¢, at most 75 odds credits a day.'),
-            ('Status', 'No new trades. This channel keeps its final record.'),
-        ]},
-    'the--leaderboard': {
-        'title': '🏆 Practice leaderboard · how it ranks',
-        'what': 'One board ranking every Kalshi practice test against the live formula, plus a separate 🐸 meme radar section.',
-        'fields': [
-            ('Kalshi tests', 'Ranked by the **closing price check**: the price at game time minus the price paid. Consistently positive = a real edge. '
-                             'Win/loss records come second until hundreds of trades have settled. Only trades that actually bought count.'),
-            ('Meme radar', 'Ranked on its own by **average return per trade** (meme coins have no closing price), never mixed with Kalshi.'),
-            ('Promotion', 'When a test meets its bar, the main scan posts ✅ Practice version ready for review, and Claude reviews the data before proposing a switch.'),
-        ]},
-    'weekly-pick-ems': {
-        'title': '🏈 Your weekly NFL pick\'em sheet · how picks are made',
-        'what': 'Straight-up picks for your pick\'em pool with friends: one sheet each week, edited in place as odds move.',
-        'fields': [
-            ('Picks', 'The team the sharpest available odds favor: **Pinnacle**, then the betting exchanges, then the sportsbook consensus, blended 50/50 '
-                      'with Kalshi\'s price. Tiebreaker: the Monday night total points.'),
-            ('Updates', '🔄 Pick change alert when a favorite flips before kickoff; 🏁 results each week with the season record.'),
-            ('Cost', 'Uses odds the main scan already stores: no extra Odds API credits.'),
-        ]},
 }
 
 
+KALSHI_ID = '1575139659816902777'   # 📈 KALSHI: its private practice tests (resting-orders, sharp-bettors) moved there Dec 9
+
+
 def lab_channels(chans):
+    """🧪 TEST LAB channels, plus the Kalshi practice channels that have a card (they live in 📈 KALSHI since Dec 9)."""
     cat = next((c for c in chans if c.get('type') == 4 and c.get('name') == LAB), None)
     if not cat: return None
-    return sorted((c for c in chans if c.get('type') == 0 and c.get('parent_id') == cat['id']), key=lambda c: c.get('position', 0))
+    return sorted((c for c in chans if c.get('type') == 0 and (c.get('parent_id') == cat['id'] or
+                   (c.get('parent_id') == KALSHI_ID and norm_channel(c['name']) in CARDS))), key=lambda c: c.get('position', 0))
 
 
 def embed(key, card):

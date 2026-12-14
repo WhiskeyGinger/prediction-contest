@@ -32,4 +32,15 @@ class Pins(unittest.TestCase):
         api=Api(pins=[{'id':'old','embeds':[{'footer':{'text':L.MARK+' · x'}}]}]); L.run(api,'g',CHANS,'apply',lambda *a: None)
         self.assertIn(('PATCH','/channels/a/messages/old'),api.calls); self.assertNotIn(('POST','/channels/a/messages'),api.calls)
 
+class TidyDec13(unittest.TestCase):
+    def test_no_cards_for_deleted_channels(self):
+        for gone in ('favorite-orders','smart-bar','line-move-watcher','the--leaderboard','weekly-pick-ems'):
+            self.assertNotIn(gone,L.CARDS)
+    def test_kalshi_practice_channels_still_get_their_card(self):
+        chans=CHANS+[{'id':'k','type':0,'parent_id':L.KALSHI_ID,'name':'🪤┃resting-orders'},
+                     {'id':'p','type':0,'parent_id':L.KALSHI_ID,'name':'📈┃kalshi-picks'}]
+        api=Api(); L.run(api,'g',chans,'apply',lambda *a: None)
+        self.assertIn(('POST','/channels/k/messages'),api.calls)
+        self.assertFalse(any('/channels/p/' in p for m,p in api.calls))                  # members' channel, no card: untouched
+
 if __name__=='__main__': unittest.main()
