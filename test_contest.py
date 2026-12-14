@@ -1,4 +1,4 @@
-import unittest, datetime as dt, tempfile
+import unittest, datetime as dt, tempfile, io, contextlib
 import contest as _c; _c.REWARDS=False   # rewards roles are tested in test_rewards.py
 from pathlib import Path
 import contest as C
@@ -97,6 +97,8 @@ class Contest(unittest.TestCase):
         self.assertIn('Game e2: no contest (the game was postponed or not finished within 2 days of kickoff), no points',board)
         self.assertIn('with **1/1**',board); self.assertEqual(s['players']['a']['seasons']['2026'],{'points':1,'picks':1})   # the void game counts for nobody
     def test_missing_state_does_not_repost(self):
+        with contextlib.redirect_stdout(io.StringIO()): self._missing_state()   # keeps its ::warning:: lines out of the real run's annotations
+    def _missing_state(self):
         r=C.run(self.api,NOW,lambda:BOARD,lambda e:{},self.p)
         self.assertEqual((r['new_week'],self.api.posts),(0,[])); self.assertIn('mode fresh',r['warnings'][0])
         r=C.run(self.api,NOW,lambda:BOARD,lambda e:{},self.p)                    # the saved empty state doesn't count as a fresh start

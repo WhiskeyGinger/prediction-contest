@@ -11,9 +11,9 @@
   * 🎫 Tickets (every few seconds) → #🎫┃support: a member writes there; the Odds & Ends bot opens a private thread with
     just them and the owner, moves their message in, removes it from the channel and tells the owner in 🥃┃whisk3y.
   * ⭐ Levels (every 5 min): 1 XP per message in 💬 COMMUNITY (at most one a minute), roles 💬 Chatter (25),
-    ⭐ Regular (100), 👑 Legend (500), with a shout-out in #general-chat.
+    ⭐ Regular (100), 👑 Legend (500), with a shout-out in #general.
   * 🔗 Invite rewards (every 5 min): counts whose invite links bring people in; roles 🥉 Recruiter (3),
-    🥈 Ambassador (10), 🥇 Top Recruiter (25) with a shout-out in #general-chat. (Members need Create Invite: Server
+    🥈 Ambassador (10), 🥇 Top Recruiter (25) with a shout-out in #general. (Members need Create Invite: Server
     change action=invites turns it on.)
   * 👀 Watchlists (commands every few seconds, matching every 2 min): in #❓┃ask-whisk3y a member types
     "follow NVDA", "follow Steelers", "follow $PEPE" or a coin/wallet address ("unfollow …", "my list"). When it shows
@@ -727,7 +727,7 @@ class Community:
         sec = next((c for c in chans if c.get('type') == 4 and c['name'] == COMMUNITY_SECTION), None)
         if not sec:
             return
-        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'general-chat'), None)
+        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) in ('general', 'general-chat')), None)
         xp, last = self.state['xp'], self.state['chan_last']
         ups = []
         for c in chans:
@@ -803,7 +803,7 @@ class Community:
                 ups.append((uid, new_lv))
         self.say_modlog(lines)
         chans = (self.main('GET', '/guilds/%s/channels' % self.gid) or []) if ups else []
-        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'general-chat'), None)
+        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) in ('general', 'general-chat')), None)
         for uid, (need, role_name, color) in ups:
             try:
                 self.give_level(uid, role_name, color, RECRUIT)

@@ -43,3 +43,10 @@ class Board(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MitchRetired(unittest.TestCase):
+    def test_retired_mitch_shows_white(self):          # retired 2026-12-13 (owner approved)
+        _, practice, _ = TB.meme_lines({}, {'scoreboard': {'wins': 0, 'closed': 21, 'pnl': -147.04, 'avg_return': -0.70}, 'retired': '2026-12-13'}, {})
+        row = next(l for l in practice if 'Mitch' in l)
+        self.assertTrue(row.startswith('⚪')); self.assertIn('retired 2026-12-13', row)
