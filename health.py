@@ -50,12 +50,12 @@ CHECKS = [
     ('🐸 Meme radar', 'meme-radar', 'radar.yml', ALL, (0, 24), 1.5, True, True),
     ('🔥 Crunch time', 'prediction-contest', 'crunch.yml', ALL, (10, 23), 1.75, True, True),
     ("🏆 Pick'em polls", 'prediction-contest', 'contest.yml', ALL, (10, 23), 0.75, False, True),
-    ('🏛️ Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, (6, 18), 1.75, False, True),
-    ('🏛️ Congress trades', 'congress-trades', 'congress-trades.yml', WEEKDAYS, (7, 18), 2.75, False, True),
+    ('🏛️ Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, (6, 17.5), 1.75, False, True),  # last start ~5:22 PM
+    ('🏛️ Congress trades', 'congress-trades', 'congress-trades.yml', WEEKDAYS, (7, 17.5), 2.75, False, True),  # last start ~5:37 PM
     ('🎮 Free games', 'free-game-alerts', 'free-games.yml', ALL, (0, 24), 3.5, False, True),
     ('🎰 Lottery value', 'lottery-value', 'lottery.yml', ALL, (0, 24), 26, False, True),
     ('🏈 Team tracker', 'team-tracker', 'tracker.yml', ALL, (0, 24), 12, True, True),
-    # meme-radar side scanners (added 2026-12-06). Started hourly (cult: daily 9:47 AM with two backups).
+    # meme-radar side scanners (added 2026-12-06). Started after each radar run (cult: daily, by the starter at 9:52 AM).
     ('🧠 Smart money', 'meme-radar', 'smart.yml', ALL, (0, 24), 2.5, False, True),
     ('🕵️ Rug intel', 'meme-radar', 'wallets.yml', ALL, (0, 24), 2.5, False, True),
     ("🔭 Mitch's trench test", 'meme-radar', 'mitch.yml', ALL, (0, 24), 2.5, True, True),
@@ -111,7 +111,10 @@ STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
 
 # Discord: channels that must exist, and what the bot needs where it posts itself (the rest post through webhooks).
 EXPECTED_CHANNELS = ['kalshi-picks', 'paper-trades', 'whale-buys', 'insider-buys', 'congress-trades', 'free-games',
-                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard']   # private ones are invisible to the bot
+                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard',
+                     # other public channels a scanner or the Whisk3y bot feeds (added 2026-12-08; trimmed 2026-12-13 to the
+                     # server snapshot: daily-summary, sharp-bettors, smart-trades and call-check are private now, pump-feed is gone)
+                     'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'support', 'learn', 'ask-whisk3y', 'league']   # private ones are invisible to the bot
 P = {'VIEW': 1 << 10, 'SEND': 1 << 11, 'EMBED': 1 << 14, 'ATTACH': 1 << 15, 'HISTORY': 1 << 16, 'POLLS': 1 << 49, 'ADMIN': 1 << 3,
      'THREADS': 1 << 35, 'SEND_THREADS': 1 << 38}
 BOT_NEEDS = {'VIEW', 'SEND', 'EMBED', 'ATTACH', 'HISTORY'}
@@ -279,7 +282,8 @@ def odds_credits(log):
 
 BOARDS = [('practice_leaderboard', '🏆 practice leaderboard'), ('practice_board', '🧪 practice scoreboards'),
           ('record_board', '📊 track record'), ('whale_board', '🐋 whale board'), ('pickem', "🏈 NFL pick sheet")]
-BOARD_OK_REASONS = ('unchanged', 'duplicate', 'no_games', 'waiting_for_pinnacle')   # nothing new to post is fine
+BOARD_OK_REASONS = ('unchanged', 'duplicate', 'no_games', 'waiting_for_pinnacle',   # nothing new to post is fine
+                    'channel_removed')   # its channel was deleted on purpose (Kalshi-Formula-6 discord_notify.channel_removed)
 BOARD_MAX_HOURS = 7.5      # two missed main scans
 
 
@@ -320,6 +324,9 @@ def boards_row(state, now):
             fine.append(label)
     if problems:
         return 'bad', '; '.join(problems)
+    gone = [label for key, label in BOARDS if b[key].get('removed')]
+    if gone:
+        return 'ok', 'all %d boards updating; %s channel deleted, not posting' % (len(BOARDS) - len(gone), ' and '.join(gone))
     lb = b['practice_leaderboard']
     return 'ok', '🏆 leaderboard updated %s; all %d boards updating' % (ago((now - stamp(lb['ok_at'])).total_seconds() / 3600), len(BOARDS))
 
@@ -337,6 +344,7 @@ def record_boards(state, log, now):
             info['failed'] = ', '.join(bad)[:120]
         else:
             info.pop('failed', None); info['ok_at'] = now.isoformat()
+        info['removed'] = all(r[1] == 'channel_removed' for r in rows)
         boards[key] = info
 
 
@@ -466,6 +474,39 @@ def services_rows(http, state):
     if notices or slow:
         return 'warn', '; '.join(notices + (['slow: ' + ', '.join(slow)] if slow else []))
     return 'ok', 'all %d services answering; GitHub and Discord normal' % len(SERVICES)
+
+
+WHISK3Y_HEALTH = 'https://whisk3y-live-feed.sphelps693.workers.dev/health'   # the X feed Worker's read-only status
+WHISK3Y_STALE_MIN = 30    # the Worker scans every minute and saves a snapshot about every 15 minutes
+
+
+def x_feed_row(http, now):
+    """🐦 X feed (the Whisk3y Worker): every account's last scan, and whether a fallback source is in use.
+    A snapshot older than WHISK3Y_STALE_MIN means the Worker has stopped scanning (bad). One failed account is bad;
+    a Nitter fallback is a warning, since the posts still come through."""
+    status, body, _ = http(WHISK3Y_HEALTH, timeout=12)
+    if status != 200:
+        return 'warn', "couldn't read the feed's status page (%s)" % (status or 'no answer')
+    try:
+        snap = json.loads(body.decode()).get('lastSnapshot') or {}
+        checked = dt.datetime.fromisoformat(snap['checkedAt'].replace('Z', '+00:00'))
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return 'warn', 'the feed status page has no readable snapshot'
+    age = (now - checked).total_seconds() / 60
+    if age > WHISK3Y_STALE_MIN:
+        return 'bad', 'last scan was %d min ago: the feed has stopped scanning' % age
+    broken, fallback = [], []
+    for a in snap.get('accounts') or []:
+        name, st, feed = a.get('account', '?'), a.get('status'), a.get('feed') or {}
+        if st not in ('ok', 'initialized'):
+            broken.append('@%s %s' % (name, st))
+        elif feed.get('source') not in (None, 'fxtwitter'):
+            fallback.append('@%s on %s' % (name, feed.get('source')))
+    if broken:
+        return 'bad', 'not scanning: ' + ', '.join(broken)
+    if fallback:
+        return 'warn', 'running, but ' + ', '.join(fallback)
+    return 'ok', 'all %d accounts scanning' % len(snap.get('accounts') or [])
 
 
 def permissions(perms_base, overwrites, everyone_id, role_ids, member_id):
@@ -615,7 +656,7 @@ def meme_summary(http):
     except ValueError:
         return None
     rows = [('scoreboard', '🟢 Alerts'), ('graduate_scoreboard', '🎓 Graduates'), ('practice_scoreboard', '🧪 Near-misses'),
-            ('graduate_practice_scoreboard', '🧪 Graduate near-misses')]
+            ('graduate_practice_scoreboard', '🧪 Overnight graduates')]
     out = []
     for key, name in rows:
         b = d.get(key) or {}
@@ -740,6 +781,7 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
     for name, st, line in freshness_rows(http, now):
         system.append(('🗂️ ' + name, st, line))
     system.append(('🌐 Outside services',) + services_rows(http, state))
+    system.append(('🐦 X feed',) + x_feed_row(http, now))
     system.append(('🤖 Discord server',) + discord_row(http, env.get('DISCORD_BOT_TOKEN', '')))
 
     for name, st, line in results + system:

@@ -11,9 +11,9 @@
   * 🎫 Tickets (every few seconds) → #🎫┃support: a member writes there; the Odds & Ends bot opens a private thread with
     just them and the owner, moves their message in, removes it from the channel and tells the owner in 🥃┃whisk3y.
   * ⭐ Levels (every 5 min): 1 XP per message in 💬 COMMUNITY (at most one a minute), roles 💬 Chatter (25),
-    ⭐ Regular (100), 👑 Legend (500), with a shout-out in #general-chat.
+    ⭐ Regular (100), 👑 Legend (500), with a shout-out in #general.
   * 🔗 Invite rewards (every 5 min): counts whose invite links bring people in; roles 🥉 Recruiter (3),
-    🥈 Ambassador (10), 🥇 Top Recruiter (25) with a shout-out in #general-chat. (Members need Create Invite: Server
+    🥈 Ambassador (10), 🥇 Top Recruiter (25) with a shout-out in #general. (Members need Create Invite: Server
     change action=invites turns it on.)
   * 👀 Watchlists (commands every few seconds, matching every 2 min): in #❓┃ask-whisk3y a member types
     "follow NVDA", "follow Steelers", "follow $PEPE" or a coin/wallet address ("unfollow …", "my list"). When it shows
@@ -489,7 +489,9 @@ class Community:
                         self.log('league: a member followed a post')
 
     def league_board(self):
-        if not self.league_ch or not self.state['league'] or self.clock() - self.last_board < 600:
+        if not self.league_ch or self.clock() - self.last_board < 600:
+            return
+        if not self.state['league'] and self.state.get('board_msg'):    # no players yet: the empty board is already up
             return
         self.last_board = self.clock()
         k, m = self.ledgers()
@@ -500,7 +502,8 @@ class Community:
                  ('+$%.2f' % p) if p >= 0 else ('−$%.2f' % -p), (' · %d open' % o) if o else '') for i, (uid, name, w, l, o, p) in enumerate(rows)]
         waiting = sum(1 for r in table if r[2] + r[3] == 0)
         embed = {'title': '🏁 Paper league · leaderboard', 'color': 0x3BA55C,
-                 'description': ('\n'.join(lines) or 'No results yet: the first followed picks are still open.') + (
+                 'description': ('\n'.join(lines) or ('No results yet: the first followed picks are still open.' if table else
+                                 '🏁 **No players yet: be the first!** Tap 🎯 under the next Kalshi pick or 🎓 graduate.')) + (
                      '\n\n%d more member%s waiting on their first result.' % (waiting, '' if waiting == 1 else 's') if waiting else ''),
                  'fields': [{'name': 'How to play', 'value': 'Tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes) to '
                              'follow it with $10 paper. Your result is the pick\'s real result. Type `my league` in #❓┃ask-whisk3y for yours.'}],
@@ -531,7 +534,8 @@ class Community:
     def lesson(self):
         now = dt.datetime.fromtimestamp(self.clock(), CT)
         week = '%d-W%02d' % now.isocalendar()[:2]
-        if not self.learn_ch or now.weekday() != 6 or now.hour < 10 or self.state.get('lesson_week') == week:
+        first = not self.state.get('lesson_no')           # an empty #learn gets lesson 1 right away, not next Sunday
+        if not self.learn_ch or now.hour < 10 or self.state.get('lesson_week') == week or (now.weekday() != 6 and not first):
             return
         n = self.state.get('lesson_no', 0) % len(LESSONS)
         title, body, tip = LESSONS[n]
@@ -539,7 +543,9 @@ class Community:
             'title': '📚 Lesson %d · %s' % (n + 1, title), 'description': body, 'color': 0xD4A017,
             'fields': [{'name': '💡 Good to know', 'value': tip}],
             'footer': {'text': 'A new lesson every Sunday · research only, not financial advice'}}], 'allowed_mentions': {'parse': []}})
-        self.state['lesson_week'], self.state['lesson_no'] = week, n + 1
+        if now.weekday() == 6:
+            self.state['lesson_week'] = week
+        self.state['lesson_no'] = n + 1
         self.log('weekly lesson posted')
 
     def watch_scan(self):
@@ -721,7 +727,7 @@ class Community:
         sec = next((c for c in chans if c.get('type') == 4 and c['name'] == COMMUNITY_SECTION), None)
         if not sec:
             return
-        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'general-chat'), None)
+        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) in ('general', 'general-chat')), None)
         xp, last = self.state['xp'], self.state['chan_last']
         ups = []
         for c in chans:
@@ -797,7 +803,7 @@ class Community:
                 ups.append((uid, new_lv))
         self.say_modlog(lines)
         chans = (self.main('GET', '/guilds/%s/channels' % self.gid) or []) if ups else []
-        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'general-chat'), None)
+        general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) in ('general', 'general-chat')), None)
         for uid, (need, role_name, color) in ups:
             try:
                 self.give_level(uid, role_name, color, RECRUIT)
