@@ -11,7 +11,7 @@ USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 SOURCES = [  # (name, url, POST body or None)
     ('Kalshi markets (public)', 'https://api.elections.kalshi.com/trade-api/v2/markets?limit=5&status=open', None),
     ('Polymarket Gamma', 'https://gamma-api.polymarket.com/markets?limit=5&active=true', None),
-    ('Polymarket data-api', 'https://data-api.polymarket.com/trades?limit=5', None),
+    ('Polymarket data-api v2', 'https://data-api.polymarket.com/v2/trades?limit=5', None),
     ('ESPN NFL scoreboard', 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard', None),
     ('Open-Meteo ensemble', 'https://ensemble-api.open-meteo.com/v1/ensemble?latitude=41.88&longitude=-87.63&daily=temperature_2m_max&models=gfs_seamless', None),
     ('GeckoTerminal new pools', 'https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=1', None),
