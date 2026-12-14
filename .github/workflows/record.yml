@@ -5,6 +5,10 @@ name: Track record
 # stays offline, as the owner chose.
 on:
   workflow_dispatch:
+    inputs:
+      perf:
+        description: 'Performance Center posts: auto (daily after 9 PM, weekly Sundays after 8 PM Central), preview, daily or weekly'
+        default: auto
 permissions:
   contents: write   # only to push the page to the gh-pages branch when publishing
 concurrency:
@@ -21,6 +25,13 @@ jobs:
           STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: python3 record.py
+      - name: Performance Center posts (#daily-recap, #weekly-performance)
+        continue-on-error: true
+        env:
+          STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          PERF_MODE: ${{ inputs.perf || 'auto' }}
+        run: python3 performance.py
       - name: Publish to GitHub Pages
         if: vars.RECORD_PUBLISH == 'on'
         run: |
