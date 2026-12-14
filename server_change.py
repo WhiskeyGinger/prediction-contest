@@ -315,6 +315,9 @@ def main(env=os.environ, api=None):
         api('PATCH', '/guilds/%s/roles/%s' % (gid, gid), {'permissions': str(perms | 1)})
         print('Done: members can now create invite links.')
         return 0
+    if action == 'lab-pins':                           # 📌 strategy cards pinned in the 🧪 TEST LAB channels (lab_pins.py)
+        import lab_pins
+        return lab_pins.run(api, gid, chans, mode)
     if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
         return blueprint(api, gid, chans, mode)
     if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections
