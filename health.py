@@ -279,7 +279,8 @@ def odds_credits(log):
 
 BOARDS = [('practice_leaderboard', '🏆 practice leaderboard'), ('practice_board', '🧪 practice scoreboards'),
           ('record_board', '📊 track record'), ('whale_board', '🐋 whale board'), ('pickem', "🏈 NFL pick sheet")]
-BOARD_OK_REASONS = ('unchanged', 'duplicate', 'no_games', 'waiting_for_pinnacle')   # nothing new to post is fine
+BOARD_OK_REASONS = ('unchanged', 'duplicate', 'no_games', 'waiting_for_pinnacle',   # nothing new to post is fine
+                    'channel_removed')   # its channel was deleted on purpose (Kalshi-Formula-6 discord_notify.channel_removed)
 BOARD_MAX_HOURS = 7.5      # two missed main scans
 
 
@@ -320,6 +321,9 @@ def boards_row(state, now):
             fine.append(label)
     if problems:
         return 'bad', '; '.join(problems)
+    gone = [label for key, label in BOARDS if b[key].get('removed')]
+    if gone:
+        return 'ok', 'all %d boards updating; %s channel deleted, not posting' % (len(BOARDS) - len(gone), ' and '.join(gone))
     lb = b['practice_leaderboard']
     return 'ok', '🏆 leaderboard updated %s; all %d boards updating' % (ago((now - stamp(lb['ok_at'])).total_seconds() / 3600), len(BOARDS))
 
@@ -337,6 +341,7 @@ def record_boards(state, log, now):
             info['failed'] = ', '.join(bad)[:120]
         else:
             info.pop('failed', None); info['ok_at'] = now.isoformat()
+        info['removed'] = all(r[1] == 'channel_removed' for r in rows)
         boards[key] = info
 
 

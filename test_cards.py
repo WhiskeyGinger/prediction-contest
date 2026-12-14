@@ -24,7 +24,13 @@ class Cards(unittest.TestCase):
         self.assertNotIn('_card',p)
     @unittest.skipUnless(cardkit.chrome(),'needs Chrome (present on GitHub runners)')
     def test_real_render(self):
-        p=cardkit.render(cards.scoreboard_html(G,'final','Final'),'t.png'); self.assertTrue(p and Path(p).read_bytes()[:4]==b'\x89PNG')
+        # A cold Chrome start on a busy runner sometimes takes longer than 40 s (Dec 9 failure); the real run
+        # falls back to a text post then, so retry here instead of failing the whole Pick'em run.
+        p=None
+        for _ in range(3):
+            p=cardkit.render(cards.scoreboard_html(G,'final','Final'),'t.png',timeout=90)
+            if p: break
+        self.assertTrue(p and Path(p).read_bytes()[:4]==b'\x89PNG')
 
 class Deliver(unittest.TestCase):
     def setUp(self): self.reqs=[]

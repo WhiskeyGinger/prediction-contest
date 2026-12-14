@@ -272,6 +272,16 @@ class Boards(unittest.TestCase):
         health.record_boards(st, health.strip_tests(bad), NOW)
         self.assertIn('error_HTTPError for v2-test', health.boards_row(st, NOW)[1])
 
+    def test_deleted_channels_are_not_errors(self):
+        st = {}
+        log = KALSHI_LOG.replace("'practice_leaderboard', 'sent': True, 'edited': True", "'practice_leaderboard', 'sent': False, 'new_message': True, 'reason': 'channel_removed'")
+        log = log.replace("'pickem', 'sent': True, 'board': 'edited'", "'pickem', 'sent': False, 'board': 'channel_removed'")
+        health.record_boards(st, health.strip_tests(log), NOW)
+        status, line = health.boards_row(st, NOW)
+        self.assertEqual(status, 'ok'); self.assertIn("practice leaderboard and 🏈 NFL pick sheet channel deleted", line)
+        health.record_boards(st, health.strip_tests(KALSHI_LOG), NOW)          # a new webhook: back to normal
+        self.assertIn('leaderboard updated', health.boards_row(st, NOW)[1])
+
     def test_pick_sheet_unchanged_is_fine(self):
         st = {}
         log = KALSHI_LOG.replace("'pickem', 'sent': True, 'board': 'edited'", "'pickem', 'sent': False, 'board': 'unchanged'")
