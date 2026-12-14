@@ -12,6 +12,7 @@ Dec 2026 reorganize:
 - Private sections at the bottom (PRIVATE_SECTIONS): 🏠 PERSONAL, 🧪 TEST LAB (default for any private channel not
   named elsewhere) and 🛠️ ADMIN (system-status, error-log, mod-log, bump). Permissions kept, and '🪤-name' style names
   become '🪤┃name' to match the rest. The bot only sees private channels with Administrator.
+- 🏅┃proven-creators joins 🐸 CRYPTO next to the other data collectors (Dec 2026), public and read-only for members like them.
 - 🕵️┃rug-wallets in 🐸 CRYPTO, made read-only for members. A second #system-status is deleted, but only when the other
   copy is clearly the one in use (it has the webhook; the extra has none and no post in 7 days).
 """
@@ -28,55 +29,73 @@ UA = 'OddsAndEnds-layout'
 MANAGE_CHANNELS = 1 << 4
 SEND, VIEW, EMBED, HISTORY = 1 << 11, 1 << 10, 1 << 14, 1 << 16
 
-# (category id or None to create, category name, [(channel id or 'NEW:name', channel name)]) in display order.
+# (category id or None to create, category name, [(channel id, 'NEW:name' or 'NAME:name', channel name)]) in display order.
+# 'NAME:name' = an existing channel found by name; it is never created, and if it is private it stays private (KEEP_PRIVATE).
 LAYOUT = [
     ('1575982243640250368', '━━ 📌 START HERE ━━', [
         ('1575717969584193627', '👋┃welcome'),
         ('1575720547289927740', '📜┃rules'),
         ('NEW:dashboard', '📊┃dashboard'),
-        ('1464130009844158472', '📣┃updates'),
-        ('1575908492089233638', '🗞️┃weekly-recap')]),
+        ('1575908492089233638', '🗞️┃weekly-recap'),
+        ('NAME:learn', '📚┃learn')]),
     ('1575139659816902777', '━━ 📈 KALSHI ━━', [
         ('1575139777232244736', '📈┃kalshi-picks'),
         ('1576456895546392707', '🐋┃whale-buys'),
         ('1575998099321655477', '📄┃paper-trades'),
-        ('1575139867095077005', '🗓️┃daily-summary')]),
+        ('1575139867095077005', '🗓️┃daily-summary'),
+        # Dec 9: the Kalshi practice tests moved here out of 🧪 TEST LAB (owner's ask: less clutter); the section is private.
+        ('NAME:sharp-bettors', '🧠┃sharp-bettors'),
+        ('NAME:resting-orders', '🪤┃resting-orders')]),   # Dec 13: retired 🎯 smart-bar, ⚡ line-move-watcher, ⭐ favorite-orders channels deleted (owner approved)
     ('1575988410437337108', '━━ 💼 SMART MONEY ━━', [
         ('1575883322318659664', '💼┃insider-buys'),
         ('1575903004924846141', '🏛️┃congress-trades')]),
     ('1575912951620046935', '━━ 🏈 SPORTS ━━', [
         ('1576112997120876635', '⏱️┃crunch-time'),
         ('1576591286654337075', '📺┃live-scores'),
-        ('1575913165261119538', '🏆┃pick’em-contest')]),
+        ('1575913165261119538', '🏆┃pick’em-contest'),
+        ('NAME:fantasy-football', '🏈┃fantasy-football')]),   # public, read-only for members since 2026-12-13 (owner approved)
     (None, '━━ 🎁 FREEBIES ━━', [
         ('1575707467101241384', '🎮┃free-games'),
         ('1575711604778205324', '🎰┃lottery-value')]),
-    (None, '━━ 🐸 CRYPTO ━━', [
-        ('NEW:graduates', '🎓┃graduates'),
+    # Dec 13: WHISK3Y Blueprint V2 (owner-approved) moved the crypto member channels into its own sections. Only the
+    # channels this tool already managed are listed there; the blueprint's other channels are left alone.
+    ('1581329044723470627', '🚀 MEMECOIN SCANNERS', [
+        ('NEW:graduates', '🎓┃graduates')]),
+    ('1578507685068931254', '━━ 🐸 CRYPTO ━━', [
+        ('NAME:meme-scanner', 'meme-scanner')]),                     # private bot feed, stays private
+    ('1581329047047114832', '🧠 ON-CHAIN INTELLIGENCE', [
         ('1578611799551377459', '🕵️┃rug-wallets'),
-        ('1578908549679939625', '🧠┃smart-money')]),
+        ('1578908549679939625', '🧠┃smart-money'),
+        ('NAME:proven-creators', '🏅┃proven-creators')]),
     ('1575721416286797855', '━━ 💬 COMMUNITY ━━', [
-        ('1575721873210343495', '💬┃general-chat'),
+        ('1575721873210343495', '💬┃general'),                       # Blueprint V2 name (was general-chat)
+        ('NAME:support', '🎫┃support'),                               # Blueprint V2: support joins COMMUNITY
+        ('1464130009844158472', '📣┃updates'),
         ('1575722248491245648', '🗣️┃pick-talk'),
-        ('1575722330678894735', '🏅┃wins-and-losses'),
+        ('1575722330678894735', '🥇┃wins-and-losses'),
         ('1575722409837731900', '💡┃suggestions'),
-        ('1575722496634781697', '🎲┃off-topic')]),
+        ('1575722496634781697', '🎲┃off-topic'),
+        ('NAME:ask-whisk3y', '❓┃ask-whisk3y'),
+        ('NAME:league', '🏁┃league')]),
 ]
 # Private sections at the bottom (hidden from everyone; you and the bot only). Every private text channel the bot can
 # see that LAYOUT doesn't place lands in one of these by name; anything not listed goes to 🧪 TEST LAB, so new practice
 # or test channels end up there automatically. Dec 2026: replaces the single 🔒 LAB dump.
 LAB = '━━ 🧪 TEST LAB ━━'
 PRIVATE_SECTIONS = [
-    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams'}),
+    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams', 'my-assistant'}),
     ('1576703359526637709', LAB, None),
-    ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump'}),
+    ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump', 'whisk3y', 'scanner-health'}),
 ]
 PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 # Public channels that must be read-only for members (they can view, read history and react, not type).
-READ_ONLY = {'1578611799551377459', '1578908549679939625'}
+READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators', 'NAME:fantasy-football'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
+# Private practice channels that sit in a public section: moved without ever becoming visible to members.
+KEEP_PRIVATE = {'sharp-bettors', 'resting-orders', 'meme-scanner'}
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
+ADMIN_ID = '1578507686637473924'   # 🛠️ ADMIN; only private copies there count
 TOPICS = {'NEW:dashboard': 'Live boards that update themselves every hour.',
           'NEW:graduates': '🎓 Coins that just left Pump.fun, checked for safety. Paper signals only: nothing here is financial advice.'}
 GRAD_HOOK_NAME = 'Odds & Ends · Graduates'
@@ -112,11 +131,12 @@ def full_layout(guild_channels, everyone_id=None, layout=LAYOUT, skip=()):
     if not everyone_id:
         return list(layout)
     placed = {cid for _, _, chs in layout for cid, _ in chs}
-    placed_names = {cid[4:] for _, _, chs in layout for cid, _ in chs if cid.startswith('NEW:')}
+    placed_names = {cid.split(':', 1)[1] for _, _, chs in layout for cid, _ in chs if cid[:4] in ('NEW:', 'NAME')}
     cats = {c['id']: c for c in guild_channels if c.get('type') == 4}
     groups = {sec: [] for _, sec, _ in PRIVATE_SECTIONS}
     for c in sorted(guild_channels, key=lambda c: (cats.get(c.get('parent_id'), {}).get('position', 0), c.get('position', 0))):
-        if c.get('type') != 0 or c['id'] in placed or c['id'] in skip or any(n in c['name'] for n in placed_names):
+        if c.get('type') != 0 or c['id'] in placed or c['id'] in skip or any(n in c['name'] for n in placed_names) or \
+                norm(c['name']) in placed_names:
             continue
         parent = cats.get(c.get('parent_id'))
         if is_private(c, everyone_id) or (parent and is_private(parent, everyone_id) and not c.get('permission_overwrites')):
@@ -131,7 +151,8 @@ def full_layout(guild_channels, everyone_id=None, layout=LAYOUT, skip=()):
 def extra_singles(api, guild_channels, now_ms=None):
     """Extra #system-status channels that are safe to delete: ([(id, name, why)], note). Only deletes when exactly one
     copy has a webhook (the health checker posts through one) and the others have no webhook and no post in 7 days."""
-    copies = [c for c in guild_channels if c.get('type') == 0 and norm(c['name']) == SINGLE]
+    copies = [c for c in guild_channels if c.get('type') == 0 and norm(c['name']) == SINGLE
+              and c.get('parent_id') in (None, ADMIN_ID)]   # the public PERFORMANCE CENTER #system-status is never a duplicate
     if len(copies) < 2:
         return [], ''
     now_ms = now_ms if now_ms is not None else time.time() * 1000
@@ -201,6 +222,23 @@ def plan(guild_channels, layout=None, everyone_id=None):
             if not existing:
                 steps.append(('create_category', cat_name))
         for ch_id, ch_name in chans:
+            if ch_id.startswith('NAME:'):
+                found = [c for c in guild_channels if c.get('type') == 0 and norm(c['name']) == ch_id[5:]]
+                if len(found) != 1:
+                    steps.append(('missing', ch_id, ch_name))
+                    continue
+                c = found[0]
+                if c['name'] != ch_name:
+                    steps.append(('rename', c['id'], c['name'], ch_name))
+                if c.get('parent_id') != key:
+                    if ch_id[5:] in KEEP_PRIVATE and everyone_id and not is_private(c, everyone_id):
+                        # private only through its old section: give it its own lock before it moves
+                        parent = by_id.get(c.get('parent_id')) or {}
+                        steps.append(('keep_private', c['id'], ch_name, parent.get('permission_overwrites') or []))
+                    steps.append(('move', c['id'], ch_name, key))
+                if ch_id in READ_ONLY and everyone_id and not is_read_only(c, everyone_id):
+                    steps.append(('lock', c['id'], ch_name))
+                continue
             if ch_id.startswith('NEW:'):
                 base = ch_id[4:]
                 existing = next((c for c in guild_channels if c.get('type') == 0 and base in c['name']), None)
@@ -230,14 +268,35 @@ def is_read_only(c, everyone_id):
     return bool(ow) and int(ow.get('deny') or 0) & SEND and (int(ow.get('allow') or 0) & READ_ONLY_ALLOW) == READ_ONLY_ALLOW
 
 
+def empty_duplicates(guild_channels, layout, steps):
+    """Extra copies of a section (same name as a layout section, different id) that are empty once this run's moves are
+    done: [('delete_category', id, name)]. A copy that still holds anything is left alone."""
+    used = {cid for cid, _, _ in layout if cid}
+    names = {name for _, name, _ in layout}
+    moving = {st[1] for st in steps if st[0] == 'move'}
+    out = []
+    for c in guild_channels:
+        if c.get('type') != 4 or c['name'] not in names or c['id'] in used:
+            continue
+        if not any(c['id'] == cid for cid, _, _ in layout) and not any(
+                x.get('parent_id') == c['id'] and x['id'] not in moving for x in guild_channels):
+            if any(x['name'] == c['name'] and x['id'] in used for x in guild_channels if x.get('type') == 4):
+                out.append(('delete_category', c['id'], c['name']))
+    return out
+
+
 def describe(step):
     kind = step[0]
+    if kind == 'delete_category':
+        return 'delete   empty extra copy of the %s section' % step[2]
     if kind == 'rename':
         return 'rename   %s  →  %s' % (step[2], step[3])
     if kind == 'create_category':
         return 'new category  %s%s' % (step[1], '  (private: only you and the bot)' if step[1] in PRIVATE_NAMES else '')
     if kind == 'lock':
         return 'lock     %s  read-only for members (they can still read and react)' % step[2]
+    if kind == 'keep_private':
+        return 'private  %s  stays hidden from members after the move' % step[2]
     if kind == 'delete':
         return 'delete   #%s  (%s)' % (step[2], step[3])
     if kind == 'create_channel':
@@ -245,10 +304,26 @@ def describe(step):
 
     if kind == 'move':
         return 'move     %s  into its new section' % step[2]
+    if step[1].startswith('NAME:'):
+        return 'skip     %s (no single channel by that name)' % step[2]
     return 'skip     %s (channel %s not found; was it deleted?)' % (step[2], step[1])
 
 
-def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None):
+def step_name(step):
+    """The channel a step is about, without its emoji prefix ('' for steps that aren't about one channel)."""
+    if step[0] == 'rename':
+        return norm(step[3])
+    if step[0] in ('move', 'keep_private', 'lock'):
+        return norm(step[2])
+    return ''
+
+
+def only_steps(steps, only):
+    """Just the steps for the channels named in ONLY (no new channels/categories, no deletes)."""
+    return [s for s in steps if step_name(s) in only] if only else steps
+
+
+def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None, only=None):
     layout = layout if layout is not None else full_layout(guild_channels, everyone_id)
     made = {}
     for s in steps:
@@ -273,6 +348,13 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
                                                           'topic': TOPICS.get(s[1], '')})
             made[s[1]] = c['id']
             print('created', s[2])
+        elif s[0] == 'keep_private':
+            ow = [o for o in s[3] if o.get('id') != everyone_id]
+            ow.insert(0, {'id': everyone_id, 'type': 0, 'allow': '0', 'deny': str(VIEW)})
+            if bot_role_id and not any(o.get('id') == bot_role_id for o in ow):
+                ow.append({'id': bot_role_id, 'type': 0, 'allow': str(VIEW | SEND | EMBED | HISTORY), 'deny': '0'})
+            api('PATCH', '/channels/%s' % s[1], {'permission_overwrites': ow})
+            print('kept', s[2], 'private')
         elif s[0] == 'lock':
             ow = [o for o in (next((c for c in guild_channels if c['id'] == s[1]), {}).get('permission_overwrites') or [])
                   if o.get('id') != everyone_id]
@@ -281,16 +363,27 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
             print('locked', s[2], '(read-only for members)')
     # Order: categories top to bottom, channels inside each, moving any channel into its section (permissions kept).
     positions = []
+    # Sections the layout doesn't know (e.g. the owner's Blueprint V2 sections) keep their place: when any exist, section
+    # order is left alone and only channels inside the known sections are ordered.
+    known = {x for cat_id, cat_name, _ in layout for x in (cat_id, cat_name) if x}
+    foreign = [c['name'] for c in guild_channels if c.get('type') == 4 and c['id'] not in known and c['name'] not in known]
+    if foreign and not only:
+        print('left the section order alone: %d sections are not in the layout (%s)' % (len(foreign), ', '.join(foreign)))
     for i, (cat_id, cat_name, chans) in enumerate(layout):
         key = cat_id if cat_id and any(c['id'] == cat_id for c in guild_channels) else None
         if not key:
             key = made.get('NEW:' + cat_name) or next((c['id'] for c in guild_channels if c.get('type') == 4 and c['name'] == cat_name), None)
         if not key:
             continue
-        positions.append({'id': key, 'position': i})
-        for j, (ch_id, _) in enumerate(chans):
+        if not only and not foreign:
+            positions.append({'id': key, 'position': i})
+        for j, (ch_id, ch_name) in enumerate(chans):
+            if only and norm(ch_name) not in only:
+                continue
             real = made.get(ch_id, ch_id)
-            if real.startswith('NEW:'):
+            if real.startswith('NAME:'):
+                real = next((c['id'] for c in guild_channels if c.get('type') == 0 and norm(c['name']) == real[5:]), None)
+            elif real.startswith('NEW:'):
                 real = next((c['id'] for c in guild_channels if c.get('type') == 0 and real[4:] in c['name']), None)
             if real and (real in made.values() or any(c['id'] == real for c in guild_channels)):
                 positions.append({'id': real, 'position': j, 'parent_id': key, 'lock_permissions': False})
@@ -352,6 +445,12 @@ def main(env=os.environ, api=None):
         dupes, note = [], 'could not check the #%s copies (%s)' % (SINGLE, str(e)[:100])
     lay = full_layout(chans, gid, skip={d[0] for d in dupes})
     steps = plan(chans, lay, gid) + [('delete',) + d for d in dupes]
+    only = {norm(n) for n in (env.get('ONLY') or '').split(',') if n.strip()}
+    if only:
+        steps = only_steps(steps, only)
+        note = ''
+        print('Only these channels: ' + ', '.join(sorted(only)))
+    steps += empty_duplicates(chans, lay, steps)
     print('Plan (%d changes):' % len([s for s in steps if s[0] != 'missing']))
     if note:
         print('  #%s: %s' % (SINGLE, note))
@@ -380,7 +479,12 @@ def main(env=os.environ, api=None):
         api('DELETE', '/channels/%s' % d[1])
         print('deleted #%s (%s)' % (d[2], d[3]))
     steps = [s for s in steps if s[0] != 'delete']
-    made = apply(api, gid, chans, steps, bot_role, gid, lay) if steps else {}
+    dup_cats = [s for s in steps if s[0] == 'delete_category']
+    steps = [s for s in steps if s[0] != 'delete_category']
+    made = apply(api, gid, chans, steps, bot_role, gid, lay, only) if steps else {}
+    for d in dup_cats:
+        api('DELETE', '/channels/%s' % d[1])
+        print('deleted the empty extra %s section' % d[2])
     grad = graduates_channel(chans, made or {})
     if grad:
         try:

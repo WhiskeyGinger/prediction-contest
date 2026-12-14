@@ -1,4 +1,4 @@
-import unittest
+import unittest, io, contextlib
 import practice_channel as P
 
 LIKE = {'id': 'r', 'name': '🪤-resting-orders', 'type': 0, 'parent_id': 'cat', 'position': 4,
@@ -78,6 +78,19 @@ class AutoSaveSecret(unittest.TestCase):
         dm = next(b for m, p, b in api.calls if p == '/channels/dm/messages')['content']
         self.assertIn('Nothing for you to do', dm); self.assertNotIn('secrettoken', dm); self.assertNotIn('secrettoken', out.getvalue())
 
+    def test_secret_dm_only_dms_the_link_and_saves_nothing(self):
+        import io, contextlib
+        saved = []
+        api = FakeApi([{'id': 'x', 'name': '🐦-x-feed', 'type': 0}]); out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            r = P.main({**ENV, 'STARTER_TOKEN': 'gh', 'SECRET': 'dm', 'CHANNEL': 'x-feed', 'LIKE': 'x-feed'}, api,
+                       save=lambda *a: saved.append(a))
+        self.assertEqual((r, saved), (0, []))
+        self.assertFalse(any(m == 'POST' and p == '/guilds/g/channels' for m, p, _ in api.calls))   # existing channel reused
+        dm = next(b for m, p, b in api.calls if p == '/channels/dm/messages')['content']
+        self.assertIn('https://discord.com/api/webhooks/w1/secrettoken', dm); self.assertNotIn('GitHub', dm)
+        self.assertNotIn('secrettoken', out.getvalue())
+
     def test_falls_back_to_dm_when_saving_fails(self):
         api = FakeApi([LIKE])
         self.assertEqual(P.main({**ENV, 'STARTER_TOKEN': 'gh'}, api, save=lambda *a: 'GitHub 403'), 0)
@@ -94,3 +107,20 @@ class AutoSaveSecret(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MembersChannel(unittest.TestCase):
+    def test_copies_a_public_channel_and_names_the_right_repo(self):
+        pub = {'id': 'fg', 'name': '🎮┃free-games', 'type': 0, 'parent_id': 'members', 'position': 2,
+               'permission_overwrites': [], 'topic': 'Free games'}
+        api = FakeApi([LIKE, pub]); out = io.StringIO()
+        env = {'DISCORD_BOT_TOKEN': 't', 'MODE': 'apply', 'OWNER_ID': '9', 'CHANNEL': 'graduates', 'EMOJI': '🎓', 'LIKE': 'free-games',
+               'SECRET': 'DISCORD_GRADUATES_WEBHOOK', 'REPO': 'meme-radar', 'TOPIC': 'Meme coins that just left Pump.fun'}
+        with contextlib.redirect_stdout(out): self.assertEqual(P.main(env, api), 0)
+        made = [b for m, p, b in api.calls if m == 'POST' and p.endswith('/channels') and b and b.get('type') == 0][0]
+        self.assertEqual((made['name'], made['parent_id'], made['permission_overwrites'], made['topic']),
+                         ('🎓┃graduates', 'members', [], 'Meme coins that just left Pump.fun'))
+        dm = [b for m, p, b in api.calls if m == 'POST' and p.endswith('/messages')][0]['content']
+        self.assertIn('**meme-radar**', dm); self.assertIn('DISCORD_GRADUATES_WEBHOOK', dm)
+        self.assertNotIn('discord.com/api/webhooks', out.getvalue())
+

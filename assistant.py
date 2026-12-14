@@ -224,7 +224,8 @@ def create_private_channel(api, gid, chans, owner, bot_id):
     """Create #my-assistant hidden from everyone but you. Discord only lets the bot hand out permissions it has itself
     (asking for more is a 403), so the bot's entry asks for exactly what it has; if Discord still refuses, simpler
     setups are tried. You are the server owner, so you always see it without an entry of your own."""
-    status = next((c for c in chans if c.get('type') == 0 and norm_channel(c.get('name')) == 'system-status'), None)
+    status = next((c for c in chans if c.get('type') == 0 and norm_channel(c.get('name')) == 'system-status'
+                   and c.get('parent_id') != '1581329296096497788'), None)   # skip the public PERFORMANCE CENTER one
     have = bot_permissions(api, gid, bot_id)
     want = ME_PERMS | MANAGE_MSG
     mine = want & have if have is not None else VIEW | SEND | EMBED | HISTORY_PERM
@@ -703,6 +704,8 @@ def plain_commands(state, text, today):
 # --- pasted logins -> encrypted GitHub secrets -------------------------------------------------------------------------
 ICS_RE = re.compile(r'https://calendar\.google\.com/calendar/ical/\S+?\.ics')
 KEY_RE = re.compile(r'\bsk-ant-[A-Za-z0-9_\-]{20,}')
+# a Discord bot token pasted for the 🥃 Whisk3y bot (three dot-separated parts)
+BOT_TOKEN_RE = re.compile(r'\b[A-Za-z\d_-]{24,30}\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{27,45}\b')
 # only a short message that is just "address + 16-letter app password" (so normal chat mentioning an email is never eaten)
 GMAIL_RE = re.compile(r'^\W*(?:gmail\W+)?([A-Za-z0-9._%+\-]+@(?:gmail|googlemail)\.com)[\s,:;/|-]+'
                       r'(?:(?:app\s*)?password\W+)?([a-z]{4} ?[a-z]{4} ?[a-z]{4} ?[a-z]{4})\W*$', re.I)
@@ -715,6 +718,8 @@ def pasted_secrets(text):
     if m: out.append(('GOOGLE_CALENDAR_ICS', m.group(0), 'Google Calendar link'))
     m = KEY_RE.search(text or '')
     if m: out.append(('ANTHROPIC_API_KEY', m.group(0), 'Claude API key'))
+    m = BOT_TOKEN_RE.search(text or '')
+    if m: out.append(('WHISK3Y_BOT_TOKEN', m.group(0), 'Whisk3y bot token'))
     m = GMAIL_RE.search(text or '')
     if m:
         out.append(('GMAIL_ADDRESS', m.group(1), 'Gmail address'))
