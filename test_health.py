@@ -39,6 +39,9 @@ class FakeHttp:
 
     def __call__(self, url, method='GET', body=None, headers=None, auth=None, timeout=20):
         self.calls.append((method, url))
+        if url == health.WHISK3Y_HEALTH:   # X feed Worker status: healthy by default
+            snap = {'checkedAt': iso(NOW), 'accounts': [{'account': 'a', 'status': 'ok', 'feed': {'source': 'fxtwitter'}}]}
+            return 200, json.dumps({'lastSnapshot': snap}).encode(), {}
         if url.startswith(health.GH):
             self.token_expiry = self.expiry
             path = url[len(health.GH):]
@@ -141,6 +144,15 @@ class Judge(unittest.TestCase):
     def test_monday_morning_grace(self):
         self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(60)], dt.datetime(2026, 11, 30, 7, 0, tzinfo=C))[0], 'off')
         self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(60)], dt.datetime(2026, 11, 30, 9, 0, tzinfo=C))[0], 'bad')
+
+    def test_weekday_scanners_quiet_after_last_evening_run(self):
+        # Insider buys' last start is ~5:22 PM and Congress trades' ~5:37 PM: the 7:22 / 8:22 PM checks must not flag them.
+        mon = lambda h, m: dt.datetime(2026, 12, 7, h, m, tzinfo=C)
+        self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(2.0, now=mon(19, 22))], mon(19, 22))[0], 'off')
+        self.assertEqual(health.judge(check('🏛️ Congress trades'), [run(2.75, now=mon(20, 22))], mon(20, 22))[0], 'off')
+        # A missed 5:22 PM insider run is still caught at 6:22 PM, a missed 5:37 PM Congress run at 7:22 PM.
+        self.assertEqual(health.judge(check('🏛️ Insider buys'), [run(2.0, now=mon(18, 22))], mon(18, 22))[0], 'bad')
+        self.assertEqual(health.judge(check('🏛️ Congress trades'), [run(3.75, now=mon(19, 22))], mon(19, 22))[0], 'bad')
 
     def test_unreadable(self):
         self.assertEqual(health.judge(check('📈 Kalshi main scan'), None, NOW)[2], 'unreadable')
@@ -269,6 +281,16 @@ class Boards(unittest.TestCase):
         health.record_boards(st, health.strip_tests(bad), NOW)
         self.assertIn('error_HTTPError for v2-test', health.boards_row(st, NOW)[1])
 
+    def test_deleted_channels_are_not_errors(self):
+        st = {}
+        log = KALSHI_LOG.replace("'practice_leaderboard', 'sent': True, 'edited': True", "'practice_leaderboard', 'sent': False, 'new_message': True, 'reason': 'channel_removed'")
+        log = log.replace("'pickem', 'sent': True, 'board': 'edited'", "'pickem', 'sent': False, 'board': 'channel_removed'")
+        health.record_boards(st, health.strip_tests(log), NOW)
+        status, line = health.boards_row(st, NOW)
+        self.assertEqual(status, 'ok'); self.assertIn("practice leaderboard and 🏈 NFL pick sheet channel deleted", line)
+        health.record_boards(st, health.strip_tests(KALSHI_LOG), NOW)          # a new webhook: back to normal
+        self.assertIn('leaderboard updated', health.boards_row(st, NOW)[1])
+
     def test_pick_sheet_unchanged_is_fine(self):
         st = {}
         log = KALSHI_LOG.replace("'pickem', 'sent': True, 'board': 'edited'", "'pickem', 'sent': False, 'board': 'unchanged'")
@@ -382,3 +404,35 @@ class Main(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class XFeedTests(unittest.TestCase):
+    def snap(self, checked_min_ago=5, accounts=None):
+        accounts = accounts if accounts is not None else [
+            {'account': 'TyrelleAB', 'status': 'ok', 'feed': {'source': 'fxtwitter'}},
+            {'account': 'elonmusk', 'status': 'ok', 'feed': {'source': 'nitter-mie'}}]
+        t = NOW - dt.timedelta(minutes=checked_min_ago)
+        return json.dumps({'lastSnapshot': {'checkedAt': iso(t), 'accounts': accounts}}).encode()
+
+    def test_healthy(self):
+        self.assertEqual(health.x_feed_row(lambda *a, **k: (200, self.snap(), {}), NOW)[0], 'warn')  # elonmusk on fallback
+        ok = [{'account': 'a', 'status': 'ok', 'feed': {'source': 'fxtwitter'}}]
+        self.assertEqual(health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=ok), {}), NOW)[0], 'ok')
+
+    def test_fallback_is_warning_and_named(self):
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(), {}), NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('@elonmusk on nitter-mie', line)
+
+    def test_failed_account_is_bad(self):
+        acc = [{'account': 'treysocial', 'status': 'feed_http_404', 'feed': {'source': None}}]
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=acc), {}), NOW)
+        self.assertEqual(st, 'bad'); self.assertIn('@treysocial feed_http_404', line)
+
+    def test_stale_snapshot_is_bad(self):
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(checked_min_ago=45), {}), NOW)
+        self.assertEqual(st, 'bad'); self.assertIn('stopped scanning', line)
+
+    def test_no_answer_is_warning(self):
+        self.assertEqual(health.x_feed_row(lambda *a, **k: (None, b'', {}), NOW)[0], 'warn')
+
+    def test_unreadable_is_warning(self):
+        self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')

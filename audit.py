@@ -63,7 +63,8 @@ def main():
          'has_icon':bool(guild.get('icon')),'has_banner':bool(guild.get('banner')),'has_splash':bool(guild.get('splash')),
          'system_channel':guild.get('system_channel_id'),'rules_channel':guild.get('rules_channel_id')}
     roles={r['id']:r for r in api('GET','/guilds/%s/roles'%gid)}
-    out['roles']=[{'name':r['name'],'pos':r['position'],'managed':r.get('managed'),'perms':bits(r['permissions']),'color':r.get('color'),'hoist':r.get('hoist')} for r in sorted(roles.values(),key=lambda r:-r['position'])]
+    out['roles']=[{'name':r['name'],'pos':r['position'],'managed':r.get('managed'),'perms':bits(r['permissions']),'color':r.get('color'),'hoist':r.get('hoist'),
+                   'id':r['id'],'raw_permissions':str(r['permissions']),'mentionable':r.get('mentionable')} for r in sorted(roles.values(),key=lambda r:-r['position'])]
     chans=api('GET','/guilds/%s/channels'%gid); byid={c['id']:c for c in chans}
     def who(i): return roles[i]['name'] if i in roles else 'member:'+i
     out['channels']=[]
@@ -71,7 +72,10 @@ def main():
         out['channels'].append({'name':c['name'],'type':TYPES.get(c['type'],c['type']),'id':c['id'],'category':byid.get(c.get('parent_id'),{}).get('name'),
             'topic':c.get('topic'),'slowmode':c.get('rate_limit_per_user'),'nsfw':c.get('nsfw'),
             'last_post_days':age_days(c.get('last_message_id')) if c['type']!=4 else None,
-            'overwrites':[{'who':who(o['id']),'allow':bits(o['allow']),'deny':bits(o['deny'])} for o in c.get('permission_overwrites',[])]})
+            'overwrites':[{'who':who(o['id']),'allow':bits(o['allow']),'deny':bits(o['deny'])} for o in c.get('permission_overwrites',[])],
+            # exact values for restore_check.py (blueprint item 002): ids, raw permission bits, position
+            'parent_id':c.get('parent_id'),'position':c.get('position'),'type_id':c['type'],
+            'raw_overwrites':[{'id':o['id'],'type':o['type'],'allow':str(o['allow']),'deny':str(o['deny'])} for o in c.get('permission_overwrites',[])]})
     try:   # webhooks per channel (Manage Webhooks): orphans and duplicates show up here
         hooks={}
         for h in api('GET','/guilds/%s/webhooks'%gid): hooks.setdefault(h.get('channel_id'),[]).append(h.get('name'))

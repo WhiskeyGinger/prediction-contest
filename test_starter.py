@@ -53,6 +53,11 @@ class Due(unittest.TestCase):
         self.assertTrue(all(due(h, m) for h in range(7, 23) for m in (7, 22, 37, 52)))
         self.assertFalse(due(6, 52) or due(23, 7) or due(2, 7))
 
+    def test_cult_coins_on_time_with_one_backup(self):
+        due = lambda h, m: 'Cult coins' in [j[0] for j in starter.due(at(2026, 12, 7, h, m))]
+        self.assertTrue(due(9, 52) and due(11, 52))
+        self.assertFalse(any(due(h, m) for h in range(24) for m in (7, 22, 37, 52) if (h, m) not in ((9, 52), (11, 52))))
+
     def test_utc_input_judged_in_central(self):
         self.assertIn('Crunch time', names(dt.datetime(2026, 12, 1, 1, 7, tzinfo=dt.timezone.utc)))  # 7:07 PM CST
 
