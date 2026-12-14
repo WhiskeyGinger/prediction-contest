@@ -50,8 +50,8 @@ CHECKS = [
     ('🐸 Meme radar', 'meme-radar', 'radar.yml', ALL, (0, 24), 1.5, True, True),
     ('🔥 Crunch time', 'prediction-contest', 'crunch.yml', ALL, (10, 23), 1.75, True, True),
     ("🏆 Pick'em polls", 'prediction-contest', 'contest.yml', ALL, (10, 23), 0.75, False, True),
-    ('🏛️ Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, (6, 18), 1.75, False, True),
-    ('🏛️ Congress trades', 'congress-trades', 'congress-trades.yml', WEEKDAYS, (7, 18), 2.75, False, True),
+    ('🏛️ Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, (6, 17.5), 1.75, False, True),  # last start ~5:22 PM
+    ('🏛️ Congress trades', 'congress-trades', 'congress-trades.yml', WEEKDAYS, (7, 17.5), 2.75, False, True),  # last start ~5:37 PM
     ('🎮 Free games', 'free-game-alerts', 'free-games.yml', ALL, (0, 24), 3.5, False, True),
     ('🎰 Lottery value', 'lottery-value', 'lottery.yml', ALL, (0, 24), 26, False, True),
     ('🏈 Team tracker', 'team-tracker', 'tracker.yml', ALL, (0, 24), 12, True, True),
