@@ -45,6 +45,8 @@ JOBS = [
     # Dec 4, 5 and 6), so the starter now starts it at 9:52 AM, with an 11:52 AM backup. cult.py runs once per
     # Central day ("Already ran today"), so the backup and the old GitHub schedule do nothing once it has run.
     ('Cult coins', 'meme-radar', 'cult.yml', EVERY_DAY, (9, 11), range(45, 60)),
+    # 🔐 Weekly restore check + permission audit (added 2026-12-17): Mondays in the 7:52 AM slot.
+    ('Permission audit', 'prediction-contest', 'restore-check.yml', (0,), (7,), range(45, 60)),
 ]
 # Watchers that stay on for hours: while one is running or waiting, starting another only queues a run that GitHub
 # cancels later (it clutters the run list and can look "stuck in the queue" to the health check), so it is skipped.
