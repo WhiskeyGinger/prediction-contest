@@ -59,9 +59,9 @@ LAYOUT = [
         ('1575711604778205324', '🎰┃lottery-value')]),
     # Dec 13: WHISK3Y Blueprint V2 (owner-approved) moved the crypto member channels into its own sections. Only the
     # channels this tool already managed are listed there; the blueprint's other channels are left alone.
-    ('1581329044723470627', '🚀 MEMECOIN SCANNERS', [
-        ('NEW:graduates', '🎓┃graduates')]),
+    # Dec 17: the owner removed 🚀 MEMECOIN SCANNERS and put 🎓┃graduates back in 🐸 CRYPTO; the layout keeps that.
     ('1578507685068931254', '━━ 🐸 CRYPTO ━━', [
+        ('NEW:graduates', '🎓┃graduates'),
         ('NAME:meme-scanner', 'meme-scanner')]),                     # private bot feed, stays private
     ('1581329047047114832', '🧠 ON-CHAIN INTELLIGENCE', [
         ('1578611799551377459', '🕵️┃rug-wallets'),
