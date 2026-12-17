@@ -122,3 +122,22 @@ class PastedToken(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Preview(unittest.TestCase):
+    def test_posts_marked_example_with_buttons_no_mentions(self):
+        api = Api([ch('a', '🥃┃whisk3y')])
+        body = {'content': '', 'embeds': [{'title': 'Token DEMO…pump'}],
+                'components': [{'type': 1, 'components': [{'type': 2, 'style': 5, 'label': 'Pump.fun', 'url': 'https://pump.fun/coin/x'}]}]}
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            W.preview(api, json.dumps(body))
+        m, path, sent = api.calls[-1]
+        self.assertEqual((m, path), ('POST', '/channels/a/messages'))
+        self.assertIn('Example only', sent['content'])
+        self.assertEqual(sent['allowed_mentions'], {'parse': []})
+        self.assertEqual(sent['components'][0]['components'][0]['style'], 5)
+
+    def test_rejects_body_without_embeds(self):
+        with self.assertRaises(RuntimeError):
+            W.preview(Api([ch('a', '🥃┃whisk3y')]), '{"content":"hi"}')

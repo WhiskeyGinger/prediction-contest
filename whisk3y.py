@@ -8,6 +8,7 @@ ACTION=inbox   print ONLY the owner's do/skip replies since the latest report, t
                📝 jobs the owner queued through the Whisk3y bot that aren't done yet, and the bot's 🧠 memory (server
                decisions only). Nothing else is printed.
 ACTION=done    TEXT="✅ #2 done: …" or "✅ Job #3 done: …"   post a short confirmation in 🥃┃whisk3y.
+ACTION=preview TEXT='{"embeds":[…],"components":[…]}'   post an example card in 🥃┃whisk3y, marked "Example only".
 """
 import json
 import os
@@ -191,6 +192,22 @@ def open_jobs(msgs, bot_id):
     return [{'job': n, 'text': t} for n, t in sorted(jobs.items()) if n not in closed]
 
 
+def preview(api, text):
+    """Post an example card (a Discord message body as JSON) in the private 🥃┃whisk3y channel, marked as an example."""
+    body = json.loads(text or '{}')
+    if not isinstance(body, dict) or not body.get('embeds'):
+        raise RuntimeError('TEXT must be a JSON message body with embeds')
+    c = report_channel(api)
+    note = '🧪 **Example only** — fictional token and numbers, not a real call. Preview of a new card design.'
+    msg = {'content': (note + ('\n' + body['content'] if body.get('content') else ''))[:1900],
+           'embeds': body['embeds'][:2], 'allowed_mentions': {'parse': []}}
+    if body.get('components'):
+        msg['components'] = body['components'][:2]
+    api('POST', '/channels/%s/messages' % c['id'], msg)
+    print('preview posted')
+    return 0
+
+
 def done(api, text):
     c = report_channel(api)
     text = text if text.startswith('✅') else '✅ ' + text
@@ -205,7 +222,7 @@ def main(env=os.environ, api=None):
         return 1
     action = (env.get('ACTION') or '').strip().lower()
     # Reports, replies and confirmations come from the Whisk3y bot itself when it exists; peek uses the Odds & Ends bot.
-    who = (env.get('WHISK3Y_BOT_TOKEN') or '').strip() if action in ('post', 'inbox', 'done') else ''
+    who = (env.get('WHISK3Y_BOT_TOKEN') or '').strip() if action in ('post', 'inbox', 'done', 'preview') else ''
     api = api or Discord(who or env['DISCORD_BOT_TOKEN'])
     owner = (env.get('OWNER_ID') or '').strip()
     if action == 'peek':
@@ -221,7 +238,9 @@ def main(env=os.environ, api=None):
         return inbox(api, owner)
     if action == 'done':
         return done(api, env.get('TEXT') or '')
-    print('ACTION must be peek, post, inbox or done.')
+    if action == 'preview':
+        return preview(api, env.get('TEXT') or '')
+    print('ACTION must be peek, post, inbox, done or preview.')
     return 1
 
 
