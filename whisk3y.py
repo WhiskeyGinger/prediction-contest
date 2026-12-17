@@ -44,11 +44,32 @@ def guild(api):
     return gid, api('GET', '/guilds/%s/channels' % gid)
 
 
-def is_private(c, gid, chans):
+def is_private(c, gid, chans, base_view=True):
+    """True when members can't see the channel. Odds & Ends gives @everyone no View Channel at the server level
+    (base_view False), so there a channel is public only when its own @everyone setting allows View."""
+    def ow(x):
+        return next((o for o in x.get('permission_overwrites') or [] if o.get('id') == gid), None)
+
     def hidden(x):
-        return any(o.get('id') == gid and int(o.get('deny') or 0) & PRIVATE_VIEW for o in x.get('permission_overwrites') or [])
+        o = ow(x)
+        return bool(o) and bool(int(o.get('deny') or 0) & PRIVATE_VIEW)
     parent = next((p for p in chans if p['id'] == c.get('parent_id')), None)
-    return hidden(c) or (parent is not None and hidden(parent) and not c.get('permission_overwrites'))
+    if hidden(c) or (parent is not None and hidden(parent) and not c.get('permission_overwrites')):
+        return True
+    if base_view:
+        return False
+    o = ow(c)
+    return not (o and int(o.get('allow') or 0) & PRIVATE_VIEW)
+
+
+def everyone_can_view(api, gid):
+    """Does @everyone have View Channel server-wide? Unknown counts as no (never print a private channel)."""
+    try:
+        roles = api('GET', '/guilds/%s/roles' % gid) or []
+        role = next((r for r in roles if isinstance(r, dict) and r.get('id') == gid), None)
+        return bool(role) and bool(int(role.get('permissions') or 0) & PRIVATE_VIEW)
+    except Exception:
+        return False
 
 
 def find(chans, name):
@@ -83,12 +104,13 @@ def show(m):
 
 def peek(api, names, limit):
     gid, chans = guild(api)
+    base_view = everyone_can_view(api, gid)
     for n in names:
         c = find(chans, n)
         if not c:
             print('#%s: no single channel by that name' % n)
             continue
-        if is_private(c, gid, chans):
+        if is_private(c, gid, chans, base_view):
             print('#%s: private channel, not shown (this repo\'s logs are public)' % c['name'])
             continue
         msgs = api('GET', '/channels/%s/messages?limit=%d' % (c['id'], limit)) or []
