@@ -49,6 +49,8 @@ JOBS = [
     # health check restarted it (~every 4 h, a red BAD line each time). The starter now starts it every 2 hours in the
     # :22 slot; its concurrency group and posted-games memory make an extra start harmless.
     ('Free games', 'free-game-alerts', 'free-games.yml', EVERY_DAY, range(0, 24, 2), range(15, 30)),
+    # 🔐 Weekly restore check + permission audit (added 2026-12-17): Mondays in the 7:52 AM slot.
+    ('Permission audit', 'prediction-contest', 'restore-check.yml', (0,), (7,), range(45, 60)),
 ]
 # Watchers that stay on for hours: while one is running or waiting, starting another only queues a run that GitHub
 # cancels later (it clutters the run list and can look "stuck in the queue" to the health check), so it is skipped.

@@ -30,6 +30,8 @@
   * 🗳️ Weekly poll (Mondays from 10 AM Central) → #💡┃suggestions: "What should Odds & Ends build next?"; last week's
     result goes to the owner in 🥃┃whisk3y.
 
+  * 🛡️ Guard (guard.py, every 2 min): anti-nuke, raid lockdown, 🌱 new-account gate, 🚩 alt flags, 👋 welcome DMs.
+
 State (XP, member list, last audit entry) is a JSON file attached to one message in the private #mod-log; its id is in
 #mod-log's topic. Nothing members write is printed in this public repo's log.
 """
@@ -247,6 +249,8 @@ class Community:
         self.done = set()                                # message ids handled in this run
         self.members_ok = True
         self.last_slow = 0
+        import guard
+        self.guard = guard.Guard(self, env)
 
     # --- setup ------------------------------------------------------------------------------------------------------
     def setup(self, chans, whisk_ch):
@@ -384,7 +388,7 @@ class Community:
             if not q:
                 continue
             ref = {'message_id': m['id'], 'fail_if_not_exists': False}
-            w = self.watch_command(a.get('id'), q) or self.league_command(a.get('id'), q)
+            w = self.guard.command(a.get('id'), q) or self.watch_command(a.get('id'), q) or self.league_command(a.get('id'), q)
             if w:
                 self.reply(m, w, ref)
                 continue
@@ -649,11 +653,11 @@ class Community:
         self.last_slow = self.clock()
         before = json.dumps(self.state, sort_keys=True)
         for job in (self.audit, self.invites, self.members, self.levels, self.poll, self.weekly_card, self.watch_scan,
-                    self.league_scan, self.league_board, self.lesson):
+                    self.league_scan, self.league_board, self.lesson, self.guard.tick):
             try:
                 job()
             except RuntimeError as e:
-                self.log('%s skipped: %s' % (job.__name__, str(e)[:120]))
+                self.log('%s skipped: %s' % (getattr(job, '__name__', 'job'), str(e)[:120]))
         if json.dumps(self.state, sort_keys=True) != before:
             self.save_state()
 
@@ -667,6 +671,10 @@ class Community:
         if last is None:
             return                                           # first run: start from now
         users = {u['id']: u.get('global_name') or u.get('username') for u in log.get('users') or []}
+        try:
+            self.guard.on_audit([e for e in entries if int(e['id']) > int(last)], users)
+        except RuntimeError as e:
+            self.log('guard audit skipped: %s' % str(e)[:100])
         hooks = {h['id']: h.get('name') for h in log.get('webhooks') or []}
         names = {c['id']: c.get('name') for c in self.main('GET', '/guilds/%s/channels' % self.gid) or []}
         lines = []
@@ -709,6 +717,12 @@ class Community:
         if old is None:
             return
         lines = []
+        joined = [m for m in ms if m.get('user') and m['user']['id'] not in old and not m['user'].get('bot')]
+        try:
+            extra = self.guard.on_joins(joined, now_ms, lambda uid: account_days(uid, now_ms))
+        except RuntimeError as e:
+            extra = []
+            self.log('guard joins skipped: %s' % str(e)[:100])
         for uid, (name, bot) in current.items():
             if uid not in old and not bot:
                 days = account_days(uid, now_ms)
@@ -718,6 +732,7 @@ class Community:
             if uid not in current:
                 lines.append('📤 **%s** left' % name)
         count = sum(1 for v in current.values() if not v[1])
+        lines += extra
         if lines:
             lines.append('👥 %d members now' % count)
         self.say_modlog(lines)
