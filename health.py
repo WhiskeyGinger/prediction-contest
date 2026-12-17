@@ -10,7 +10,8 @@ finished run's log for Discord delivery errors (a green run that posted nothing)
 failed is restarted once per problem (🔁), so a dropped GitHub schedule fixes itself.
 System checks: the Kalshi Discord boards actually updating (🏆 leaderboard, practice scoreboards, track record,
 whale board, pick sheet), starter-token expiry, GitHub minutes used on the private Kalshi repo, Odds API credits, data freshness,
-outside services (Kalshi, Odds API, ESPN, SEC, GeckoTerminal...), and the Discord bot's permissions and channels.
+outside services (Kalshi, Odds API, ESPN, SEC, GeckoTerminal...), the Cloudflare Workers and the 5-minute watchdog
+(checked from outside Cloudflare), the Discord bot's permissions and channels, and channels that went quiet too long.
 It never changes a scanner's code, settings or Discord; the only action it takes is starting a missed run.
 
 Secrets: STARTER_TOKEN (Actions read & write; Contents read and Pull requests read on Kalshi-Formula-6 unlock the
@@ -512,6 +513,83 @@ def x_feed_row(http, now):
     return 'ok', 'all %d accounts scanning' % len(snap.get('accounts') or [])
 
 
+# ☁️ Cloudflare Workers, checked from outside Cloudflare (added 2026-12-17). The 5-minute watchdog
+# (whisk3y-scanner-health) watches these from inside; this row watches them, and the watchdog itself, from GitHub.
+CLOUD_WORKERS = [
+    ('Pump scanner', 'https://whisk3y-pump-scanner.sphelps693.workers.dev/health'),
+    ('Alpha monitor', 'https://whisk3y-alpha-monitor.sphelps693.workers.dev/health'),
+    ('Ultimate meme', 'https://whisk3y-ultimate-meme.sphelps693.workers.dev/health'),
+    ('Watchdog', 'https://whisk3y-scanner-health.sphelps693.workers.dev/health'),
+]
+
+
+def cloud_row(http, state):
+    """A Worker counts as down only after two failed checks in a row. The watchdog must also say it scanned recently
+    (monitorFresh): if it stopped, nothing inside Cloudflare is watching the scanners."""
+    fails = state.setdefault('cloud_fails', {})
+    down, stale = [], []
+    for name, url in CLOUD_WORKERS:
+        status, body, _ = http(url, timeout=12)
+        try:
+            data = json.loads(body.decode()) if status == 200 else None
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            fails[name] = fails.get(name, 0) + 1
+            if fails[name] >= 2:
+                down.append('%s (%s)' % (name, status or 'no answer'))
+            continue
+        fails[name] = 0
+        if name == 'Watchdog' and data.get('monitorFresh') is False:
+            stale.append('the 5-minute watchdog stopped scanning (last scan %s)' % (data.get('lastScan') or 'never'))
+    if down or stale:
+        return 'bad', '; '.join((['down: ' + ', '.join(down)] if down else []) + stale)
+    return 'ok', 'all %d Workers answering; watchdog scanning' % len(CLOUD_WORKERS)
+
+
+# 📭 Channels that should never go quiet this long (hours). Edited-in-place boards (dashboard, live scores) are left
+# out: editing a message does not change a channel's latest message. A channel the bot can't find is skipped.
+QUIET_LIMITS = [('pump-calls', 6), ('graduates', 12), ('whale-buys', 24), ('kalshi-picks', 48),
+                ('insider-buys', 96), ('congress-trades', 96), ('lottery-value', 96), ('free-games', 168)]
+DISCORD_EPOCH_MS = 1420070400000
+
+
+def snowflake_time(sid):
+    return dt.datetime.fromtimestamp(((int(sid) >> 22) + DISCORD_EPOCH_MS) / 1000, dt.timezone.utc)
+
+
+def quiet_row(http, bot_token, now):
+    """A scanner can run 'green' and still post nothing. This reads each channel's latest message time."""
+    if not bot_token:
+        return 'off', 'DISCORD_BOT_TOKEN not available'
+    def api(path):
+        status, body, _ = http(DISCORD_API + path, auth='Bot ' + bot_token)
+        if status != 200:
+            raise RuntimeError('Discord %s' % status)
+        return json.loads(body.decode())
+    try:
+        gid = api('/users/@me/guilds')[0]['id']
+        chans = {norm_channel(c['name']): c for c in api('/guilds/%s/channels' % gid)}
+    except (RuntimeError, ValueError, IndexError, KeyError) as e:
+        return 'warn', "couldn't read the channels (%s)" % e
+    quiet, watched = [], 0
+    for name, limit in QUIET_LIMITS:
+        c = chans.get(norm_channel(name))
+        if not c:
+            continue
+        watched += 1
+        last = c.get('last_message_id')
+        try:
+            age = (now - snowflake_time(last)).total_seconds() / 3600 if last else None
+        except (TypeError, ValueError):
+            age = None
+        if age is None or age > limit:
+            quiet.append('#%s %s' % (name, 'has no posts' if age is None else 'quiet for %s' % ago(age, False)))
+    if quiet:
+        return 'warn', 'longer than normal: ' + ', '.join(quiet)
+    return 'ok', 'all %d watched channels posting normally' % watched
+
+
 def permissions(perms_base, overwrites, everyone_id, role_ids, member_id):
     """Discord effective permissions in a channel for a member (Discord's documented order)."""
     if perms_base & P['ADMIN']:
@@ -785,7 +863,9 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
         system.append(('🗂️ ' + name, st, line))
     system.append(('🌐 Outside services',) + services_rows(http, state))
     system.append(('🐦 X feed',) + x_feed_row(http, now))
+    system.append(('☁️ Cloudflare Workers',) + cloud_row(http, state))
     system.append(('🤖 Discord server',) + discord_row(http, env.get('DISCORD_BOT_TOKEN', '')))
+    system.append(('📭 Channel activity',) + quiet_row(http, env.get('DISCORD_BOT_TOKEN', ''), now))
 
     for name, st, line in results + system:
         print('%-4s %s: %s%s' % (st.upper(), name, line, ' [restarted]' if name in restarted else ''))
