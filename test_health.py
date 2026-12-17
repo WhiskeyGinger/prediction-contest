@@ -23,6 +23,10 @@ def run(hours_ago, status='completed', conclusion='success', length=0.05, now=NO
             'updated_at': iso(start + dt.timedelta(hours=length)), 'status': status, 'conclusion': conclusion}
 
 
+def snowflake(t):
+    return str((int(t.timestamp() * 1000) - health.DISCORD_EPOCH_MS) << 22)
+
+
 def check(name):
     return next(c for c in health.CHECKS if c[0] == name)
 
@@ -100,8 +104,10 @@ class FakeHttp:
         data = {'/users/@me': {'id': '99'}, '/users/@me/guilds': [{'id': gid}],
                 '/guilds/1/roles': [{'id': gid, 'permissions': str(health.P['POLLS'])}, {'id': bot_role, 'permissions': str(perms)}],
                 '/guilds/1/members/99': {'roles': [bot_role]},
-                '/guilds/1/channels': [{'id': str(i), 'name': n.replace("'", '’'), 'permission_overwrites': []}
-                                       for i, n in enumerate(health.EXPECTED_CHANNELS) if n not in b.get('missing', ())]}
+                '/guilds/1/channels': [{'id': str(i), 'name': n.replace("'", '’'), 'permission_overwrites': [],
+                                        'last_message_id': b.get('last', {}).get(n, snowflake(NOW - dt.timedelta(hours=1)))}
+                                       for i, n in enumerate(health.EXPECTED_CHANNELS + ['pump-calls'])
+                                       if n not in b.get('missing', ())]}
         return (200, json.dumps(data[path]).encode(), {}) if path in data else (404, b'', {})
 
 
@@ -247,6 +253,50 @@ KALSHI_LOG = """2026-12-01T04:45:44Z Discord {'type': 'practice_board', 'sent': 
 2026-12-01T04:45:44Z Discord {'type': 'whale_board', 'sent': True, 'edited': True}
 2026-12-01T04:45:44Z Discord {'type': 'pickem', 'sent': True, 'board': 'edited', 'games': 16}
 "remaining": 19950"""
+
+
+class CloudAndQuiet(unittest.TestCase):
+    def test_workers_healthy(self):
+        st, line = health.cloud_row(FakeHttp(), {})
+        self.assertEqual(st, 'ok')
+
+    def test_worker_down_needs_two_failures(self):
+        class Down(FakeHttp):
+            def __call__(s, url, method='GET', body=None, **kw):
+                if 'alpha-monitor' in url:
+                    return None, b'', {}
+                return FakeHttp.__call__(s, url, method, body, **kw)
+        state = {}
+        self.assertEqual(health.cloud_row(Down(), state)[0], 'ok')
+        st, line = health.cloud_row(Down(), state)
+        self.assertEqual(st, 'bad'); self.assertIn('Alpha monitor', line)
+        self.assertEqual(health.cloud_row(FakeHttp(), state)[0], 'ok')
+
+    def test_watchdog_stopped_is_bad(self):
+        class Stale(FakeHttp):
+            def __call__(s, url, method='GET', body=None, **kw):
+                if 'scanner-health' in url:
+                    return 200, json.dumps({'monitorFresh': False, 'lastScan': '2026-11-30T10:00:00Z'}).encode(), {}
+                return FakeHttp.__call__(s, url, method, body, **kw)
+        st, line = health.cloud_row(Stale(), {})
+        self.assertEqual(st, 'bad'); self.assertIn('watchdog stopped', line)
+
+    def test_channels_posting(self):
+        self.assertEqual(health.quiet_row(FakeHttp(), 'b', NOW)[0], 'ok')
+
+    def test_quiet_channel_warns(self):
+        h = FakeHttp(bot={'last': {'pump-calls': snowflake(NOW - dt.timedelta(hours=8)),
+                                   'free-games': snowflake(NOW - dt.timedelta(days=5))}})
+        st, line = health.quiet_row(h, 'b', NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('#pump-calls', line); self.assertNotIn('free-games', line)
+
+    def test_missing_channel_skipped_and_no_token(self):
+        self.assertEqual(health.quiet_row(FakeHttp(bot={'missing': ('pump-calls',)}), 'b', NOW)[0], 'ok')
+        self.assertEqual(health.quiet_row(FakeHttp(), '', NOW)[0], 'off')
+
+    def test_snowflake_round_trip(self):
+        t = dt.datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+        self.assertEqual(health.snowflake_time(snowflake(t)), t)
 
 
 class Boards(unittest.TestCase):
