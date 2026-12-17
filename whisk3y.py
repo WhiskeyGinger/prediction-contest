@@ -195,10 +195,16 @@ def open_jobs(msgs, bot_id):
 def preview(api, text):
     """Post an example card (a Discord message body as JSON) in the private 🥃┃whisk3y channel, marked as an example."""
     body = json.loads(text or '{}')
-    if not isinstance(body, dict) or not body.get('embeds'):
-        raise RuntimeError('TEXT must be a JSON message body with embeds')
+    v2 = isinstance(body, dict) and bool(int(body.get('flags') or 0) & (1 << 15))
+    if not isinstance(body, dict) or not (body.get('embeds') or (v2 and body.get('components'))):
+        raise RuntimeError('TEXT must be a JSON message body with embeds (or a components-v2 card)')
     c = report_channel(api)
     note = '🧪 **Example only** — fictional token and numbers, not a real call. Preview of a new card design.'
+    if v2:                                         # components-v2 messages can't carry content/embeds: the note is a text block
+        api('POST', '/channels/%s/messages' % c['id'], {'flags': 1 << 15, 'allowed_mentions': {'parse': []},
+            'components': [{'type': 10, 'content': note}] + body['components'][:4]})
+        print('preview posted (components v2)')
+        return 0
     msg = {'content': (note + ('\n' + body['content'] if body.get('content') else ''))[:1900],
            'embeds': body['embeds'][:2], 'allowed_mentions': {'parse': []}}
     if body.get('components'):

@@ -141,3 +141,13 @@ class Preview(unittest.TestCase):
     def test_rejects_body_without_embeds(self):
         with self.assertRaises(RuntimeError):
             W.preview(Api([ch('a', '🥃┃whisk3y')]), '{"content":"hi"}')
+
+    def test_components_v2_card(self):
+        api = Api([ch('a', '🥃┃whisk3y')])
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            W.preview(api, json.dumps({'flags': 32768, 'components': [{'type': 17, 'components': []}]}))
+        sent = api.calls[-1][2]
+        self.assertEqual(sent['flags'], 32768)
+        self.assertNotIn('content', sent)
+        self.assertIn('Example only', sent['components'][0]['content'])
