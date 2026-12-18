@@ -153,6 +153,37 @@ def norm_channel(name):
     return re.sub(r'[^a-z0-9-]', '', n).strip('-')
 
 
+# Emojis plus the decoration around them (┃ ━━ ▸ arrows, variation selectors, keycaps, flags). Owner, 2026-12-18:
+# no emojis in channel or category names, they make it hard to read what a channel or section is.
+_DECOR = re.compile('[\U0001F000-\U0001FAFF\U000E0000-\U000E007F\u2190-\u21FF\u2300-\u23FF\u2460-\u27BF'
+                    '\u2900-\u297F\u2B00-\u2BFF\u3030\u303D\u3297\u3299\uFE0E\uFE0F\u200D\u20E3\u2122\u2139'
+                    '\u00B7\u2022\u2219\u22C5\u30FB\uFE31\uFF5C\uFF65]')
+
+
+def plain_name(name, kind=0):
+    """Name without emojis or decoration. Text/announcement/forum channels (kind 0, 5, 15): Discord's lowercase-dash
+    form ('🏆┃pick’em-contest' -> 'pick’em-contest'). Categories and voice channels keep their case and spaces
+    ('━━ 📌 START HERE ━━' -> 'START HERE'). '' when nothing readable is left."""
+    n = _DECOR.sub(' ', name or '')
+    if kind in (0, 5, 15):
+        n = re.sub(r'[\s-]+', '-', n.strip().lower())
+        return n.strip('-_')
+    return re.sub(r'\s+', ' ', n).strip(' -_·|')
+
+
+def section_key(name):
+    """Category name for matching, the same with or without emojis: '━━ 🛠️ ADMIN ━━' and 'ADMIN' -> 'admin'."""
+    return re.sub(r'[^a-z0-9]', '', plain_name(name, 4).lower())
+
+
+def find_section(chans, name):
+    """The category named name (an exact match first, then emojis and decoration ignored), or None."""
+    cats = [c for c in chans if c.get('type') == 4]
+    key = section_key(name)
+    return (next((c for c in cats if c.get('name') == name), None)
+            or next((c for c in cats if section_key(c.get('name')) == key), None))
+
+
 class Http:
     """GitHub / web requests. Never raises: returns (status, body_bytes, headers); status None = no answer."""
     def __init__(self, token='', opener=urllib.request.urlopen):

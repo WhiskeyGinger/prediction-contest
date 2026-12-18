@@ -212,9 +212,9 @@ class Guard:
     def ensure_gate(self, chans):
         """Newcomers can't post in 💬 COMMUNITY (except #ask-whisk3y). Only adds a missing overwrite."""
         from community import COMMUNITY_SECTION
-        from health import norm_channel
+        from health import find_section, norm_channel
         rid = self.newcomer_role()
-        sec = next((c for c in chans if c.get('type') == 4 and c['name'] == COMMUNITY_SECTION), None)
+        sec = find_section(chans, COMMUNITY_SECTION)
         if not sec:
             return 0
         n = 0
