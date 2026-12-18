@@ -7,6 +7,9 @@ on:
       mode:
         description: run, probe (shows games and the channel, posts nothing), audit (read-only server review), events-probe, or fresh (start a brand-new contest when no saved standings exist)
         default: run
+      restore_from:
+        description: optional contest-data backup commit to restore the standings from when they are missing (leave empty)
+        default: ""
 concurrency:
   group: contest                 # one run at a time, so two runs never write the standings backup together
   cancel-in-progress: false
@@ -28,6 +31,7 @@ jobs:
           key: contest-state-${{ github.run_id }}
           restore-keys: contest-state-
       - name: Restore standings backup if the cache missed
+        id: restore
         if: (inputs.mode || 'run') != 'audit'
         env:
           KEY: ${{ secrets.CONTEST_BACKUP_KEY }}
@@ -50,6 +54,28 @@ jobs:
               git show "FETCH_HEAD:$f" > ".state/$f"; echo "::warning::The cache had no $f, so it was restored from the older plain backup."
             fi
           done
+      - name: Recover standings if they are missing
+        # One-time repair: on 2026-12-09 a failed test let the save/backup steps overwrite the standings with an empty
+        # state. This puts back the last good backup, only while the standings are missing or flagged no_state, so it
+        # does nothing once they are back. Never in fresh mode (a deliberate new contest).
+        if: ${{ steps.restore.outcome == 'success' && (inputs.mode || 'run') != 'fresh' }}
+        env:
+          KEY: ${{ secrets.CONTEST_BACKUP_KEY }}
+          RESTORE_FROM: ${{ inputs.restore_from || 'ad7b1c38530efc44e59b21e6f36a2bb89fb9e34e' }}
+        run: |
+          if python3 -c 'import json,sys; s=json.load(open(".state/contest.json")); sys.exit(1 if s.get("no_state") else 0)' 2>/dev/null; then
+            echo "Standings present; nothing to recover."; exit 0
+          fi
+          [ -n "$KEY" ] || { echo "::warning::Standings missing and CONTEST_BACKUP_KEY is not set; nothing recovered."; exit 0; }
+          if ! git fetch --quiet --depth=1 origin "$RESTORE_FROM" 2>/dev/null || ! git cat-file -e "FETCH_HEAD:contest.json.enc" 2>/dev/null; then
+            echo "::warning::Backup ${RESTORE_FROM:0:7} not found; standings not recovered."; exit 0
+          fi
+          git show "FETCH_HEAD:contest.json.enc" > /tmp/recover.enc
+          if openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in /tmp/recover.enc -out /tmp/recover.json 2>/dev/null \
+             && python3 -c 'import json; s=json.load(open("/tmp/recover.json")); assert not s.get("no_state")'; then
+            cp /tmp/recover.json .state/contest.json
+            echo "::warning::Saved standings were missing, so they were recovered from backup ${RESTORE_FROM:0:7}."
+          else echo "::warning::Could not decrypt backup ${RESTORE_FROM:0:7}; standings not recovered."; fi
       - name: Run contest
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -58,13 +84,14 @@ jobs:
           MODE: ${{ inputs.mode || 'run' }}
         run: if [ "$MODE" = audit ]; then python audit.py; else python contest.py; fi
       - name: Game day events
-        if: always() && (inputs.mode || 'run') != 'audit' && (inputs.mode || 'run') != 'probe'
+        # Never after a failed test or restore: on 2026-12-09 these steps ran on an empty state and overwrote the standings.
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' && (inputs.mode || 'run') != 'probe' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           MODE: ${{ inputs.mode || 'run' }}
         run: python events.py
       - uses: actions/cache/save@v5
-        if: always()
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
         with:
           path: .state
           key: contest-state-${{ github.run_id }}
@@ -73,7 +100,7 @@ jobs:
         # points are never readable outside the bot. Only the latest backup is kept (one commit, replaced each time), so
         # nothing older, including the plain backups from before encryption, stays on the branch.
         # After posting, so a backup problem never holds up polls or results.
-        if: always() && contains(fromJSON('["run", "fresh"]'), inputs.mode || 'run')
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' && contains(fromJSON('["run", "fresh"]'), inputs.mode || 'run') }}
         env:
           KEY: ${{ secrets.CONTEST_BACKUP_KEY }}
           GIT_AUTHOR_NAME: github-actions[bot]
@@ -83,6 +110,10 @@ jobs:
         run: |
           if [ -z "$KEY" ]; then
             echo "::warning::No backup made: add the CONTEST_BACKUP_KEY secret (Settings → Secrets and variables → Actions). Standings are only in the cache until then."
+            exit 0
+          fi
+          if ! python3 -c 'import json,sys; s=json.load(open(".state/contest.json")); sys.exit(1 if s.get("no_state") else 0)' 2>/dev/null; then
+            echo "::warning::No standings to back up (missing or flagged no_state); the existing backup was left untouched."
             exit 0
           fi
           sums=""; entries=""

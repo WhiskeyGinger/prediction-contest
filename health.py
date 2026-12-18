@@ -81,6 +81,8 @@ DELIVERY_PATTERNS = [
     (re.compile(r'"errors": \[(?!\])'), 'the scanner reported errors'),
     (re.compile(r"'reason': 'error_(\w+)'"), 'a Discord step crashed (%s)'),
     (re.compile(r'^Traceback \(most recent call last\)', re.M), 'the script crashed (Python error)'),
+    # Pick'em lost its saved standings: every run then posts nothing until they are restored (added 2026-12-14).
+    (re.compile(r'"warnings": \[[^\]]*No saved standings found'), 'its saved standings are missing, so no polls are posted'),
 ]
 
 # Outside services: (name, url, what it feeds). Up = answered with a status below 500 within 12 s.
