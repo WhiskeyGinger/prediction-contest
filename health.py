@@ -510,6 +510,7 @@ def services_rows(http, state):
 
 WHISK3Y_HEALTH = 'https://whisk3y-live-feed.sphelps693.workers.dev/health'   # the X feed Worker's read-only status
 WHISK3Y_STALE_MIN = 30    # the Worker scans every minute and saves a snapshot about every 15 minutes
+X_FEED_WAITING = ('feed_backoff',)   # a short pause after X rate-limits one account; the Worker retries it by itself
 
 
 def x_feed_row(http, now):
@@ -527,17 +528,23 @@ def x_feed_row(http, now):
     age = (now - checked).total_seconds() / 60
     if age > WHISK3Y_STALE_MIN:
         return 'bad', 'last scan was %d min ago: the feed has stopped scanning' % age
-    broken, fallback = [], []
-    for a in snap.get('accounts') or []:
+    accounts = snap.get('accounts') or []
+    broken, waiting, fallback = [], [], []
+    for a in accounts:
         name, st, feed = a.get('account', '?'), a.get('status'), a.get('feed') or {}
-        if st not in ('ok', 'initialized'):
+        if st in X_FEED_WAITING:
+            waiting.append('@%s' % name)
+        elif st not in ('ok', 'initialized'):
             broken.append('@%s %s' % (name, st))
         elif feed.get('source') not in (None, 'fxtwitter'):
             fallback.append('@%s on %s' % (name, feed.get('source')))
     if broken:
         return 'bad', 'not scanning: ' + ', '.join(broken)
-    if fallback:
-        return 'warn', 'running, but ' + ', '.join(fallback)
+    if waiting and len(waiting) * 2 > len(accounts):
+        return 'bad', 'most accounts rate-limited (%d of %d waiting): %s' % (len(waiting), len(accounts), ', '.join(waiting))
+    if waiting or fallback:
+        notes = (['%s briefly rate-limited, retrying' % ', '.join(waiting)] if waiting else []) + fallback
+        return 'warn', 'running, but ' + '; '.join(notes)
     return 'ok', 'all %d accounts scanning' % len(snap.get('accounts') or [])
 
 
