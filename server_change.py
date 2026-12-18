@@ -402,7 +402,7 @@ def house_bots(api, gid, me):
             bid = (r.get('tags') or {}).get('bot_id')
             if bid:
                 print('  bot role: %s' % r.get('name'))
-                if re.search(r'whisk3?y|odds', r.get('name') or '', re.I):
+                if re.search(r'intelligence', r.get('name') or '', re.I):   # the Cloudflare workers' bot
                     bots.setdefault(bid, r.get('name'))
     except RuntimeError:
         pass
