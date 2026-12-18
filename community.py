@@ -43,17 +43,17 @@ import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
-from health import norm_channel
+from health import find_section, norm_channel
 
 CT = ZoneInfo('America/Chicago')
 STATE_FILE = 'community-state.json'
 STATE_RE = re.compile(r'state (\d+)')
 VIEW, SEND, EMBED, HISTORY, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 16, 1 << 6
-START_HERE, COMMUNITY_SECTION = '━━ 📌 START HERE ━━', '━━ 💬 COMMUNITY ━━'
-ASK = ('ask-whisk3y', '❓┃ask-whisk3y', COMMUNITY_SECTION,
+START_HERE, COMMUNITY_SECTION = 'START HERE', 'COMMUNITY'   # no emojis in names (owner, 2026-12-18)
+ASK = ('ask-whisk3y', 'ask-whisk3y', COMMUNITY_SECTION,
        '❓ Ask Whisk3y anything about this server: what a channel does, how picks and paper trades work, what a term means. '
        '👀 Type "follow NVDA", "follow Steelers" or "follow $PEPE" to get a DM when it shows up in an alert. Not financial advice.')
-SUPPORT = ('support', '🎫┃support', START_HERE,
+SUPPORT = ('support', 'support', START_HERE,
            '🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.')
 SUPPORT_INTRO = ('🎫 **Need help?** Write your question or report in this channel. I\'ll open a **private ticket** right away that only '
                  'you and the owner can see, and move your message there. (Your message disappears from here; that\'s normal.)')
@@ -62,7 +62,7 @@ RECRUIT = [(3, '🥉 Recruiter', 0xCD8A4E), (10, '🥈 Ambassador', 0xC9D1D9), (
 XP_GAP = 60                                          # seconds: at most one XP per member per minute
 ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
 WATCH_MAX, DM_MAX = 20, 30
-LEARN = ('learn', '📚┃learn', START_HERE,
+LEARN = ('learn', 'learn', START_HERE,
          '📚 One short lesson a week for beginners: prediction markets, reading our picks, paper trading, meme coins. Ask follow-ups in #❓┃ask-whisk3y.')
 LESSONS = [
     ('What is Kalshi?', 'Kalshi is a legal US market where you buy **YES** or **NO** on real events ("Will the Lions win by 3+?"). '
@@ -100,7 +100,7 @@ LESSONS = [
 ]
 TARGET = '🎯'
 LEAGUE_WINDOW = {'kalshi-picks': 60, 'graduates': 10}          # minutes after posting that 🎯 still counts
-LEAGUE = ('league', '🏁┃league', COMMUNITY_SECTION,
+LEAGUE = ('league', 'league', COMMUNITY_SECTION,
           '🏁 Paper league: tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes) to follow it with $10 '
           'paper. Leaderboard below, updated automatically. Not real money, not advice.')
 LEADER_ROLE = ('🏁 League Leader', 0x3BA55C)
@@ -273,7 +273,7 @@ class Community:
         c = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == key), None)
         if c:
             return c
-        cat = next((x for x in chans if x.get('type') == 4 and x['name'] == section), None)
+        cat = find_section(chans, section)
         ow = [{'id': self.me, 'type': 1, 'allow': str(VIEW | SEND | EMBED | HISTORY | REACT), 'deny': '0'}]
         if read_only:
             ow.insert(0, {'id': self.gid, 'type': 0, 'allow': str(VIEW | HISTORY | REACT), 'deny': str(SEND)})
@@ -739,7 +739,7 @@ class Community:
 
     def levels(self):
         chans = self.main('GET', '/guilds/%s/channels' % self.gid) or []
-        sec = next((c for c in chans if c.get('type') == 4 and c['name'] == COMMUNITY_SECTION), None)
+        sec = find_section(chans, COMMUNITY_SECTION)
         if not sec:
             return
         general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) in ('general', 'general-chat')), None)
