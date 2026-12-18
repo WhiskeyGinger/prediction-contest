@@ -20,6 +20,9 @@ ACTION=access    CHANNELS="kalshi, kalshi-picks"  TEXT="read-only" (or "chat")  
                  react, no typing; chat = view, read, type, attach, react and write in threads (tickets). Only the @everyone
                  overwrite changes; a channel with its own lock (deny View) inside a section stays private.
 ACTION=description  TEXT="..."   set the server description (Discovery / invite card). Needs the bot's Manage Server.
+ACTION=bot-access  CHANNELS="live intelligence"  let the bot itself post in those channels or sections (a section covers
+                 its channels): View, Send, Embed Links, Attach Files, Read History, Manage Webhooks and Pin Messages, only the
+                 ones the bot already has server-wide. For channels where members are read-only, so the bot was blocked too.
 ACTION=plain-names  take the emojis (and the ┃ ━━ ・ decoration around them) out of every channel and category name
                  (owner, 2026-12-18: emojis make it hard to see what a channel or section is). '🏆┃pick’em-contest' ->
                  'pick’em-contest', '━━ 📌 START HERE ━━' -> 'START HERE'. IDs, history, webhooks and permissions are kept;
@@ -293,6 +296,78 @@ def description(api, gid, text, mode):
     return 0
 
 
+# ── The bot's own access (2026-12-18: #breaking-news and #narrative-alerts got 403: members' read-only rule blocked the bot) ─
+BOT_WANT = (1 << 10) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 16) | (1 << 29) | (1 << 51)
+ADMIN_BIT = 1 << 3
+
+
+def bot_server_perms(api, gid, bot_id):
+    """The bot's server-wide permissions (@everyone plus its roles); every bit when it has Administrator."""
+    roles = {r['id']: int(r.get('permissions', 0)) for r in api('GET', '/guilds/%s/roles' % gid)}
+    have = roles.get(gid, 0)
+    for rid in api('GET', '/guilds/%s/members/%s' % (gid, bot_id)).get('roles') or []:
+        have |= roles.get(rid, 0)
+    return (1 << 53) - 1 if have & ADMIN_BIT else have
+
+
+def bot_access_plan(chans, names, bot_id, have):
+    """[(channel, new overwrites)] adding the bot's own allow on each named channel (a section: it and its channels)."""
+    if not names:
+        raise ValueError('name at least one channel or section')
+    want = BOT_WANT & have
+    targets = []
+    for n in names:
+        key = norm_channel(n)
+        found = [c for c in chans if c.get('type') in (0, 4, 5, 15) and norm_channel(c['name']) == key]
+        if len(found) != 1:
+            raise ValueError('"%s" matches %d channels or sections' % (n, len(found)))
+        targets.append(found[0])
+        if found[0].get('type') == 4:
+            targets += [c for c in chans if c.get('parent_id') == found[0]['id'] and c.get('type') in (0, 5, 15)]
+    out, done = [], set()
+    for c in targets:
+        if c['id'] in done:
+            continue
+        done.add(c['id'])
+        ows = c.get('permission_overwrites') or []
+        cur = next((o for o in ows if o.get('id') == bot_id), None)
+        allow, deny = (int(cur['allow']), int(cur['deny'])) if cur else (0, 0)
+        new_allow, new_deny = allow | want, deny & ~want
+        if (new_allow, new_deny) == (allow, deny):
+            continue
+        out.append((c, [o for o in ows if o.get('id') != bot_id] +
+                    [{'id': bot_id, 'type': 1, 'allow': str(new_allow), 'deny': str(new_deny)}]))
+    return out
+
+
+def bot_access(api, gid, chans, names, mode):
+    bot_id = api('GET', '/users/@me')['id']
+    have = bot_server_perms(api, gid, bot_id)
+    missing = [n for b, n in ((1 << 29, 'Manage Webhooks'), (1 << 51, 'Pin Messages'), (1 << 11, 'Send Messages')) if not have & b]
+    try:
+        steps = bot_access_plan(chans, names, bot_id, have)
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    if missing:
+        print('Note: the bot lacks %s server-wide, so it cannot be given that here.' % ', '.join(missing))
+    print('Plan:' if steps else 'Nothing to change: the bot can already post there.')
+    for c, _ in steps:
+        print('  bot can post in %s%s' % ('' if c.get('type') == 4 else '#', c['name']))
+    if not steps or mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.' if steps else '')
+        return 0
+    failed = 0
+    for c, ow in steps:
+        try:
+            api('PATCH', '/channels/%s' % c['id'], {'permission_overwrites': ow})
+            print('Done: %s' % c['name'])
+        except RuntimeError as e:
+            failed += 1
+            print('Could not change %s: %s' % (c['name'], str(e)[:120]))
+    return 1 if failed else 0
+
+
 # ── No emojis in names (owner, 2026-12-18) ─────────────────────────────────────────────────────────────────────────────
 KINDS = {0: 'text', 2: 'voice', 4: 'category', 5: 'announcement', 13: 'stage', 15: 'forum', 16: 'media'}
 
@@ -378,6 +453,8 @@ def main(env=os.environ, api=None):
         return plain_names(api, chans, mode)
     if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
         return blueprint(api, gid, chans, mode)
+    if action == 'bot-access':                         # the bot's own posting access
+        return bot_access(api, gid, chans, names, mode)
     if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections
         return access(api, gid, chans, names, env.get('TEXT', ''), mode)
     if action == 'description':                        # 📝 server description

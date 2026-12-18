@@ -198,3 +198,28 @@ class PlainNames(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             S.plain_names(lambda *a: calls.append(a), self.CHANS, 'plan')
         self.assertEqual(calls, [])
+
+
+class BotAccess(unittest.TestCase):
+    CHANS = [{'id': 'cat', 'name': 'LIVE INTELLIGENCE', 'type': 4, 'permission_overwrites': []},
+             {'id': 'n', 'name': 'breaking-news', 'type': 0, 'parent_id': 'cat',
+              'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(1 << 11)},
+                                        {'id': 'bot', 'type': 1, 'allow': '0', 'deny': str(1 << 29)}]},
+             {'id': 'x', 'name': 'x-feed', 'type': 0, 'parent_id': 'cat', 'permission_overwrites': []},
+             {'id': 'o', 'name': 'general', 'type': 0, 'parent_id': 'other', 'permission_overwrites': []}]
+
+    def test_section_covers_its_channels_and_keeps_members_rule(self):
+        have = S.BOT_WANT & ~(1 << 51)          # no Pin Messages server-wide: not granted
+        steps = S.bot_access_plan(self.CHANS, ['live intelligence'], 'bot', have)
+        self.assertEqual([c['id'] for c, _ in steps], ['cat', 'n', 'x'])
+        ow = {c['id']: o for c, o in steps}
+        news = {o['id']: o for o in ow['n']}
+        self.assertEqual(news['g']['deny'], str(1 << 11))                  # members stay read-only
+        self.assertEqual(int(news['bot']['allow']), have)
+        self.assertEqual(int(news['bot']['deny']), 0)                      # old deny on Manage Webhooks lifted
+        self.assertFalse(int(news['bot']['allow']) & (1 << 51))
+
+    def test_nothing_when_already_allowed(self):
+        chans = [{'id': 'x', 'name': 'x-feed', 'type': 0, 'permission_overwrites':
+                  [{'id': 'bot', 'type': 1, 'allow': str(S.BOT_WANT), 'deny': '0'}]}]
+        self.assertEqual(S.bot_access_plan(chans, ['x-feed'], 'bot', S.BOT_WANT), [])
