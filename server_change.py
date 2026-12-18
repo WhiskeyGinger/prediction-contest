@@ -397,6 +397,15 @@ def house_bots(api, gid, me):
         hooks = api('GET', '/guilds/%s/webhooks' % gid) or []
     except RuntimeError:
         hooks = []
+    try:   # every bot has its own managed role: tags.bot_id. House bots are named Whisk3y / Odds & Ends.
+        for r in api('GET', '/guilds/%s/roles' % gid) or []:
+            bid = (r.get('tags') or {}).get('bot_id')
+            if bid:
+                print('  bot role: %s' % r.get('name'))
+                if re.search(r'whisk3?y|odds', r.get('name') or '', re.I):
+                    bots.setdefault(bid, r.get('name'))
+    except RuntimeError:
+        pass
     for h in hooks:
         u, name = h.get('user') or {}, (h.get('name') or '')
         if u.get('bot') and u.get('id') and (name.startswith('Odds & Ends') or name.upper().startswith('WHISK3Y')):
