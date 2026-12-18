@@ -162,6 +162,18 @@ class Lab(unittest.TestCase):
         self.assertIn(('rename', 'x1', '🪤-elon-watch', 'elon-watch'), steps)
         self.assertFalse(any(s[1] == 'x3' for s in steps if len(s) > 1))
 
+    def test_blueprint_private_channels_stay_put(self):
+        kalshi_intel = '1581329289901637685'
+        cs = chans() + [{'id': kalshi_intel, 'name': 'KALSHI INTELLIGENCE', 'type': 4, 'position': 9,
+                         'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)}]},
+                        dict(self.priv('k1', 'kalshi-alerts'), parent_id=kalshi_intel),
+                        self.priv('x1', 'elon-watch')]
+        lay = L.full_layout(cs, 'g')
+        placed = [cid for _, _, chs in lay for cid, _ in chs]
+        self.assertNotIn('k1', placed)          # the owner's Blueprint place wins
+        self.assertIn('x1', placed)             # other private channels still go to TEST LAB
+        self.assertFalse(any(len(s) > 1 and s[1] == 'k1' for s in L.plan(cs, lay)))
+
     def test_sections_by_name(self):
         cs = chans() + [self.priv('a', 'my-teams'), self.priv('b', 'bump'), self.priv('c', 'error-log'),
                         self.priv('d', 'bot-dry-run'), self.priv('e', 'meme-radar')]
