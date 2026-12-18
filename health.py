@@ -115,14 +115,17 @@ EXPECTED_CHANNELS = ['kalshi-picks', 'paper-trades', 'whale-buys', 'insider-buys
                      'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard',
                      # other public channels a scanner or the Whisk3y bot feeds (added 2026-12-08; trimmed 2026-12-13 to the
                      # server snapshot: daily-summary, sharp-bettors, smart-trades and call-check are private now, pump-feed is gone)
-                     'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'support', 'learn', 'ask-whisk3y', 'league']   # private ones are invisible to the bot
+                     'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'support', 'learn', 'ask-whisk3y', 'league',
+                     # 🏆 Performance Center (added 2026-12-15): performance.py posts there itself, through the bot
+                     'daily-recap', 'weekly-performance']   # private ones are invisible to the bot
 P = {'VIEW': 1 << 10, 'SEND': 1 << 11, 'EMBED': 1 << 14, 'ATTACH': 1 << 15, 'HISTORY': 1 << 16, 'POLLS': 1 << 49, 'ADMIN': 1 << 3,
      'THREADS': 1 << 35, 'SEND_THREADS': 1 << 38}
 BOT_NEEDS = {'VIEW', 'SEND', 'EMBED', 'ATTACH', 'HISTORY'}
 # Pick'em polls are posted by the bot; crunch-time alerts come through a webhook and the bot only opens a thread under
 # them (game-final updates), so there it needs thread permissions, not Send Messages.
 BOT_CHANNELS = {"pick'em-contest": BOT_NEEDS | {'POLLS'}, 'crunch-time': {'VIEW', 'HISTORY', 'THREADS', 'SEND_THREADS'},
-                'dashboard': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}}
+                'dashboard': {'VIEW', 'SEND', 'EMBED', 'HISTORY'},
+                'daily-recap': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}, 'weekly-performance': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}}
 
 TOKEN_WARN_DAYS = 14
 CREDITS_WARN, CREDITS_BAD = 4000, 2000
