@@ -2,7 +2,7 @@
 
 Runs right after the hourly health check (health.yml). Posts through the bot (DISCORD_BOT_TOKEN, already set) into the
 channel whose name contains "dashboard", and edits the same messages every hour, so the channel always shows:
-  1. 🩺 status: all scanners running, or how many are catching up (public wording, no internals);
+  1. 🩺 status: all scanners running, or how many are catching up, plus 🟢/🟡 per public scanner (no internals);
   2. 📈 Kalshi picks: record and win % of every pick since RECORD_SINCE (all pick types) + the latest picks;
   3. 🐋 whale buys: the biggest $5K+ Kalshi buys in the last few hours;
   4. 💼 smart money: insider-buy and Congress-trade track records (1 week / 30 / 90 days vs the S&P 500);
@@ -54,8 +54,11 @@ def status_embed(hstate, now):
     else:
         line = '🟢 **All scanners running.**'
     when = stamp(checked).astimezone(health.CENTRAL).strftime('%-I:%M %p') if checked else '—'
+    # One line per public scanner (added 2026-12-17). The starter is plumbing, not a scanner members know.
+    each = '' if not checked else '\n\n' + '\n'.join(
+        '%s %s' % ('🟡' if c[0] in bad else '🟢', c[0].split(' ', 1)[-1]) for c in public if not c[0].startswith('⏱️'))
     return {'title': '📊 Odds & Ends · Live dashboard', 'color': GOLD,
-            'description': '%s\n\nEverything on this page updates itself every hour. Last update: **%s Central**.' % (line, when),
+            'description': '%s%s\n\nEverything on this page updates itself every hour. Last update: **%s Central**.' % (line, each, when),
             'footer': {'text': USERNAME_NOTE}}
 
 

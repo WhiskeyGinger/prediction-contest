@@ -156,3 +156,45 @@ class AccessAndDescription(unittest.TestCase):
         self.assertEqual(S.description(api, 'G', 'x' * 121, 'apply'), 1)
         S.description(api, 'G', 'New text', 'apply')
         self.assertEqual(calls[-1], ('PATCH', '/guilds/G', {'description': 'New text'}))
+
+
+class PlainNames(unittest.TestCase):
+    """Owner, 2026-12-18: no emojis in channel or category names."""
+    CHANS = [
+        {'id': 'c1', 'name': '━━ 📌 START HERE ━━', 'type': 4, 'position': 0},
+        {'id': 'c2', 'name': '💎 PREMIUM INTELLIGENCE', 'type': 4, 'position': 1},
+        {'id': 't1', 'name': '👋┃welcome', 'type': 0, 'parent_id': 'c1', 'position': 0},
+        {'id': 't2', 'name': '🏆┃pick’em-contest', 'type': 0, 'parent_id': 'c1', 'position': 1},
+        {'id': 't3', 'name': 'ultimate-meme', 'type': 0, 'parent_id': 'c2', 'position': 0},
+        {'id': 't4', 'name': '🛠️・scanner-health', 'type': 0, 'parent_id': 'c2', 'position': 1},
+        {'id': 't5', 'name': '🧪', 'type': 0, 'parent_id': 'c2', 'position': 2},
+        {'id': 't6', 'name': '🎓┃ultimate-meme', 'type': 0, 'parent_id': 'c2', 'position': 3},   # would clash with t3
+        {'id': 'v1', 'name': '🔊 Game Night', 'type': 2, 'parent_id': 'c1', 'position': 0},
+    ]
+
+    def test_plan(self):
+        steps, skipped = S.plain_names_plan(self.CHANS)
+        self.assertEqual([(cid, new) for cid, _, new, _ in steps],
+                         [('c1', 'START HERE'), ('c2', 'PREMIUM INTELLIGENCE'), ('t1', 'welcome'), ('v1', 'Game Night'),
+                          ('t2', 'pick’em-contest'), ('t4', 'scanner-health')])
+        self.assertEqual([n for n, _ in skipped], ['🧪', '🎓┃ultimate-meme'])
+
+    def test_apply_renames_by_id_and_keeps_going_after_an_error(self):
+        calls = []
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path == '/channels/t2': raise RuntimeError('Discord 403 on PATCH /channels/t2')
+            return {}
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(S.plain_names(api, self.CHANS, 'apply', sleep=lambda s: None), 1)
+        self.assertEqual(len(calls), 6)
+        self.assertIn(('PATCH', '/channels/c1', {'name': 'START HERE'}), calls)
+        self.assertTrue(all(set(b) == {'name'} for _, _, b in calls))   # only names change
+
+    def test_plan_mode_changes_nothing(self):
+        calls = []
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            S.plain_names(lambda *a: calls.append(a), self.CHANS, 'plan')
+        self.assertEqual(calls, [])

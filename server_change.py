@@ -20,6 +20,10 @@ ACTION=access    CHANNELS="kalshi, kalshi-picks"  TEXT="read-only" (or "chat")  
                  react, no typing; chat = view, read, type, attach, react and write in threads (tickets). Only the @everyone
                  overwrite changes; a channel with its own lock (deny View) inside a section stays private.
 ACTION=description  TEXT="..."   set the server description (Discovery / invite card). Needs the bot's Manage Server.
+ACTION=plain-names  take the emojis (and the ┃ ━━ ・ decoration around them) out of every channel and category name
+                 (owner, 2026-12-18: emojis make it hard to see what a channel or section is). '🏆┃pick’em-contest' ->
+                 'pick’em-contest', '━━ 📌 START HERE ━━' -> 'START HERE'. IDs, history, webhooks and permissions are kept;
+                 a name that would be empty, or the same as another channel's in that section, is left alone. No CHANNELS.
 mode=plan (default) prints what would change; mode=apply does it. Names are matched without their emoji prefix
 ('weather-v3' matches '🌡️-weather-v3'), and a name also matches a longer one that starts with it plus '-'
 ('weather-v2' matches '🌡️-weather-v2-the-old-weather-rules…'). A name that matches 0 or 2+ channels stops the run before
@@ -31,7 +35,7 @@ import re
 import sys
 import time
 
-from health import norm_channel
+from health import norm_channel, plain_name
 from layout import Discord
 
 CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap', 'kalshi-picks', 'whale-buys', 'paper-trades',
@@ -82,7 +86,7 @@ BLUEPRINT_MOVES = [
     ('1581331567156924518', 'weekly-performance', None, False),           # was #kalshi-performance
     ('1581331570860761261', 'system-status', None, False),                # was #scanner-status (public feed health)
     ('1581334075837517985', 'daily-recap', CAT_PERFORMANCE, True),       # was #kalshi-discussion (never posted)
-    ('1575721873210343495', '💬┃general', None, False),                  # was #general-chat
+    ('1575721873210343495', 'general', None, False),                     # was #general-chat (no emoji since 2026-12-18)
     ('1581334073018683414', 'trade-discussion', None, False),            # was #crypto-discussion
     ('1579639445295075349', None, CAT_COMMUNITY, False),                 # 🎫┃support joins COMMUNITY
     ('1580587849584222308', None, CAT_CRYPTO, False),                    # #pump-calls (bot feed) leaves COMMUNITY
@@ -289,6 +293,58 @@ def description(api, gid, text, mode):
     return 0
 
 
+# ── No emojis in names (owner, 2026-12-18) ─────────────────────────────────────────────────────────────────────────────
+KINDS = {0: 'text', 2: 'voice', 4: 'category', 5: 'announcement', 13: 'stage', 15: 'forum', 16: 'media'}
+
+
+def plain_names_plan(chans):
+    """([(id, old, new, kind)], [(name, reason)]): every channel/category whose name has emojis, categories first."""
+    steps, skipped = [], []
+    rows = sorted((c for c in chans if c.get('type') in KINDS), key=lambda c: (c.get('type') != 4, c.get('position', 0)))
+    final = {c['id']: c['name'] for c in rows}
+    for c in rows:
+        kind = c['type']
+        new = plain_name(c['name'], 0 if kind in (0, 5, 15, 16) else kind)
+        if new == c['name']:
+            continue
+        if not new:
+            skipped.append((c['name'], 'nothing left without the emojis'))
+            continue
+        twin = next((x for x in rows if x['id'] != c['id'] and x.get('type') == kind and x.get('parent_id') == c.get('parent_id')
+                     and final[x['id']].lower() == new.lower()), None)
+        if twin:
+            skipped.append((c['name'], 'would have the same name as %s in that section' % final[twin['id']]))
+            continue
+        final[c['id']] = new
+        steps.append((c['id'], c['name'], new, KINDS[kind]))
+    return steps, skipped
+
+
+def plain_names(api, chans, mode, sleep=time.sleep):
+    steps, skipped = plain_names_plan(chans)
+    print('Plan:' if steps else 'Nothing to rename: no channel or category name has an emoji.')
+    for _, old, new, kind in steps:
+        print('  %-12s %s  ->  %s' % (kind, old, new))
+    for name, why in skipped:
+        print('  left alone   %s (%s)' % (name, why))
+    if not steps:
+        return 0
+    if mode != 'apply':
+        print('\n%d to rename. Plan only. Run again with mode = apply to do it.' % len(steps))
+        return 0
+    failed = []
+    for cid, old, new, kind in steps:
+        try:
+            api('PATCH', '/channels/%s' % cid, {'name': new})
+            print('Done: %s -> %s' % (old, new))
+        except RuntimeError as e:
+            failed.append(old)
+            print('Could not rename %s: %s' % (old, str(e)[:120]))
+        sleep(0.6)
+    print('\n%d renamed, %d failed.' % (len(steps) - len(failed), len(failed)))
+    return 1 if failed else 0
+
+
 def main(env=os.environ, api=None):
     token = env.get('DISCORD_BOT_TOKEN', '')
     mode = (env.get('MODE') or 'plan').lower()
@@ -318,6 +374,8 @@ def main(env=os.environ, api=None):
     if action == 'lab-pins':                           # 📌 strategy cards pinned in the 🧪 TEST LAB channels (lab_pins.py)
         import lab_pins
         return lab_pins.run(api, gid, chans, mode)
+    if action == 'plain-names':                        # no emojis in channel or category names
+        return plain_names(api, chans, mode)
     if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
         return blueprint(api, gid, chans, mode)
     if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections

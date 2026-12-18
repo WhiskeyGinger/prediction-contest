@@ -30,6 +30,8 @@
   * 🗳️ Weekly poll (Mondays from 10 AM Central) → #💡┃suggestions: "What should Odds & Ends build next?"; last week's
     result goes to the owner in 🥃┃whisk3y.
 
+  * 🛡️ Guard (guard.py, every 2 min): anti-nuke, raid lockdown, 🌱 new-account gate, 🚩 alt flags, 👋 welcome DMs.
+
 State (XP, member list, last audit entry) is a JSON file attached to one message in the private #mod-log; its id is in
 #mod-log's topic. Nothing members write is printed in this public repo's log.
 """
@@ -41,17 +43,17 @@ import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
-from health import norm_channel
+from health import find_section, norm_channel
 
 CT = ZoneInfo('America/Chicago')
 STATE_FILE = 'community-state.json'
 STATE_RE = re.compile(r'state (\d+)')
 VIEW, SEND, EMBED, HISTORY, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 16, 1 << 6
-START_HERE, COMMUNITY_SECTION = '━━ 📌 START HERE ━━', '━━ 💬 COMMUNITY ━━'
-ASK = ('ask-whisk3y', '❓┃ask-whisk3y', COMMUNITY_SECTION,
+START_HERE, COMMUNITY_SECTION = 'START HERE', 'COMMUNITY'   # no emojis in names (owner, 2026-12-18)
+ASK = ('ask-whisk3y', 'ask-whisk3y', COMMUNITY_SECTION,
        '❓ Ask Whisk3y anything about this server: what a channel does, how picks and paper trades work, what a term means. '
        '👀 Type "follow NVDA", "follow Steelers" or "follow $PEPE" to get a DM when it shows up in an alert. Not financial advice.')
-SUPPORT = ('support', '🎫┃support', START_HERE,
+SUPPORT = ('support', 'support', START_HERE,
            '🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.')
 SUPPORT_INTRO = ('🎫 **Need help?** Write your question or report in this channel. I\'ll open a **private ticket** right away that only '
                  'you and the owner can see, and move your message there. (Your message disappears from here; that\'s normal.)')
@@ -60,7 +62,7 @@ RECRUIT = [(3, '🥉 Recruiter', 0xCD8A4E), (10, '🥈 Ambassador', 0xC9D1D9), (
 XP_GAP = 60                                          # seconds: at most one XP per member per minute
 ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
 WATCH_MAX, DM_MAX = 20, 30
-LEARN = ('learn', '📚┃learn', START_HERE,
+LEARN = ('learn', 'learn', START_HERE,
          '📚 One short lesson a week for beginners: prediction markets, reading our picks, paper trading, meme coins. Ask follow-ups in #❓┃ask-whisk3y.')
 LESSONS = [
     ('What is Kalshi?', 'Kalshi is a legal US market where you buy **YES** or **NO** on real events ("Will the Lions win by 3+?"). '
@@ -98,7 +100,7 @@ LESSONS = [
 ]
 TARGET = '🎯'
 LEAGUE_WINDOW = {'kalshi-picks': 60, 'graduates': 10}          # minutes after posting that 🎯 still counts
-LEAGUE = ('league', '🏁┃league', COMMUNITY_SECTION,
+LEAGUE = ('league', 'league', COMMUNITY_SECTION,
           '🏁 Paper league: tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes) to follow it with $10 '
           'paper. Leaderboard below, updated automatically. Not real money, not advice.')
 LEADER_ROLE = ('🏁 League Leader', 0x3BA55C)
@@ -247,6 +249,8 @@ class Community:
         self.done = set()                                # message ids handled in this run
         self.members_ok = True
         self.last_slow = 0
+        import guard
+        self.guard = guard.Guard(self, env)
 
     # --- setup ------------------------------------------------------------------------------------------------------
     def setup(self, chans, whisk_ch):
@@ -269,7 +273,7 @@ class Community:
         c = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == key), None)
         if c:
             return c
-        cat = next((x for x in chans if x.get('type') == 4 and x['name'] == section), None)
+        cat = find_section(chans, section)
         ow = [{'id': self.me, 'type': 1, 'allow': str(VIEW | SEND | EMBED | HISTORY | REACT), 'deny': '0'}]
         if read_only:
             ow.insert(0, {'id': self.gid, 'type': 0, 'allow': str(VIEW | HISTORY | REACT), 'deny': str(SEND)})
@@ -384,7 +388,7 @@ class Community:
             if not q:
                 continue
             ref = {'message_id': m['id'], 'fail_if_not_exists': False}
-            w = self.watch_command(a.get('id'), q) or self.league_command(a.get('id'), q)
+            w = self.guard.command(a.get('id'), q) or self.watch_command(a.get('id'), q) or self.league_command(a.get('id'), q)
             if w:
                 self.reply(m, w, ref)
                 continue
@@ -649,11 +653,11 @@ class Community:
         self.last_slow = self.clock()
         before = json.dumps(self.state, sort_keys=True)
         for job in (self.audit, self.invites, self.members, self.levels, self.poll, self.weekly_card, self.watch_scan,
-                    self.league_scan, self.league_board, self.lesson):
+                    self.league_scan, self.league_board, self.lesson, self.guard.tick):
             try:
                 job()
             except RuntimeError as e:
-                self.log('%s skipped: %s' % (job.__name__, str(e)[:120]))
+                self.log('%s skipped: %s' % (getattr(job, '__name__', 'job'), str(e)[:120]))
         if json.dumps(self.state, sort_keys=True) != before:
             self.save_state()
 
@@ -667,6 +671,10 @@ class Community:
         if last is None:
             return                                           # first run: start from now
         users = {u['id']: u.get('global_name') or u.get('username') for u in log.get('users') or []}
+        try:
+            self.guard.on_audit([e for e in entries if int(e['id']) > int(last)], users)
+        except RuntimeError as e:
+            self.log('guard audit skipped: %s' % str(e)[:100])
         hooks = {h['id']: h.get('name') for h in log.get('webhooks') or []}
         names = {c['id']: c.get('name') for c in self.main('GET', '/guilds/%s/channels' % self.gid) or []}
         lines = []
@@ -709,6 +717,12 @@ class Community:
         if old is None:
             return
         lines = []
+        joined = [m for m in ms if m.get('user') and m['user']['id'] not in old and not m['user'].get('bot')]
+        try:
+            extra = self.guard.on_joins(joined, now_ms, lambda uid: account_days(uid, now_ms))
+        except RuntimeError as e:
+            extra = []
+            self.log('guard joins skipped: %s' % str(e)[:100])
         for uid, (name, bot) in current.items():
             if uid not in old and not bot:
                 days = account_days(uid, now_ms)
@@ -718,13 +732,14 @@ class Community:
             if uid not in current:
                 lines.append('📤 **%s** left' % name)
         count = sum(1 for v in current.values() if not v[1])
+        lines += extra
         if lines:
             lines.append('👥 %d members now' % count)
         self.say_modlog(lines)
 
     def levels(self):
         chans = self.main('GET', '/guilds/%s/channels' % self.gid) or []
-        sec = next((c for c in chans if c.get('type') == 4 and c['name'] == COMMUNITY_SECTION), None)
+        sec = find_section(chans, COMMUNITY_SECTION)
         if not sec:
             return
         general = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) in ('general', 'general-chat')), None)
