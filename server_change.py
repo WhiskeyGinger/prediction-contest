@@ -52,6 +52,8 @@ TEXT, VOICE, FORUM = 0, 2, 15
 
 
 def matches(chans, key):
+    if key.strip().isdigit():                          # a channel ID picks one of two same-named channels
+        return [c for c in chans if c['id'] == key.strip()]
     key = norm_channel(key)
     exact = [c for c in chans if c.get('type') in (TEXT, VOICE, FORUM) and norm_channel(c['name']) == key]
     return exact or [c for c in chans if c.get('type') in (TEXT, VOICE, FORUM) and norm_channel(c['name']).startswith(key + '-')]
@@ -73,7 +75,9 @@ def plan(chans, action, names, new_name='', text=''):
         if not m:
             raise ValueError('no channel matches %r' % n)
         if len(m) > 1:
-            raise ValueError('%r matches %d channels (%s); use the full name' % (n, len(m), ', '.join(c['name'] for c in m)))
+            secs = {c['id']: c['name'] for c in chans if c.get('type') == 4}
+            raise ValueError('%r matches %d channels (%s); use the channel ID' % (
+                n, len(m), ', '.join('%s in %s, ID %s' % (c['name'], secs.get(c.get('parent_id'), 'no section'), c['id']) for c in m)))
         c = m[0]
         if action == 'delete' and norm_channel(c['name']) in CORE:
             raise ValueError('#%s is a core channel and is never deleted by this workflow' % c['name'])
