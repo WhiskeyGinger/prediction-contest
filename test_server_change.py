@@ -235,3 +235,15 @@ class PublicDefaults(unittest.TestCase):
                   'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': str(1 << 10), 'deny': '0'}]},
                  {'id': 'd', 'name': 'staff', 'type': 0, 'permission_overwrites': hide}]
         self.assertEqual(S.public_defaults(chans, 'g', ['a', 'b', 'c', 'd', 'gone']), (['a', 'c'], ['mod-log', 'staff', 'gone']))
+
+
+class DropJoinOption(unittest.TestCase):
+    def test_removes_only_options_giving_the_role(self):
+        board = {'prompts': [{'id': 'p', 'title': 'What are you here for?', 'options': [
+            {'id': 'o1', 'title': 'Meme alerts', 'role_ids': ['r1'], 'channel_ids': ['c'], 'emoji': {'name': '🐸'}},
+            {'id': 'o2', 'title': 'Major volume spikes', 'role_ids': ['r2'], 'channel_ids': ['v'], 'emoji': {'name': '🔥'}}]}]}
+        roles = [{'id': 'r1', 'name': 'Meme Alerts'}, {'id': 'r2', 'name': 'Major Spikes'}]
+        body, msg = S.drop_join_option(board, roles, 'Major Spikes')
+        self.assertEqual([o['id'] for o in body['prompts'][0]['options']], ['o1'])
+        self.assertIn('Major volume spikes', msg)
+        self.assertIsNone(S.drop_join_option({'prompts': body['prompts']}, roles, 'Major Spikes')[0])
