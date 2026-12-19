@@ -389,12 +389,43 @@ def bot_access_plan(chans, names, bot_id, have):
     return out
 
 
+def house_bots(api, gid, me):
+    """{bot id: name} for every bot that made one of the server's own house-style webhooks ('Odds & Ends · …' or
+    'WHISK3Y …'), plus this bot. The Cloudflare workers post with their own bot token, which can be a different bot."""
+    bots = {me['id']: me.get('username') or 'this bot'}
+    try:
+        hooks = api('GET', '/guilds/%s/webhooks' % gid) or []
+    except RuntimeError:
+        hooks = []
+    try:   # every bot has its own managed role: tags.bot_id. House bots are named Whisk3y / Odds & Ends.
+        for r in api('GET', '/guilds/%s/roles' % gid) or []:
+            bid = (r.get('tags') or {}).get('bot_id')
+            if bid:
+                print('  bot role: %s' % r.get('name'))
+                if re.search(r'intelligence', r.get('name') or '', re.I):   # the Cloudflare workers' bot
+                    bots.setdefault(bid, r.get('name'))
+    except RuntimeError:
+        pass
+    for h in hooks:
+        u, name = h.get('user') or {}, (h.get('name') or '')
+        if u.get('bot') and u.get('id') and (name.startswith('Odds & Ends') or name.upper().startswith('WHISK3Y')):
+            bots.setdefault(u['id'], u.get('username') or u['id'])
+    return bots
+
+
 def bot_access(api, gid, chans, names, mode):
-    bot_id = api('GET', '/users/@me')['id']
-    have = bot_server_perms(api, gid, bot_id)
+    me = api('GET', '/users/@me')
+    bots = house_bots(api, gid, me)
+    print('Bots: %s' % ', '.join(sorted(bots.values())))
+    have = bot_server_perms(api, gid, me['id'])
     missing = [n for b, n in ((1 << 29, 'Manage Webhooks'), (1 << 51, 'Pin Messages'), (1 << 11, 'Send Messages')) if not have & b]
     try:
-        steps = bot_access_plan(chans, names, bot_id, have)
+        steps = []
+        for bid in bots:   # each bot gets only what this bot itself may grant
+            done = {c['id']: ow for c, ow in steps}
+            view = [dict(c, permission_overwrites=done.get(c['id'], c.get('permission_overwrites'))) for c in chans]
+            for c, ow in bot_access_plan(view, names, bid, have):
+                steps = [(x, o) for x, o in steps if x['id'] != c['id']] + [(c, ow)]
     except ValueError as e:
         print('Stopped: %s. Nothing was changed.' % e)
         return 1

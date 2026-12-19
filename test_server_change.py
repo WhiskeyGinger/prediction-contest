@@ -258,3 +258,11 @@ class MoveAction(unittest.TestCase):
         chans = [{'id': 'lab', 'name': 'TEST LAB', 'type': 4, 'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(1 << 10)}]},
                  {'id': 'a', 'name': 'smart-trades', 'type': 0, 'parent_id': 'lab', 'permission_overwrites': []}]
         self.assertTrue(S.hidden_from_everyone(chans[1], chans, 'g'))
+class HouseBots(unittest.TestCase):
+    def test_worker_bots_from_house_webhooks_only(self):
+        def api(m, p, b=None):
+            return [{'name': 'Odds & Ends · Breaking News', 'user': {'id': 'w1', 'bot': True, 'username': 'Whisk3y'}},
+                    {'name': 'WHISK3Y Pump Calls', 'user': {'id': 'w1', 'bot': True, 'username': 'Whisk3y'}},
+                    {'name': 'Carl-bot logs', 'user': {'id': 'c1', 'bot': True, 'username': 'Carl-bot'}},
+                    {'name': 'Odds & Ends · X', 'user': {'id': 'u1', 'bot': False, 'username': 'owner'}}]
+        self.assertEqual(S.house_bots(api, 'g', {'id': 'me', 'username': 'Odds & Ends'}), {'me': 'Odds & Ends', 'w1': 'Whisk3y'})
