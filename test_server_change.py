@@ -223,3 +223,15 @@ class BotAccess(unittest.TestCase):
         chans = [{'id': 'x', 'name': 'x-feed', 'type': 0, 'permission_overwrites':
                   [{'id': 'bot', 'type': 1, 'allow': str(S.BOT_WANT), 'deny': '0'}]}]
         self.assertEqual(S.bot_access_plan(chans, ['x-feed'], 'bot', S.BOT_WANT), [])
+
+
+class PublicDefaults(unittest.TestCase):
+    def test_private_default_channels_are_dropped(self):
+        hide = [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(1 << 10)}]
+        chans = [{'id': 'cat', 'name': 'ADMIN', 'type': 4, 'permission_overwrites': hide},
+                 {'id': 'a', 'name': 'welcome', 'type': 0, 'permission_overwrites': []},
+                 {'id': 'b', 'name': 'mod-log', 'type': 0, 'parent_id': 'cat', 'permission_overwrites': []},
+                 {'id': 'c', 'name': 'rules', 'type': 0, 'parent_id': 'cat',
+                  'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': str(1 << 10), 'deny': '0'}]},
+                 {'id': 'd', 'name': 'staff', 'type': 0, 'permission_overwrites': hide}]
+        self.assertEqual(S.public_defaults(chans, 'g', ['a', 'b', 'c', 'd', 'gone']), (['a', 'c'], ['mod-log', 'staff', 'gone']))
