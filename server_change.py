@@ -469,7 +469,17 @@ def main(env=os.environ, api=None):
         return 1
     if action == 'join-option':
         board = api('GET', '/guilds/%s/onboarding' % gid)
-        body, msg = join_option(board, api('GET', '/guilds/%s/roles' % gid), steps[0][1], steps[0][2],
+        roles = api('GET', '/guilds/%s/roles' % gid)
+        want = env.get('ROLE', '').strip()
+        if want and not any(role_key(r['name']) == role_key(want) for r in roles):
+            # 2026-12-18: the role can be made here (mentionable, no permissions), so alert scanners can ping it.
+            print('Plan:\n  make the role "%s" (no permissions, mentionable)' % want)
+            if mode != 'apply':
+                print('\nPlan only. Run again with mode = apply to do it.')
+                return 0
+            roles = roles + [api('POST', '/guilds/%s/roles' % gid, {'name': want, 'permissions': '0', 'mentionable': True})]
+            print('Done: made the role "%s".' % want)
+        body, msg = join_option(board, roles, steps[0][1], steps[0][2],
                                 env.get('ROLE', ''), env.get('TEXT', ''), env.get('PROMPT') or 'What are you here for?')
         print('Plan:\n  %s' % msg)
         if body is None:
