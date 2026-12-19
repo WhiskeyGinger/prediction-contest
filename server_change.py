@@ -174,6 +174,20 @@ def split_emoji(title):
     return (head, rest.strip()) if rest and not re.search(r'[A-Za-z0-9]', head) else (None, title.strip())
 
 
+def public_defaults(chans, gid, ids):
+    """(ids @everyone can still see, names of the ones it can't). A channel's own @everyone overwrite wins; else its section's."""
+    by = {c['id']: c for c in chans}
+
+    def hidden(c):
+        ow = next((o for o in c.get('permission_overwrites') or [] if o.get('id') == gid), None)
+        if ow:
+            return bool(int(ow.get('deny', 0)) & VIEW_BIT) and not int(ow.get('allow', 0)) & VIEW_BIT
+        p = by.get(c.get('parent_id'))
+        return bool(p) and hidden(p)
+    keep = [i for i in ids if i in by and not hidden(by[i])]
+    return keep, [by[i]['name'] if i in by else i for i in ids if i not in keep]
+
+
 def join_option(onboarding, roles, channel, title, role_name, description='', prompt_title='What are you here for?', now=time.time):
     """(new onboarding body for PUT, message) or (None, why it's skipped/stopped). Pure: easy to test."""
     role = next((r for r in roles if role_key(r['name']) == role_key(role_name)), None)
@@ -481,6 +495,11 @@ def main(env=os.environ, api=None):
             print('Done: made the role "%s".' % want)
         body, msg = join_option(board, roles, steps[0][1], steps[0][2],
                                 env.get('ROLE', ''), env.get('TEXT', ''), env.get('PROMPT') or 'What are you here for?')
+        if body is not None:   # Discord refuses the whole menu if a default channel is now private (2026-12-18)
+            keep, dropped = public_defaults(chans, gid, body['default_channel_ids'])
+            body['default_channel_ids'] = keep
+            for c in dropped:
+                print('  (drops #%s from the join menu\'s default channels: members can no longer see it)' % c)
         print('Plan:\n  %s' % msg)
         if body is None:
             print('Nothing to change.')
