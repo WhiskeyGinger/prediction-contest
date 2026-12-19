@@ -23,6 +23,7 @@ ACTION=description  TEXT="..."   set the server description (Discovery / invite 
 ACTION=bot-access  CHANNELS="live intelligence"  let the bot itself post in those channels or sections (a section covers
                  its channels): View, Send, Embed Links, Attach Files, Read History, Manage Webhooks and Pin Messages, only the
                  ones the bot already has server-wide. For channels where members are read-only, so the bot was blocked too.
+ACTION=drop-join-option  ROLE="Major Spikes"  remove every join-menu option that gives ROLE (the role itself is kept).
 ACTION=plain-names  take the emojis (and the ┃ ━━ ・ decoration around them) out of every channel and category name
                  (owner, 2026-12-18: emojis make it hard to see what a channel or section is). '🏆┃pick’em-contest' ->
                  'pick’em-contest', '━━ 📌 START HERE ━━' -> 'START HERE'. IDs, history, webhooks and permissions are kept;
@@ -186,6 +187,30 @@ def public_defaults(chans, gid, ids):
         return bool(p) and hidden(p)
     keep = [i for i in ids if i in by and not hidden(by[i])]
     return keep, [by[i]['name'] if i in by else i for i in ids if i not in keep]
+
+
+def drop_join_option(onboarding, roles, role_name):
+    """(new onboarding body for PUT, message) or (None, why nothing changes). Pure."""
+    role = next((r for r in roles if role_key(r['name']) == role_key(role_name)), None)
+    if not role:
+        return None, 'no role named %r' % role_name
+    prompts = onboarding.get('prompts') or []
+    gone = [o.get('title') for p in prompts for o in p.get('options') or [] if role['id'] in (o.get('role_ids') or [])]
+    if not gone:
+        return None, 'no join-menu option gives %s' % role['name']
+
+    def put_option(o):
+        e = o.get('emoji') or {}
+        out = {k: o.get(k) for k in ('id', 'title', 'description', 'role_ids', 'channel_ids')}
+        out.update(emoji_id=e.get('id'), emoji_name=e.get('name'), emoji_animated=bool(e.get('animated')))
+        return out
+    body = {'prompts': [], 'default_channel_ids': onboarding.get('default_channel_ids') or [],
+            'enabled': onboarding.get('enabled', True), 'mode': onboarding.get('mode', 0)}
+    for p in prompts:
+        q = {k: p.get(k) for k in ('id', 'type', 'title', 'single_select', 'required', 'in_onboarding')}
+        q['options'] = [put_option(o) for o in p.get('options') or [] if role['id'] not in (o.get('role_ids') or [])]
+        body['prompts'].append(q)
+    return body, 'remove %s from the join menu (role %s kept)' % (', '.join('"%s"' % t for t in gone), role['name'])
 
 
 def join_option(onboarding, roles, channel, title, role_name, description='', prompt_title='What are you here for?', now=time.time):
@@ -467,6 +492,22 @@ def main(env=os.environ, api=None):
         return plain_names(api, chans, mode)
     if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
         return blueprint(api, gid, chans, mode)
+    if action == 'drop-join-option':                   # remove a join-menu option (2026-12-18: Major Spikes, paid later)
+        board = api('GET', '/guilds/%s/onboarding' % gid)
+        body, msg = drop_join_option(board, api('GET', '/guilds/%s/roles' % gid), env.get('ROLE', ''))
+        print('Plan:\n  %s' % msg)
+        if body is None:
+            return 0 if msg.startswith('no join-menu option') else 1
+        keep, dropped = public_defaults(chans, gid, body['default_channel_ids'])
+        body['default_channel_ids'] = keep
+        for c in dropped:
+            print("  (drops #%s from the join menu's default channels: members can no longer see it)" % c)
+        if mode != 'apply':
+            print('\nPlan only. Run again with mode = apply to do it.')
+            return 0
+        api('PUT', '/guilds/%s/onboarding' % gid, body)
+        print('Done: join menu updated.')
+        return 0
     if action == 'bot-access':                         # the bot's own posting access
         return bot_access(api, gid, chans, names, mode)
     if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections
