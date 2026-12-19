@@ -107,6 +107,24 @@ class Jobs(unittest.TestCase):
         self.assertEqual(W.open_jobs(msgs, 'bot'), [{'job': 2, 'text': 'add a topic'}])
         self.assertIsNone(W.DONE.match('✅ Job #1 done'))          # job confirmations never count as report items
 
+    def test_warning_closes_job_and_item(self):
+        b = {'id': 'bot'}
+        msgs = [{'id': '1', 'author': b, 'content': '📝 Job #3 for Whisk3y: check #risk-alerts'},
+                {'id': '2', 'author': b, 'content': '📝 Job #4 for Whisk3y: fix y'},
+                {'id': '3', 'author': b, 'content': '📝 Job #5 for Whisk3y: fix z'},
+                {'id': '4', 'author': b, 'content': '✅ ⚠️ Job #3: needs your answer'},   # posted by the old done()
+                {'id': '5', 'author': b, 'content': '⚠️ Job #4: needs your answer'}]
+        self.assertEqual(W.open_jobs(msgs, 'bot'), [{'job': 5, 'text': 'fix z'}])
+        self.assertEqual(W.DONE.match('⚠️ #2: needs a token').group(1), '2')
+        self.assertIsNone(W.DONE.match('⚠️ Job #2: x'))
+
+    def test_done_keeps_warning_sign(self):
+        api = Api([ch('c1', '🥃┃whisk3y')])
+        W.done(api, '⚠️ Job #3: needs your answer')
+        W.done(api, '#1 done: x')
+        posts = [c[2]['content'] for c in api.calls if c[0] == 'POST']
+        self.assertEqual(posts, ['⚠️ Job #3: needs your answer', '✅ #1 done: x'])
+
 
 class PastedToken(unittest.TestCase):
     def test_whisk3y_token_is_saved_not_chatted(self):
