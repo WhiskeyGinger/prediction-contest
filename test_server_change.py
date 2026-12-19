@@ -247,3 +247,14 @@ class DropJoinOption(unittest.TestCase):
         self.assertEqual([o['id'] for o in body['prompts'][0]['options']], ['o1'])
         self.assertIn('Major volume spikes', msg)
         self.assertIsNone(S.drop_join_option({'prompts': body['prompts']}, roles, 'Major Spikes')[0])
+
+
+class MoveAction(unittest.TestCase):
+    def test_move_needs_a_section_name_and_reports_privacy(self):
+        with self.assertRaises(ValueError):
+            S.plan([{'id': 'a', 'name': 'smart-trades', 'type': 0}], 'move', ['smart-trades'])
+        steps = S.plan([{'id': 'a', 'name': 'smart-trades', 'type': 0}], 'move', ['smart-trades'], 'ON-CHAIN INTELLIGENCE')
+        self.assertEqual(steps[0][0], 'move')
+        chans = [{'id': 'lab', 'name': 'TEST LAB', 'type': 4, 'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(1 << 10)}]},
+                 {'id': 'a', 'name': 'smart-trades', 'type': 0, 'parent_id': 'lab', 'permission_overwrites': []}]
+        self.assertTrue(S.hidden_from_everyone(chans[1], chans, 'g'))

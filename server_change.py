@@ -23,6 +23,7 @@ ACTION=description  TEXT="..."   set the server description (Discovery / invite 
 ACTION=bot-access  CHANNELS="live intelligence"  let the bot itself post in those channels or sections (a section covers
                  its channels): View, Send, Embed Links, Attach Files, Read History, Manage Webhooks and Pin Messages, only the
                  ones the bot already has server-wide. For channels where members are read-only, so the bot was blocked too.
+ACTION=move  CHANNELS="a, b"  NEW_NAME="SECTION"  move channels into a section; each keeps its own permissions.
 ACTION=drop-join-option  ROLE="Major Spikes"  remove every join-menu option that gives ROLE (the role itself is kept).
 ACTION=plain-names  take the emojis (and the ┃ ━━ ・ decoration around them) out of every channel and category name
                  (owner, 2026-12-18: emojis make it hard to see what a channel or section is). '🏆┃pick’em-contest' ->
@@ -58,13 +59,13 @@ def matches(chans, key):
 
 def plan(chans, action, names, new_name='', text=''):
     """[(verb, channel, detail)] or raise ValueError with a plain reason."""
-    if action not in ('delete', 'rename', 'topic', 'join-option', 'pin'):
-        raise ValueError('unknown action %r (use delete, rename, topic, join-option or pin)' % action)
+    if action not in ('delete', 'rename', 'topic', 'join-option', 'pin', 'move'):
+        raise ValueError('unknown action %r (use delete, rename, topic, join-option, pin or move)' % action)
     if not names:
         raise ValueError('no channel names given')
     if action in ('rename', 'topic', 'join-option', 'pin') and len(names) != 1:
         raise ValueError('%s takes exactly one channel' % action)
-    if action in ('rename', 'join-option') and not new_name:
+    if action in ('rename', 'join-option', 'move') and not new_name:
         raise ValueError('%s needs NEW_NAME' % action)
     steps = []
     for n in names:
@@ -76,7 +77,7 @@ def plan(chans, action, names, new_name='', text=''):
         c = m[0]
         if action == 'delete' and norm_channel(c['name']) in CORE:
             raise ValueError('#%s is a core channel and is never deleted by this workflow' % c['name'])
-        steps.append((action, c, new_name if action in ('rename', 'join-option') else text))
+        steps.append((action, c, new_name if action in ('rename', 'join-option', 'move') else text))
     return steps
 
 
@@ -173,6 +174,11 @@ def split_emoji(title):
     """'🐸 Meme coin alerts' -> ('🐸', 'Meme coin alerts')."""
     head, _, rest = title.strip().partition(' ')
     return (head, rest.strip()) if rest and not re.search(r'[A-Za-z0-9]', head) else (None, title.strip())
+
+
+def hidden_from_everyone(c, chans, gid):
+    """True when @everyone can't see channel c (its own rule, else its section's)."""
+    return c['id'] not in public_defaults(chans, gid, [c['id']])[0]
 
 
 def public_defaults(chans, gid, ids):
@@ -553,8 +559,17 @@ def main(env=os.environ, api=None):
         return 0
     if action == 'pin':                                # 📌 post (or update) a pinned bot message
         return pin(api, steps[0][1], env.get('NEW_NAME', '').strip(), env.get('TEXT', ''), mode)
+    if action == 'move':                               # into a section; the channel keeps its own permissions
+        sec = find_section(chans, env.get('NEW_NAME', '').strip())
+        if not sec:
+            print('Stopped: no section named %r. Nothing was changed.' % env.get('NEW_NAME'))
+            return 1
+        steps = [(v, c, sec) for v, c, _ in steps]
     print('Plan:')
     for verb, c, detail in steps:
+        if verb == 'move':
+            print('  move #%s → %s (%s)' % (c['name'], detail['name'], 'stays private' if hidden_from_everyone(c, chans, gid) else 'members can see it'))
+            continue
         print('  %s #%s%s' % (verb, c['name'], (' → %s' % detail) if detail else ''))
     if mode != 'apply':
         print('\nPlan only. Run again with mode = apply to do it.')
@@ -564,6 +579,14 @@ def main(env=os.environ, api=None):
             api('DELETE', '/channels/%s' % c['id'])
         elif verb == 'rename':
             api('PATCH', '/channels/%s' % c['id'], {'name': detail})
+        elif verb == 'move':
+            body = {'parent_id': detail['id'], 'lock_permissions': False}
+            if not c.get('permission_overwrites') and c.get('parent_id'):   # synced: copy the old section's rules first
+                old = next((x for x in chans if x['id'] == c['parent_id']), {})
+                body['permission_overwrites'] = old.get('permission_overwrites') or []
+            api('PATCH', '/channels/%s' % c['id'], body)
+            print('Done: moved #%s to %s' % (c['name'], detail['name']))
+            continue
         else:
             api('PATCH', '/channels/%s' % c['id'], {'topic': detail})
         print('Done: %s #%s' % (verb, c['name']))
