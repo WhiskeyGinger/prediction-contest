@@ -49,6 +49,7 @@ CHECKS = [
     ('📈 Kalshi main scan', 'Kalshi-Formula-6', 'unified-research.yml', ALL, (0, 24), 3.75, False, True),
     ('⏰ Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', ALL, (10, 22), 1.75, False, True),
     ('🐸 Meme radar', 'meme-radar', 'radar.yml', ALL, (0, 24), 1.5, True, True),
+    ("🏈 NFL pick'em", 'prediction-contest', 'nfl-pickem.yml', ALL, (0, 24), 2.75, False, True),
     ('🔥 Crunch time', 'prediction-contest', 'crunch.yml', ALL, (10, 23), 1.75, True, True),
     ("🏆 Pick'em polls", 'prediction-contest', 'contest.yml', ALL, (10, 23), 0.75, False, True),
     ('🏛️ Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, (6, 17.5), 1.75, False, True),  # last start ~5:22 PM
@@ -105,7 +106,7 @@ SERVICES = [
     ('Sleeper', 'https://api.sleeper.app/v1/state/nfl', 'Fantasy football'),
 ]
 # Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
-PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
+PRIVATE_CHECKS = {"🏈 NFL pick'em", '🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
                   '🏈 Fantasy football', '🥃 Whisk3y bot', '📒 Track record'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
