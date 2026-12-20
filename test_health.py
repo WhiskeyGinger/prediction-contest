@@ -7,6 +7,9 @@ from pathlib import Path
 
 import health
 
+SAVED_PAUSED = dict(health.PAUSED)
+health.PAUSED.clear()   # the existing tests check the normal (not paused) behaviour
+
 C = health.CENTRAL
 NOW = dt.datetime(2026, 11, 30, 14, 0, tzinfo=C)          # Monday 2 PM Central
 UTC = dt.timezone.utc
@@ -486,3 +489,15 @@ class XFeedTests(unittest.TestCase):
 
     def test_unreadable_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')
+
+
+class Paused(unittest.TestCase):
+    def setUp(self):
+        health.PAUSED.update(SAVED_PAUSED)
+
+    def tearDown(self):
+        health.PAUSED.clear()
+
+    def test_kalshi_on_hold(self):
+        self.assertIn('Kalshi-Formula-6', health.PAUSED)
+        self.assertTrue(health.kalshi_summary(None).startswith('Kalshi is on hold'))

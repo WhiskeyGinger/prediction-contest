@@ -17,9 +17,10 @@ class Plan(unittest.TestCase):
     def test_plan_renames_moves_creates(self):
         steps = L.plan(chans())
         kinds = [s[0] for s in steps]
-        self.assertIn(('create_category', '━━ 🎁 FREEBIES ━━'), steps)
-        self.assertTrue(any(s[0] == 'create_channel' and s[2] == '📊┃dashboard' for s in steps))
-        self.assertTrue(any(s == ('rename', '1575139777232244736', 'kalshi-picks', '📈┃kalshi-picks') for s in steps))
+        self.assertIn(('create_category', 'FREEBIES'), steps)
+        self.assertTrue(any(s[0] == 'create_channel' and s[2] == 'dashboard' for s in steps))
+        self.assertFalse(any(s[0] == 'rename' and s[1] == '1575139777232244736' for s in steps))   # already plain (no emojis)
+        self.assertTrue(any(s == ('rename', '1575982243640250368', 'OLD 368', 'START HERE') for s in steps))
         self.assertTrue(any(s[0] == 'move' and s[1] == '1575707467101241384' for s in steps))   # free-games → FREEBIES
         self.assertNotIn('missing', kinds)
 
@@ -69,7 +70,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(L.main(env={'DISCORD_BOT_TOKEN': 't', 'MODE': 'apply'}, api=api), 0)
         order = [c for c in calls if c[0] == 'PATCH' and c[1] == '/guilds/g/channels'][0][2]
         self.assertEqual(order[0], {'id': '1575982243640250368', 'position': 0})
-        dash = [c for c in calls if c[0] == 'POST' and c[2].get('name') == '📊┃dashboard'][0][2]
+        dash = [c for c in calls if c[0] == 'POST' and c[2].get('name') == 'dashboard'][0][2]
         self.assertEqual(dash['permission_overwrites'][0]['deny'], str(L.SEND))
 
 
@@ -88,28 +89,30 @@ class ProvenCreators(unittest.TestCase):
         g = self.guild(True)
         lay = L.full_layout(g, 'g')
         crypto = next(chs for _, n, chs in lay if 'ON-CHAIN' in n)
-        self.assertIn(('NAME:proven-creators', '🏅┃proven-creators'), crypto)
+        self.assertIn(('NAME:proven-creators', 'proven-creators'), crypto)
         self.assertFalse(any('proven' in n for _, sec, chs in lay if sec == L.LAB for _, n in chs))
         steps = L.plan(g, lay, 'g')
-        self.assertIn(('move', 'pc', '🏅┃proven-creators', self.CRYPTO), steps)
+        self.assertIn(('move', 'pc', 'proven-creators', self.CRYPTO), steps)
         self.assertFalse(any(s[0] == 'keep_private' for s in steps))   # already locked on its own
 
     def test_made_public_read_only(self):
         g = self.guild(True)
         g[1]['parent_id'] = self.CRYPTO        # already moved
         steps = L.plan(g, L.full_layout(g, 'g'), 'g')
-        self.assertEqual([s for s in steps if s[1] == 'pc'], [('lock', 'pc', '🏅┃proven-creators')])
+        self.assertEqual([s for s in steps if s[1] == 'pc'], [('rename', 'pc', '🏅┃proven-creators', 'proven-creators'),
+                                                          ('lock', 'pc', 'proven-creators')])
         calls = []
         L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n%d' % len(calls)}, 'g', g, steps, 'bot', 'g',
                 L.full_layout(g, 'g'), {'proven-creators'})
-        ow = [c for c in calls if c[1] == '/channels/pc'][0][2]['permission_overwrites']
+        ow = [c for c in calls if c[1] == '/channels/pc' and 'permission_overwrites' in c[2]][0][2]['permission_overwrites']
         self.assertEqual(ow, [{'id': 'g', 'type': 0, 'allow': str(L.READ_ONLY_ALLOW), 'deny': str(L.SEND)}])
         g[1]['permission_overwrites'] = ow
+        g[1]['name'] = 'proven-creators'
         self.assertEqual([s for s in L.plan(g, L.full_layout(g, 'g'), 'g') if s[1] == 'pc'], [])   # second run: nothing
 
     def test_never_created(self):
         steps = L.plan([], None, None)
-        self.assertIn(('missing', 'NAME:proven-creators', '🏅┃proven-creators'), steps)
+        self.assertIn(('missing', 'NAME:proven-creators', 'proven-creators'), steps)
         self.assertFalse(any(s[0] == 'create_channel' and 'proven' in s[2] for s in steps))
 
 
@@ -129,11 +132,11 @@ class Only(unittest.TestCase):
 class DuplicateSections(unittest.TestCase):
     def test_empty_copy_deleted_only_once_emptied(self):
         home = '1576719640564998144'
-        g = [{'id': home, 'name': '━━ 🏠 PERSONAL ━━', 'type': 4}, {'id': 'dup', 'name': '━━ 🏠 PERSONAL ━━', 'type': 4},
+        g = [{'id': home, 'name': 'PERSONAL', 'type': 4}, {'id': 'dup', 'name': 'PERSONAL', 'type': 4},
              {'id': 'a', 'name': 'x', 'type': 0, 'parent_id': 'dup'}]
-        lay = [(home, '━━ 🏠 PERSONAL ━━', [('a', 'x')])]
+        lay = [(home, 'PERSONAL', [('a', 'x')])]
         self.assertEqual(L.empty_duplicates(g, lay, []), [])                       # still holds a channel
-        self.assertEqual(L.empty_duplicates(g, lay, [('move', 'a', 'x', home)]), [('delete_category', 'dup', '━━ 🏠 PERSONAL ━━')])
+        self.assertEqual(L.empty_duplicates(g, lay, [('move', 'a', 'x', home)]), [('delete_category', 'dup', 'PERSONAL')])
         self.assertEqual(L.empty_duplicates(g[1:], lay, [('move', 'a', 'x', home)]), [])   # no original to keep: never deleted
 
 
@@ -143,8 +146,8 @@ class Lab(unittest.TestCase):
                 'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)}]}
 
     def test_lab_name(self):
-        self.assertEqual(L.lab_name('🪤-resting-orders'), '🪤┃resting-orders')
-        self.assertEqual(L.lab_name('🩺┃system-status'), '🩺┃system-status')
+        self.assertEqual(L.lab_name('🪤-resting-orders'), 'resting-orders')
+        self.assertEqual(L.lab_name('🩺┃system-status'), 'system-status')
         self.assertEqual(L.lab_name('meme-radar'), 'meme-radar')
 
     def test_private_channels_go_to_lab_public_extras_stay(self):
@@ -152,29 +155,29 @@ class Lab(unittest.TestCase):
                         {'id': 'x3', 'name': 'random-public', 'type': 0, 'parent_id': 'p1', 'permission_overwrites': []}]
         lay = L.full_layout(cs, 'g')
         secs = {name: chs for _, name, chs in lay}
-        self.assertEqual(secs[L.LAB], [('x1', '🪤┃elon-watch')])
-        self.assertEqual(secs['━━ 🛠️ ADMIN ━━'], [('x2', 'system-status')])
+        self.assertEqual(secs[L.LAB], [('x1', 'elon-watch')])
+        self.assertEqual(secs['ADMIN'], [('x2', 'system-status')])
         steps = L.plan(cs, lay)
         self.assertIn(('create_category', L.LAB), steps)
-        self.assertIn(('rename', 'x1', '🪤-elon-watch', '🪤┃elon-watch'), steps)
+        self.assertIn(('rename', 'x1', '🪤-elon-watch', 'elon-watch'), steps)
         self.assertFalse(any(s[1] == 'x3' for s in steps if len(s) > 1))
 
     def test_sections_by_name(self):
         cs = chans() + [self.priv('a', 'my-teams'), self.priv('b', 'bump'), self.priv('c', 'error-log'),
                         self.priv('d', 'bot-dry-run'), self.priv('e', 'meme-radar')]
         lay = L.full_layout(cs, 'g')
-        self.assertEqual([n for _, n, _ in lay[-3:]], ['━━ 🏠 PERSONAL ━━', L.LAB, '━━ 🛠️ ADMIN ━━'])
+        self.assertEqual([n for _, n, _ in lay[-3:]], ['PERSONAL', L.LAB, 'ADMIN'])
         secs = {name: [c for c, _ in chs] for _, name, chs in lay}
-        self.assertEqual(secs['━━ 🏠 PERSONAL ━━'], ['a'])
+        self.assertEqual(secs['PERSONAL'], ['a'])
         self.assertEqual(sorted(secs[L.LAB]), ['d', 'e'])
-        self.assertEqual(sorted(secs['━━ 🛠️ ADMIN ━━']), ['b', 'c'])
+        self.assertEqual(sorted(secs['ADMIN']), ['b', 'c'])
 
     def test_rug_board_locked_read_only(self):
         cs = chans() + [{'id': '1578611799551377459', 'name': '🕵️-rug-wallets-board', 'type': 0, 'parent_id': 'c',
                          'permission_overwrites': []}]
         steps = L.plan(cs, None, 'g')
-        self.assertIn(('lock', '1578611799551377459', '🕵️┃rug-wallets'), steps)
-        self.assertIn(('rename', '1578611799551377459', '🕵️-rug-wallets-board', '🕵️┃rug-wallets'), steps)
+        self.assertIn(('lock', '1578611799551377459', 'rug-wallets'), steps)
+        self.assertIn(('rename', '1578611799551377459', '🕵️-rug-wallets-board', 'rug-wallets'), steps)
         cs[-1]['permission_overwrites'] = [{'id': 'g', 'allow': str(L.READ_ONLY_ALLOW), 'deny': str(L.SEND)}]
         self.assertFalse(any(s[0] == 'lock' and s[1] == '1578611799551377459' for s in L.plan(cs, None, 'g')))
 
@@ -215,7 +218,7 @@ class Lab(unittest.TestCase):
         self.assertEqual(L.main(env={'DISCORD_BOT_TOKEN': 't', 'MODE': 'apply', 'OWNER_ID': 'u'}, api=api), 0)
         lab = [c for c in calls if c[0] == 'POST' and (c[2] or {}).get('name') == L.LAB][0][2]
         self.assertEqual(lab['permission_overwrites'][0], {'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)})
-        grad = [c for c in calls if c[0] == 'POST' and (c[2] or {}).get('name') == '🎓┃graduates'][0][2]
+        grad = [c for c in calls if c[0] == 'POST' and (c[2] or {}).get('name') == 'graduates'][0][2]
         self.assertEqual(grad['permission_overwrites'][0]['deny'], str(L.SEND))
         dm = [c for c in calls if c[0] == 'POST' and c[1].startswith('/channels/') and c[1].endswith('/messages')]
         self.assertEqual(len(dm), 1)
@@ -232,20 +235,20 @@ class TidyDec9(unittest.TestCase):
         ids = [cid for cid, _ in kal]
         for n in ('sharp-bettors', 'resting-orders'):   # smart-bar, line-move-watcher, favorite-orders deleted Dec 13
             self.assertIn('NAME:' + n, ids); self.assertIn(n, L.KEEP_PRIVATE)
-        self.assertEqual(L.section_for('🤖┃my-assistant'), '━━ 🏠 PERSONAL ━━')
+        self.assertEqual(L.section_for('🤖┃my-assistant'), 'PERSONAL')
 
 
 class BlueprintV2(unittest.TestCase):
     """Dec 13: the owner's Blueprint V2 names and sections are what the layout keeps (nothing gets moved back)."""
     def test_names_and_sections(self):
         secs = {name: [n for _, n in chs] for _, name, chs in L.LAYOUT}
-        self.assertIn('💬┃general', secs['━━ 💬 COMMUNITY ━━'])
-        self.assertIn('🎫┃support', secs['━━ 💬 COMMUNITY ━━'])
-        self.assertIn('📣┃updates', secs['━━ 💬 COMMUNITY ━━'])
-        self.assertIn('🥇┃wins-and-losses', secs['━━ 💬 COMMUNITY ━━'])
-        self.assertIn('🎓┃graduates', secs['🚀 MEMECOIN SCANNERS'])
-        self.assertIn('🕵️┃rug-wallets', secs['🧠 ON-CHAIN INTELLIGENCE'])
-        self.assertEqual(L.section_for('🛠️・scanner-health'), '━━ 🛠️ ADMIN ━━')
+        self.assertIn('general', secs['COMMUNITY'])
+        self.assertIn('support', secs['COMMUNITY'])
+        self.assertIn('updates', secs['COMMUNITY'])
+        self.assertIn('wins-and-losses', secs['COMMUNITY'])
+        self.assertIn('graduates', secs['MEMECOIN SCANNERS'])
+        self.assertIn('rug-wallets', secs['ON-CHAIN INTELLIGENCE'])
+        self.assertEqual(L.section_for('🛠️・scanner-health'), 'ADMIN')
         self.assertIn('meme-scanner', L.KEEP_PRIVATE)
         self.assertNotIn('fantasy-football', L.KEEP_PRIVATE); self.assertIn('NAME:fantasy-football', L.READ_ONLY)
 

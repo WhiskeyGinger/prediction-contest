@@ -5,7 +5,7 @@ judged. mode=plan lists every channel in 🧪 TEST LAB with its topic, its lates
 mode=apply posts each card and pins it, or edits the card already pinned (found by its footer MARK), so it's safe to rerun.
 Cards live in CARDS below, keyed by the channel's name without its emoji ('grads-plus-shoen').
 """
-from health import norm_channel
+from health import find_section, norm_channel
 from layout import LAB
 
 MARK = 'Strategy card'
@@ -66,7 +66,7 @@ KALSHI_ID = '1575139659816902777'   # 📈 KALSHI: its private practice tests (r
 
 def lab_channels(chans):
     """🧪 TEST LAB channels, plus the Kalshi practice channels that have a card (they live in 📈 KALSHI since Dec 9)."""
-    cat = next((c for c in chans if c.get('type') == 4 and c.get('name') == LAB), None)
+    cat = find_section(chans, LAB)
     if not cat: return None
     return sorted((c for c in chans if c.get('type') == 0 and (c.get('parent_id') == cat['id'] or
                    (c.get('parent_id') == KALSHI_ID and norm_channel(c['name']) in CARDS))), key=lambda c: c.get('position', 0))

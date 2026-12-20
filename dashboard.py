@@ -42,7 +42,7 @@ def pct(x):
 def status_embed(hstate, now):
     bad = hstate.get('bad') or {}
     checked = hstate.get('checked_at')
-    public = [c for c in health.CHECKS if c[0] not in health.PRIVATE_CHECKS]     # private test scanners stay off this page
+    public = [c for c in health.CHECKS if c[0] not in health.PRIVATE_CHECKS and c[1] not in health.PAUSED]   # private and paused scanners stay off this page
     scanners = [c for c in public if c[0] in bad]
     if not checked:
         line = '⚪ Status coming up after the next check.'

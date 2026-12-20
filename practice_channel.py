@@ -30,10 +30,8 @@ def find(chans, key):
 
 
 def channel_name(like, key, emoji):
-    """Keep the server's naming style: '🪤┃resting-orders' -> '⭐┃favorite-orders', '🪤-resting-orders' -> '⭐-favorite-orders'."""
-    if not emoji: return key
-    if '┃' in like['name']: return '%s┃%s' % (emoji, key)
-    return '%s-%s' % (emoji, key) if not like['name'][:1].isalnum() else key
+    """New channels get the plain name, no emoji (owner, 2026-12-18: emojis make names hard to read)."""
+    return key
 
 
 def dm_text(name, url, secret, repo):
