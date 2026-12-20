@@ -36,7 +36,7 @@ class ServerChange(unittest.TestCase):
         self.assertEqual(run(ACTION='delete', CHANNELS='weather-v3'), (0, []))
 
     def test_core_channel_never_deleted(self):
-        self.assertEqual(run(MODE='apply', ACTION='delete', CHANNELS='weather-v3, kalshi-picks'), (1, []))
+        self.assertEqual(run(MODE='apply', ACTION='delete', CHANNELS='weather-v3, system-status'), (1, []))
 
     def test_unknown_or_ambiguous_name_stops_everything(self):
         self.assertEqual(run(MODE='apply', ACTION='delete', CHANNELS='weather-v3, nope'), (1, []))
@@ -311,3 +311,16 @@ class HideFromJoinMenu(unittest.TestCase):
         self.assertEqual([o['id'] for o in body['prompts'][0]['options']], ['b'])
         self.assertEqual(body['prompts'][0]['options'][0]['channel_ids'], ['5'])
         self.assertEqual(S.onboarding_without(board, ['9'])[0], None)
+
+
+class DeleteSection(unittest.TestCase):
+    CH = [{'id': '9', 'name': 'KALSHI', 'type': 4}, {'id': '1', 'name': 'kalshi-picks', 'type': 0, 'parent_id': '9'},
+          {'id': '2', 'name': 'whale-buys', 'type': 0, 'parent_id': '9'}, {'id': '3', 'name': 'general', 'type': 0}]
+
+    def test_section_deleted_after_its_channels(self):
+        steps = S.plan(self.CH, 'delete', ['KALSHI', 'kalshi-picks', 'whale-buys'])
+        self.assertEqual(len(steps), 3)
+
+    def test_section_with_other_channels_left_is_refused(self):
+        with self.assertRaises(ValueError):
+            S.plan(self.CH, 'delete', ['KALSHI', 'kalshi-picks'])

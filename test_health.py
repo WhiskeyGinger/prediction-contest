@@ -221,8 +221,8 @@ class Pieces(unittest.TestCase):
         no_attach = sum(health.P[k] for k in (health.BOT_NEEDS | {'THREADS', 'SEND_THREADS'}) - {'ATTACH'})
         st, line = health.discord_row(FakeHttp(bot={'role_perms': no_attach}), 'tok')
         self.assertEqual(st, 'bad'); self.assertIn('attach files', line)
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
-        self.assertIn('#kalshi-picks', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['insider-buys']}), 'tok')
+        self.assertIn('#insider-buys', line)
 
     def test_crunch_needs_threads_not_send(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
@@ -232,8 +232,8 @@ class Pieces(unittest.TestCase):
         self.assertEqual(sorted(n for n in need if not eff & health.P[n]), ['SEND_THREADS', 'THREADS'])
         eff = health.permissions(base | health.P['THREADS'] | health.P['SEND_THREADS'], ow, '1', ['2'], '99')
         self.assertFalse([n for n in need if not eff & health.P[n]])
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
-        self.assertIn('#kalshi-picks', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['insider-buys']}), 'tok')
+        self.assertIn('#insider-buys', line)
 
     def test_channel_overwrite_denies(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
