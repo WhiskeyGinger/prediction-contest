@@ -30,7 +30,8 @@ JOBS = [
     ('Congress trades', 'congress-trades', 'congress-trades.yml', WEEKDAYS, range(7, 18, 2), range(30, 45)),
     ('Health check', 'prediction-contest', 'health.yml', EVERY_DAY, range(0, 24), range(15, 30)),
     # :52 keeps the pre-game check away from the main Kalshi scan (~:37-:46), which shares its Discord cache.
-    ('Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', EVERY_DAY, range(10, 22), range(47, 60)),
+    # Kalshi pre-game check: removed 2026-12-20 while Kalshi is on hold (owner). To restore:
+    # ('Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', EVERY_DAY, range(10, 22), range(47, 60)),
     # Your private assistant: every slot, around the clock. Each run stays on ~13.5 min; a start that lands while one is
     # still finishing just waits its turn (concurrency group), so there is no gap.
     ('Personal assistant', 'prediction-contest', 'assistant.yml', EVERY_DAY, range(0, 24), range(0, 60)),
