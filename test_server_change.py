@@ -298,3 +298,16 @@ class CreateChannel(unittest.TestCase):
             CHANS = old
         self.assertEqual(code, 0)
         self.assertEqual(writes, [])
+
+
+class HideFromJoinMenu(unittest.TestCase):
+    def test_removes_channel_from_defaults_and_options(self):
+        board = {'enabled': True, 'mode': 0, 'default_channel_ids': ['1', '2', '3'],
+                 'prompts': [{'id': 'p', 'type': 0, 'title': 'What?', 'single_select': False, 'required': False, 'in_onboarding': True,
+                              'options': [{'id': 'a', 'title': 'Kalshi', 'role_ids': [], 'channel_ids': ['2']},
+                                          {'id': 'b', 'title': 'Memes', 'role_ids': ['r'], 'channel_ids': ['2', '5']}]}]}
+        body, msg = S.onboarding_without(board, ['2'])
+        self.assertEqual(body['default_channel_ids'], ['1', '3'])
+        self.assertEqual([o['id'] for o in body['prompts'][0]['options']], ['b'])
+        self.assertEqual(body['prompts'][0]['options'][0]['channel_ids'], ['5'])
+        self.assertEqual(S.onboarding_without(board, ['9'])[0], None)
