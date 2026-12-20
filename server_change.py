@@ -15,7 +15,7 @@ ACTION=blueprint  WHISK3Y Master Blueprint V2 channel step (tracker items 003 an
 ACTION=pin       CHANNELS="speed-check"  NEW_NAME="title"  TEXT="message"   post a bot message (an embed) in one channel and
                  pin it. Rerun with the same title: the pinned message is edited in place instead of posting a new one.
                  TEXT may use \\n for new lines. Needs the bot's Send Messages + Pin Messages (or Manage Messages) there.
-ACTION=access    CHANNELS="kalshi, kalshi-picks"  TEXT="read-only" (or "chat")   members' access to channels or sections
+ACTION=access    CHANNELS="kalshi, kalshi-picks"  TEXT="read-only" (or "chat", or "hidden")   members' access to channels or sections
                  (a section is matched by its name without the ━━ and emoji, e.g. 'kalshi'): read-only = view, read history,
                  react, no typing; chat = view, read, type, attach, react and write in threads (tickets). Only the @everyone
                  overwrite changes; a channel with its own lock (deny View) inside a section stays private.
@@ -286,6 +286,7 @@ def pin(api, c, title, text, mode):
 ACCESS = {  # allow, deny for @everyone
     'read-only': ((1 << 10) | (1 << 16) | (1 << 6), 1 << 11),
     'chat': ((1 << 10) | (1 << 16) | (1 << 6) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 38), 1 << 17),
+    'hidden': (0, 1 << 10),   # members can't see it at all; history kept (2026-12-20: Kalshi on hold)
 }
 
 
