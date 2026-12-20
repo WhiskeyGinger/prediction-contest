@@ -312,6 +312,33 @@ def access_plan(chans, gid, names, level):
     return out
 
 
+def onboarding_without(onboarding, ids):
+    """(new onboarding body for PUT, names-free message) with the channel ids taken out of the join menu, or (None, why).
+    Discord refuses to hide a channel that is still a join-menu channel ("Onboarding channels must be readable by everyone").
+    Options left with no channels and no roles are dropped. Pure."""
+    ids = set(ids)
+    defaults = onboarding.get('default_channel_ids') or []
+    in_options = [o for p in onboarding.get('prompts') or [] for o in p.get('options') or [] if ids & set(o.get('channel_ids') or [])]
+    if not ids & set(defaults) and not in_options:
+        return None, 'not in the join menu'
+
+    def put_option(o):
+        e = o.get('emoji') or {}
+        out = {k: o.get(k) for k in ('id', 'title', 'description', 'role_ids')}
+        out['channel_ids'] = [i for i in o.get('channel_ids') or [] if i not in ids]
+        out.update(emoji_id=e.get('id'), emoji_name=e.get('name'), emoji_animated=bool(e.get('animated')))
+        return out
+    body = {'prompts': [], 'default_channel_ids': [i for i in defaults if i not in ids],
+            'enabled': onboarding.get('enabled', True), 'mode': onboarding.get('mode', 0)}
+    for p in onboarding.get('prompts') or []:
+        q = {k: p.get(k) for k in ('id', 'type', 'title', 'single_select', 'required', 'in_onboarding')}
+        q['options'] = [x for x in (put_option(o) for o in p.get('options') or []) if x['channel_ids'] or x['role_ids']]
+        body['prompts'].append(q)
+    return body, 'take it out of the join menu first (%d default channel%s, %d option%s)' % (
+        len(defaults) - len(body['default_channel_ids']), '' if len(defaults) - len(body['default_channel_ids']) == 1 else 's',
+        len(in_options), '' if len(in_options) == 1 else 's')
+
+
 def access(api, gid, chans, names, level, mode):
     try:
         steps = access_plan(chans, gid, names, (level or '').strip().lower())
@@ -324,6 +351,12 @@ def access(api, gid, chans, names, level, mode):
     if not steps or mode != 'apply':
         print('\nPlan only. Run again with mode = apply to do it.' if steps else '')
         return 0
+    if level == 'hidden':   # a join-menu channel can't be hidden until it's out of the join menu
+        board = api('GET', '/guilds/%s/onboarding' % gid)
+        body, msg = onboarding_without(board, [c['id'] for c, _ in steps if c.get('type') != 4])
+        if body is not None:
+            api('PUT', '/guilds/%s/onboarding' % gid, body)
+            print('Done: %s' % msg.replace('take it out of the join menu first', 'took them out of the join menu'))
     for c, ow in steps:
         api('PATCH', '/channels/%s' % c['id'], {'permission_overwrites': ow})
         print('Done: %s is now %s for members' % (c['name'], level))
