@@ -24,6 +24,8 @@ ACTION=bot-access  CHANNELS="live intelligence"  let the bot itself post in thos
                  its channels): View, Send, Embed Links, Attach Files, Read History, Manage Webhooks and Pin Messages, only the
                  ones the bot already has server-wide. For channels where members are read-only, so the bot was blocked too.
 ACTION=move  CHANNELS="a, b"  NEW_NAME="SECTION"  move channels into a section; each keeps its own permissions.
+ACTION=create  CHANNELS="premium-chat"  NEW_NAME="PREMIUM INTELLIGENCE"  TEXT="topic"   make one new text channel in a section,
+                 with the same permissions as that section (copied), then let the bot post there. Stops if the name is taken.
 ACTION=drop-join-option  ROLE="Major Spikes"  remove every join-menu option that gives ROLE (the role itself is kept).
 ACTION=plain-names  take the emojis (and the ┃ ━━ ・ decoration around them) out of every channel and category name
                  (owner, 2026-12-18: emojis make it hard to see what a channel or section is). '🏆┃pick’em-contest' ->
@@ -40,7 +42,7 @@ import re
 import sys
 import time
 
-from health import norm_channel, plain_name
+from health import find_section, norm_channel, plain_name
 from layout import Discord
 
 CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap', 'kalshi-picks', 'whale-buys', 'paper-trades',
@@ -359,6 +361,39 @@ def bot_server_perms(api, gid, bot_id):
     return (1 << 53) - 1 if have & ADMIN_BIT else have
 
 
+def create_plan(chans, names, section, topic=''):
+    """(body, line) for one new text channel, or raise ValueError. Pure: easy to test."""
+    if len(names) != 1:
+        raise ValueError('create takes exactly one channel name')
+    name = re.sub(r'[^a-z0-9-]+', '-', names[0].strip().lower()).strip('-')
+    if not name:
+        raise ValueError('the channel name is empty')
+    if matches(chans, name) and any(norm_channel(c['name']) == name for c in matches(chans, name)):
+        raise ValueError('#%s already exists' % name)
+    sec = find_section(chans, section)
+    if not sec:
+        raise ValueError('no section named %r' % section)
+    body = {'name': name, 'type': TEXT, 'parent_id': sec['id'], 'permission_overwrites': sec.get('permission_overwrites') or []}
+    if topic:
+        body['topic'] = topic[:1024]
+    return body, 'make #%s in %s (same permissions as the section%s)' % (name, sec['name'], '; topic set' if topic else '')
+
+
+def create(api, gid, chans, names, section, topic, mode):
+    try:
+        body, line = create_plan(chans, names, section, topic)
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    print('Plan:\n  %s\n  then let the bot post there' % line)
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    made = api('POST', '/guilds/%s/channels' % gid, body)
+    print('Done: made #%s (ID %s)' % (made.get('name'), made.get('id')))
+    return bot_access(api, gid, api('GET', '/guilds/%s/channels' % gid), [made.get('id') or body['name']], mode)
+
+
 def bot_access_plan(chans, names, bot_id, have):
     """[(channel, new overwrites)] adding the bot's own allow on each named channel (a section: it and its channels)."""
     if not names:
@@ -549,6 +584,8 @@ def main(env=os.environ, api=None):
         api('PUT', '/guilds/%s/onboarding' % gid, body)
         print('Done: join menu updated.')
         return 0
+    if action == 'create':                             # ➕ one new text channel in a section, same permissions as the section
+        return create(api, gid, chans, names, env.get('NEW_NAME', '').strip(), env.get('TEXT', ''), mode)
     if action == 'bot-access':                         # the bot's own posting access
         return bot_access(api, gid, chans, names, mode)
     if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections

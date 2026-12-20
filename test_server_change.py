@@ -266,3 +266,35 @@ class HouseBots(unittest.TestCase):
                     {'name': 'Carl-bot logs', 'user': {'id': 'c1', 'bot': True, 'username': 'Carl-bot'}},
                     {'name': 'Odds & Ends · X', 'user': {'id': 'u1', 'bot': False, 'username': 'owner'}}]
         self.assertEqual(S.house_bots(api, 'g', {'id': 'me', 'username': 'Odds & Ends'}), {'me': 'Odds & Ends', 'w1': 'Whisk3y'})
+
+
+class CreateChannel(unittest.TestCase):
+    PREM = [{'id': '70', 'name': 'PREMIUM INTELLIGENCE', 'type': 4,
+             'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '1024', 'deny': '2048'}]},
+            {'id': '71', 'name': 'pump-calls', 'type': 0, 'parent_id': '70'}]
+
+    def test_plan_copies_section_permissions(self):
+        body, line = S.create_plan(self.PREM, ['Premium Chat'], 'premium intelligence', 'Talk here')
+        self.assertEqual(body['name'], 'premium-chat')
+        self.assertEqual(body['parent_id'], '70')
+        self.assertEqual(body['permission_overwrites'], self.PREM[0]['permission_overwrites'])
+        self.assertEqual(body['topic'], 'Talk here')
+        self.assertIn('same permissions', line)
+
+    def test_refuses_existing_name_or_missing_section(self):
+        with self.assertRaises(ValueError):
+            S.create_plan(self.PREM, ['pump-calls'], 'PREMIUM INTELLIGENCE')
+        with self.assertRaises(ValueError):
+            S.create_plan(self.PREM, ['premium-chat'], 'NOPE')
+        with self.assertRaises(ValueError):
+            S.create_plan(self.PREM, ['a', 'b'], 'PREMIUM INTELLIGENCE')
+
+    def test_plan_mode_changes_nothing(self):
+        global CHANS
+        old, CHANS = CHANS, self.PREM
+        try:
+            code, writes = run(ACTION='create', CHANNELS='premium-chat', NEW_NAME='PREMIUM INTELLIGENCE')
+        finally:
+            CHANS = old
+        self.assertEqual(code, 0)
+        self.assertEqual(writes, [])
