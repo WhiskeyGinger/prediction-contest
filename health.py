@@ -112,7 +112,7 @@ STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 
 # Discord: channels that must exist, and what the bot needs where it posts itself (the rest post through webhooks).
-EXPECTED_CHANNELS = ['kalshi-picks', 'paper-trades', 'whale-buys', 'insider-buys', 'congress-trades', 'free-games',
+EXPECTED_CHANNELS = ['insider-buys', 'congress-trades', 'free-games',
                      'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard',
                      # other public channels a scanner or the Whisk3y bot feeds (added 2026-12-08; trimmed 2026-12-13 to the
                      # server snapshot: daily-summary, sharp-bettors, smart-trades and call-check are private now, pump-feed is gone)

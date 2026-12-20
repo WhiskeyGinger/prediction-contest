@@ -45,12 +45,16 @@ import time
 from health import find_section, norm_channel, plain_name
 from layout import Discord
 
-CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap', 'kalshi-picks', 'whale-buys', 'paper-trades',
-        'daily-summary', 'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
+# Kalshi channels left CORE on 2026-12-20: the owner had them deleted (Kalshi on hold, focus on crypto).
+CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap',
+        'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
         'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn',
         'general', 'trade-discussion', 'daily-recap', 'weekly-performance', 'system-status', 'crypto-results',
         'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls'}
 TEXT, VOICE, FORUM = 0, 2, 15
+
+
+CATEGORY = 4
 
 
 def matches(chans, key):
@@ -58,6 +62,8 @@ def matches(chans, key):
         return [c for c in chans if c['id'] == key.strip()]
     key = norm_channel(key)
     exact = [c for c in chans if c.get('type') in (TEXT, VOICE, FORUM) and norm_channel(c['name']) == key]
+    if not exact:                                       # a section by name (delete only; see plan())
+        exact = [c for c in chans if c.get('type') == CATEGORY and norm_channel(c['name']) == key]
     return exact or [c for c in chans if c.get('type') in (TEXT, VOICE, FORUM) and norm_channel(c['name']).startswith(key + '-')]
 
 
@@ -81,6 +87,13 @@ def plan(chans, action, names, new_name='', text=''):
             raise ValueError('%r matches %d channels (%s); use the channel ID' % (
                 n, len(m), ', '.join('%s in %s, ID %s' % (c['name'], secs.get(c.get('parent_id'), 'no section'), c['id']) for c in m)))
         c = m[0]
+        if c.get('type') == CATEGORY:
+            if action != 'delete':
+                raise ValueError('%r is a section; only delete works on sections here' % n)
+            left = [x['name'] for x in chans if x.get('parent_id') == c['id'] and not any(
+                (m := matches(chans, other)) and len(m) == 1 and m[0]['id'] == x['id'] for other in names)]
+            if left:
+                raise ValueError('section %s still has channels not being deleted: %s' % (c['name'], ', '.join(left)))
         if action == 'delete' and norm_channel(c['name']) in CORE:
             raise ValueError('#%s is a core channel and is never deleted by this workflow' % c['name'])
         steps.append((action, c, new_name if action in ('rename', 'join-option', 'move') else text))
@@ -680,6 +693,7 @@ def main(env=os.environ, api=None):
     if mode != 'apply':
         print('\nPlan only. Run again with mode = apply to do it.')
         return 0
+    steps.sort(key=lambda x: x[0] == 'delete' and x[1].get('type') == CATEGORY)   # a section goes after its channels
     for verb, c, detail in steps:
         if verb == 'delete':
             api('DELETE', '/channels/%s' % c['id'])

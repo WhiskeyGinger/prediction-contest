@@ -230,11 +230,8 @@ if __name__ == '__main__':
 
 
 class TidyDec9(unittest.TestCase):
-    def test_kalshi_tests_in_kalshi_and_assistant_personal(self):
-        kal = next(chs for _, name, chs in L.LAYOUT if 'KALSHI' in name)
-        ids = [cid for cid, _ in kal]
-        for n in ('sharp-bettors', 'resting-orders'):   # smart-bar, line-move-watcher, favorite-orders deleted Dec 13
-            self.assertIn('NAME:' + n, ids); self.assertIn(n, L.KEEP_PRIVATE)
+    def test_kalshi_gone_and_assistant_personal(self):   # KALSHI section deleted 2026-12-20 (owner)
+        self.assertFalse([name for _, name, _ in L.LAYOUT if 'KALSHI' in name])
         self.assertEqual(L.section_for('🤖┃my-assistant'), 'PERSONAL')
 
 
