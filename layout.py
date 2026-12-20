@@ -40,14 +40,7 @@ LAYOUT = [
         ('NEW:dashboard', 'dashboard'),
         ('1575908492089233638', 'weekly-recap'),
         ('NAME:learn', 'learn')]),
-    ('1575139659816902777', 'KALSHI', [
-        ('1575139777232244736', 'kalshi-picks'),
-        ('1576456895546392707', 'whale-buys'),
-        ('1575998099321655477', 'paper-trades'),
-        ('1575139867095077005', 'daily-summary'),
-        # Dec 9: the Kalshi practice tests moved here out of 🧪 TEST LAB (owner's ask: less clutter); the section is private.
-        ('NAME:sharp-bettors', 'sharp-bettors'),
-        ('NAME:resting-orders', 'resting-orders')]),   # Dec 13: retired 🎯 smart-bar, ⚡ line-move-watcher, ⭐ favorite-orders channels deleted (owner approved)
+    # KALSHI section and its channels deleted 2026-12-20 (owner: Kalshi on hold, focus on crypto).
     ('1575988410437337108', 'SMART MONEY', [
         ('1575883322318659664', 'insider-buys'),
         ('1575903004924846141', 'congress-trades')]),
@@ -94,7 +87,7 @@ PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators', 'NAME:fantasy-football'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Private practice channels that sit in a public section: moved without ever becoming visible to members.
-KEEP_PRIVATE = {'sharp-bettors', 'resting-orders', 'meme-scanner'}
+KEEP_PRIVATE = {'meme-scanner'}
 # The owner's Blueprint V2 sections (Dec 13). Private channels the owner placed in them (e.g. the planned #bundle-alerts and
 # the six KALSHI INTELLIGENCE channels) stay where they are instead of being swept into 🧪 TEST LAB (2026-12-18).
 BLUEPRINT_SECTIONS = {'1581329042290901142',   # PREMIUM INTELLIGENCE

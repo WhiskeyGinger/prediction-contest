@@ -9,7 +9,7 @@ on:
         description: plan or apply
         default: plan
       action:
-        description: delete, rename, topic, plain-names (take the emojis out of every channel and category name), blueprint (WHISK3Y Blueprint V2 channel step), join-option (add a join-menu choice), pin (post + pin a bot message; title in new_name), protect (AutoMod rules), invites (let members make invite links), access (members read-only or chat on channels/sections; level in text), description (server description in text) or lab-pins (📌 strategy cards in the TEST LAB channels)
+        description: create (new channel CHANNELS in section NEW_NAME, same permissions as the section), delete, rename, topic, move (CHANNELS into section NEW_NAME), bot-access (let the bot post in CHANNELS), plain-names (take the emojis out of every channel and category name), blueprint (WHISK3Y Blueprint V2 channel step), join-option (add a join-menu choice), pin (post + pin a bot message; title in new_name), protect (AutoMod rules), invites (let members make invite links), access (members read-only or chat on channels/sections; level in text), description (server description in text) or lab-pins (📌 strategy cards in the TEST LAB channels)
         default: delete
       channels:
         description: channel names, comma-separated (emoji prefix not needed)
@@ -18,7 +18,7 @@ on:
         description: new name (rename) or the pinned message's title (pin)
         default: ''
       text:
-        description: topic text (topic), the choice's description (join-option), the message (pin; \n for new lines), read-only or chat (access), or the server description (description)
+        description: topic text (topic), the choice's description (join-option), the message (pin; \n for new lines), read-only, chat or hidden (access), or the server description (description)
         default: ''
       role:
         description: role the join-menu choice gives (join-option only)

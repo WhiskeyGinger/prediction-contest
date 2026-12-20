@@ -49,6 +49,7 @@ CHECKS = [
     ('📈 Kalshi main scan', 'Kalshi-Formula-6', 'unified-research.yml', ALL, (0, 24), 3.75, False, True),
     ('⏰ Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', ALL, (10, 22), 1.75, False, True),
     ('🐸 Meme radar', 'meme-radar', 'radar.yml', ALL, (0, 24), 1.5, True, True),
+    ("🏈 NFL pick'em", 'prediction-contest', 'nfl-pickem.yml', ALL, (0, 24), 2.75, False, True),
     ('🔥 Crunch time', 'prediction-contest', 'crunch.yml', ALL, (10, 23), 1.75, True, True),
     ("🏆 Pick'em polls", 'prediction-contest', 'contest.yml', ALL, (10, 23), 0.75, False, True),
     ('🏛️ Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, (6, 17.5), 1.75, False, True),  # last start ~5:22 PM
@@ -105,13 +106,13 @@ SERVICES = [
     ('Sleeper', 'https://api.sleeper.app/v1/state/nfl', 'Fantasy football'),
 ]
 # Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
-PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
+PRIVATE_CHECKS = {"🏈 NFL pick'em", '🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
                   '🏈 Fantasy football', '🥃 Whisk3y bot', '📒 Track record'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 
 # Discord: channels that must exist, and what the bot needs where it posts itself (the rest post through webhooks).
-EXPECTED_CHANNELS = ['kalshi-picks', 'paper-trades', 'whale-buys', 'insider-buys', 'congress-trades', 'free-games',
+EXPECTED_CHANNELS = ['insider-buys', 'congress-trades', 'free-games',
                      'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard',
                      # other public channels a scanner or the Whisk3y bot feeds (added 2026-12-08; trimmed 2026-12-13 to the
                      # server snapshot: daily-summary, sharp-bettors, smart-trades and call-check are private now, pump-feed is gone)
@@ -128,6 +129,9 @@ TOKEN_WARN_DAYS = 14
 CREDITS_WARN, CREDITS_BAD = 4000, 2000
 FRESHNESS = [('Kalshi research data', 'Kalshi-Formula-6', 'research-data', 4.5),
              ('Meme radar scoreboard', 'meme-radar', 'radar-data', 7.5)]
+# Scanners the owner has put on hold: their checks show as paused instead of alerting (owner 2026-12-20: Kalshi on hold
+# to concentrate on crypto; its channels are hidden). Remove the repo from this dict to turn the checks back on.
+PAUSED = {'Kalshi-Formula-6': 'on hold (owner, Dec 20): no scans, no posts'}
 GAME_READY = (50, 40)      # Kalshi practice versions: settled trades, closing-price checks (shadow.READY)
 WEATHER_READY = (150, 100)
 
@@ -466,6 +470,9 @@ def credits_row(credits, checked_at):
 def freshness_rows(http, now):
     rows = []
     for name, repo, branch, max_h in FRESHNESS:
+        if repo in PAUSED:
+            rows.append((name, 'off', PAUSED[repo]))
+            continue
         status, data = http.gh('/repos/%s/%s/branches/%s' % (OWNER, repo, branch))
         if status != 200:
             rows.append((name, 'off', "can't read it (the token needs Contents: Read on %s)" % repo if status in (403, 404) else "couldn't check"))
@@ -481,6 +488,8 @@ def services_rows(http, state):
     fails = state.setdefault('service_fails', {})
     down, slow = [], []
     for name, url, feeds in SERVICES:
+        if 'Kalshi-Formula-6' in PAUSED and feeds.startswith('Kalshi'):
+            continue
         t0 = time.time()
         status, _, _ = http(url, timeout=12)
         took = time.time() - t0
@@ -636,6 +645,9 @@ def permissions(perms_base, overwrites, everyone_id, role_ids, member_id):
     return p
 
 
+KALSHI_CHANNELS = {'kalshi-picks', 'paper-trades', 'whale-buys'}
+
+
 def discord_row(http, bot_token):
     if not bot_token:
         return 'off', 'DISCORD_BOT_TOKEN not available'
@@ -660,7 +672,8 @@ def discord_row(http, bot_token):
     if missing:
         problems.append('bot role is missing %s' % ', '.join(_perm_names(missing)))
     names = {norm_channel(c['name']): c for c in chans}
-    gone = [n for n in EXPECTED_CHANNELS if norm_channel(n) not in names]
+    expected = [n for n in EXPECTED_CHANNELS if not ('Kalshi-Formula-6' in PAUSED and n in KALSHI_CHANNELS)]
+    gone = [n for n in expected if norm_channel(n) not in names]
     if gone:
         problems.append('missing channel%s: %s' % ('' if len(gone) == 1 else 's', ', '.join('#' + n for n in gone)))
     for cname, need in BOT_CHANNELS.items():
@@ -673,7 +686,7 @@ def discord_row(http, bot_token):
             problems.append("bot can't %s in #%s" % (', '.join(_perm_names(lack)), c['name']))
     if problems:
         return 'bad', '; '.join(problems)
-    return 'ok', 'bot permissions and all %d channels OK' % len(EXPECTED_CHANNELS)
+    return 'ok', 'bot permissions and all %d channels OK' % len(expected)
 
 
 def _perm_names(keys):
@@ -720,6 +733,8 @@ def briefing(http, now, state, results, system):
 
 
 def kalshi_summary(http):
+    if 'Kalshi-Formula-6' in PAUSED:
+        return 'Kalshi is ' + PAUSED['Kalshi-Formula-6'] + '.'
     s1, paper = http.gh('/repos/%s/Kalshi-Formula-6/contents/paper_summary.json?ref=research-data' % OWNER, raw=True)
     s2, shadow = http.gh('/repos/%s/Kalshi-Formula-6/contents/shadow_summary.json?ref=research-data' % OWNER, raw=True)
     if s1 != 200 or s2 != 200:
@@ -845,6 +860,9 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
     restarts = state.setdefault('restarts', {})
     for check in CHECKS:
         name = check[0]
+        if check[1] in PAUSED:
+            results.append((name, 'off', PAUSED[check[1]]))
+            continue
         runs = runs_for(http, check[1], check[2])
         st, line, kind = judge(check, runs, now)
         # Delivery check: newest finished run's log, read once per run.
@@ -885,8 +903,12 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
     limit = int(env.get('STATUS_MINUTES_LIMIT') or 2000)
     system.append(('⏳ GitHub minutes',) + minutes_row(http, now, state, limit))
     cr = state.get('credits') or {}
-    system.append(('🎯 Odds API',) + credits_row(cr.get('remaining'), cr.get('at')))
-    system.append(('🏆 Kalshi boards',) + boards_row(state, now))
+    if 'Kalshi-Formula-6' in PAUSED:
+        system.append(('🎯 Odds API', 'off', 'Kalshi ' + PAUSED['Kalshi-Formula-6']))
+        system.append(('🏆 Kalshi boards', 'off', 'Kalshi ' + PAUSED['Kalshi-Formula-6']))
+    else:
+        system.append(('🎯 Odds API',) + credits_row(cr.get('remaining'), cr.get('at')))
+        system.append(('🏆 Kalshi boards',) + boards_row(state, now))
     for name, st, line in freshness_rows(http, now):
         system.append(('🗂️ ' + name, st, line))
     system.append(('🌐 Outside services',) + services_rows(http, state))

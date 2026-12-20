@@ -7,6 +7,9 @@ from pathlib import Path
 
 import health
 
+SAVED_PAUSED = dict(health.PAUSED)
+health.PAUSED.clear()   # the existing tests check the normal (not paused) behaviour
+
 C = health.CENTRAL
 NOW = dt.datetime(2026, 11, 30, 14, 0, tzinfo=C)          # Monday 2 PM Central
 UTC = dt.timezone.utc
@@ -218,8 +221,8 @@ class Pieces(unittest.TestCase):
         no_attach = sum(health.P[k] for k in (health.BOT_NEEDS | {'THREADS', 'SEND_THREADS'}) - {'ATTACH'})
         st, line = health.discord_row(FakeHttp(bot={'role_perms': no_attach}), 'tok')
         self.assertEqual(st, 'bad'); self.assertIn('attach files', line)
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
-        self.assertIn('#kalshi-picks', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['insider-buys']}), 'tok')
+        self.assertIn('#insider-buys', line)
 
     def test_crunch_needs_threads_not_send(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
@@ -229,8 +232,8 @@ class Pieces(unittest.TestCase):
         self.assertEqual(sorted(n for n in need if not eff & health.P[n]), ['SEND_THREADS', 'THREADS'])
         eff = health.permissions(base | health.P['THREADS'] | health.P['SEND_THREADS'], ow, '1', ['2'], '99')
         self.assertFalse([n for n in need if not eff & health.P[n]])
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
-        self.assertIn('#kalshi-picks', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['insider-buys']}), 'tok')
+        self.assertIn('#insider-buys', line)
 
     def test_channel_overwrite_denies(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
@@ -486,3 +489,15 @@ class XFeedTests(unittest.TestCase):
 
     def test_unreadable_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')
+
+
+class Paused(unittest.TestCase):
+    def setUp(self):
+        health.PAUSED.update(SAVED_PAUSED)
+
+    def tearDown(self):
+        health.PAUSED.clear()
+
+    def test_kalshi_on_hold(self):
+        self.assertIn('Kalshi-Formula-6', health.PAUSED)
+        self.assertTrue(health.kalshi_summary(None).startswith('Kalshi is on hold'))
