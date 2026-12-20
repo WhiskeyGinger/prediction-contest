@@ -35,7 +35,7 @@ class PracticeChannel(unittest.TestCase):
             self.assertEqual(P.main(ENV, api), 0)
         made = next(b for m, p, b in api.calls if m == 'POST' and p == '/guilds/g/channels')
         self.assertEqual((made['name'], made['parent_id'], made['permission_overwrites']),
-                         ('⭐-favorite-orders', 'cat', LIKE['permission_overwrites']))
+                         ('favorite-orders', 'cat', LIKE['permission_overwrites']))
         dm = next(b for m, p, b in api.calls if p == '/channels/dm/messages')
         self.assertIn('https://discord.com/api/webhooks/w1/secrettoken', dm['content'])
         self.assertIn('DISCORD_TEST_FAVORITE_WEBHOOK', dm['content'])
@@ -52,7 +52,7 @@ class PracticeChannel(unittest.TestCase):
         self.assertIn(('POST', '/users/@me/channels', {'recipient_id': '777'}), api.calls)
 
     def test_name_style_follows_the_server(self):
-        self.assertEqual(P.channel_name({'name': '🪤┃resting-orders'}, 'favorite-orders', '⭐'), '⭐┃favorite-orders')
+        self.assertEqual(P.channel_name({'name': '🪤┃resting-orders'}, 'favorite-orders', '⭐'), 'favorite-orders')   # no emojis (2026-12-18)
         self.assertEqual(P.channel_name({'name': 'test-resting-orders'}, 'favorite-orders', '⭐'), 'favorite-orders')
         api = FakeApi([{**LIKE, 'name': 'test-resting-orders'}])                     # old test- names still found
         self.assertEqual(P.main(ENV, api), 0)
@@ -119,7 +119,7 @@ class MembersChannel(unittest.TestCase):
         with contextlib.redirect_stdout(out): self.assertEqual(P.main(env, api), 0)
         made = [b for m, p, b in api.calls if m == 'POST' and p.endswith('/channels') and b and b.get('type') == 0][0]
         self.assertEqual((made['name'], made['parent_id'], made['permission_overwrites'], made['topic']),
-                         ('🎓┃graduates', 'members', [], 'Meme coins that just left Pump.fun'))
+                         ('graduates', 'members', [], 'Meme coins that just left Pump.fun'))
         dm = [b for m, p, b in api.calls if m == 'POST' and p.endswith('/messages')][0]['content']
         self.assertIn('**meme-radar**', dm); self.assertIn('DISCORD_GRADUATES_WEBHOOK', dm)
         self.assertNotIn('discord.com/api/webhooks', out.getvalue())

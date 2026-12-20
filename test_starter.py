@@ -19,7 +19,7 @@ class Due(unittest.TestCase):
         self.assertEqual(names(at(2026, 11, 30, 10, 7)), ['Crunch time', 'Meme radar', "Pick'em polls"])
         self.assertEqual(names(at(2026, 11, 30, 10, 22)), ['Health check', 'Insider buys', "Pick'em polls"])
         self.assertEqual(names(at(2026, 11, 30, 9, 37)), ['Congress trades'])
-        self.assertEqual(names(at(2026, 11, 30, 10, 52)), ['Kalshi pre-game check', "Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 30, 10, 52)), ["Pick'em polls"])   # Kalshi pre-game on hold since 2026-12-20
 
     def test_weekend_skips_stock_scanners(self):
         self.assertEqual(names(at(2026, 11, 29, 10, 22)), ['Health check', "Pick'em polls"])
@@ -71,7 +71,7 @@ class Main(unittest.TestCase):
         rc = starter.main(now=at(2026, 11, 30, 10, 52), token='t', mode='run',
                           call=lambda tok, m, r, f, b: calls.append((m, r, f, b)) or 204)
         self.assertEqual(rc, 0)
-        self.assertEqual({c[2] for c in calls}, {'pregame.yml', 'contest.yml', 'assistant.yml', 'fantasy.yml', 'whisk3y-bot.yml'})
+        self.assertEqual({c[2] for c in calls}, {'contest.yml', 'assistant.yml', 'fantasy.yml', 'whisk3y-bot.yml'})
         self.assertTrue(all(c[0] == 'POST' and c[3] == {'ref': 'main'} for c in calls))
 
     def test_crunch_not_started_while_one_is_running_or_queued(self):

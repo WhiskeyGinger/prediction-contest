@@ -24,6 +24,8 @@ import time
 import urllib.error
 import urllib.request
 
+from health import find_section, plain_name
+
 API = 'https://discord.com/api/v10'
 UA = 'OddsAndEnds-layout'
 MANAGE_CHANNELS = 1 << 4
@@ -32,60 +34,60 @@ SEND, VIEW, EMBED, HISTORY = 1 << 11, 1 << 10, 1 << 14, 1 << 16
 # (category id or None to create, category name, [(channel id, 'NEW:name' or 'NAME:name', channel name)]) in display order.
 # 'NAME:name' = an existing channel found by name; it is never created, and if it is private it stays private (KEEP_PRIVATE).
 LAYOUT = [
-    ('1575982243640250368', '━━ 📌 START HERE ━━', [
-        ('1575717969584193627', '👋┃welcome'),
-        ('1575720547289927740', '📜┃rules'),
-        ('NEW:dashboard', '📊┃dashboard'),
-        ('1575908492089233638', '🗞️┃weekly-recap'),
-        ('NAME:learn', '📚┃learn')]),
-    ('1575139659816902777', '━━ 📈 KALSHI ━━', [
-        ('1575139777232244736', '📈┃kalshi-picks'),
-        ('1576456895546392707', '🐋┃whale-buys'),
-        ('1575998099321655477', '📄┃paper-trades'),
-        ('1575139867095077005', '🗓️┃daily-summary'),
+    ('1575982243640250368', 'START HERE', [
+        ('1575717969584193627', 'welcome'),
+        ('1575720547289927740', 'rules'),
+        ('NEW:dashboard', 'dashboard'),
+        ('1575908492089233638', 'weekly-recap'),
+        ('NAME:learn', 'learn')]),
+    ('1575139659816902777', 'KALSHI', [
+        ('1575139777232244736', 'kalshi-picks'),
+        ('1576456895546392707', 'whale-buys'),
+        ('1575998099321655477', 'paper-trades'),
+        ('1575139867095077005', 'daily-summary'),
         # Dec 9: the Kalshi practice tests moved here out of 🧪 TEST LAB (owner's ask: less clutter); the section is private.
-        ('NAME:sharp-bettors', '🧠┃sharp-bettors'),
-        ('NAME:resting-orders', '🪤┃resting-orders')]),   # Dec 13: retired 🎯 smart-bar, ⚡ line-move-watcher, ⭐ favorite-orders channels deleted (owner approved)
-    ('1575988410437337108', '━━ 💼 SMART MONEY ━━', [
-        ('1575883322318659664', '💼┃insider-buys'),
-        ('1575903004924846141', '🏛️┃congress-trades')]),
-    ('1575912951620046935', '━━ 🏈 SPORTS ━━', [
-        ('1576112997120876635', '⏱️┃crunch-time'),
-        ('1576591286654337075', '📺┃live-scores'),
-        ('1575913165261119538', '🏆┃pick’em-contest'),
-        ('NAME:fantasy-football', '🏈┃fantasy-football')]),   # public, read-only for members since 2026-12-13 (owner approved)
-    (None, '━━ 🎁 FREEBIES ━━', [
-        ('1575707467101241384', '🎮┃free-games'),
-        ('1575711604778205324', '🎰┃lottery-value')]),
+        ('NAME:sharp-bettors', 'sharp-bettors'),
+        ('NAME:resting-orders', 'resting-orders')]),   # Dec 13: retired 🎯 smart-bar, ⚡ line-move-watcher, ⭐ favorite-orders channels deleted (owner approved)
+    ('1575988410437337108', 'SMART MONEY', [
+        ('1575883322318659664', 'insider-buys'),
+        ('1575903004924846141', 'congress-trades')]),
+    ('1575912951620046935', 'SPORTS', [
+        ('1576112997120876635', 'crunch-time'),
+        ('1576591286654337075', 'live-scores'),
+        ('1575913165261119538', 'pick’em-contest'),
+        ('NAME:fantasy-football', 'fantasy-football')]),   # public, read-only for members since 2026-12-13 (owner approved)
+    (None, 'FREEBIES', [
+        ('1575707467101241384', 'free-games'),
+        ('1575711604778205324', 'lottery-value')]),
     # Dec 13: WHISK3Y Blueprint V2 (owner-approved) moved the crypto member channels into its own sections. Only the
     # channels this tool already managed are listed there; the blueprint's other channels are left alone.
-    ('1581329044723470627', '🚀 MEMECOIN SCANNERS', [
-        ('NEW:graduates', '🎓┃graduates')]),
-    ('1578507685068931254', '━━ 🐸 CRYPTO ━━', [
+    ('1581329044723470627', 'MEMECOIN SCANNERS', [
+        ('NEW:graduates', 'graduates')]),
+    ('1578507685068931254', 'CRYPTO', [
         ('NAME:meme-scanner', 'meme-scanner')]),                     # private bot feed, stays private
-    ('1581329047047114832', '🧠 ON-CHAIN INTELLIGENCE', [
-        ('1578611799551377459', '🕵️┃rug-wallets'),
-        ('1578908549679939625', '🧠┃smart-money'),
-        ('NAME:proven-creators', '🏅┃proven-creators')]),
-    ('1575721416286797855', '━━ 💬 COMMUNITY ━━', [
-        ('1575721873210343495', '💬┃general'),                       # Blueprint V2 name (was general-chat)
-        ('NAME:support', '🎫┃support'),                               # Blueprint V2: support joins COMMUNITY
-        ('1464130009844158472', '📣┃updates'),
-        ('1575722248491245648', '🗣️┃pick-talk'),
-        ('1575722330678894735', '🥇┃wins-and-losses'),
-        ('1575722409837731900', '💡┃suggestions'),
-        ('1575722496634781697', '🎲┃off-topic'),
-        ('NAME:ask-whisk3y', '❓┃ask-whisk3y'),
-        ('NAME:league', '🏁┃league')]),
+    ('1581329047047114832', 'ON-CHAIN INTELLIGENCE', [
+        ('1578611799551377459', 'rug-wallets'),
+        ('1578908549679939625', 'smart-money'),
+        ('NAME:proven-creators', 'proven-creators')]),
+    ('1575721416286797855', 'COMMUNITY', [
+        ('1575721873210343495', 'general'),                       # Blueprint V2 name (was general-chat)
+        ('NAME:support', 'support'),                               # Blueprint V2: support joins COMMUNITY
+        ('1464130009844158472', 'updates'),
+        ('1575722248491245648', 'pick-talk'),
+        ('1575722330678894735', 'wins-and-losses'),
+        ('1575722409837731900', 'suggestions'),
+        ('1575722496634781697', 'off-topic'),
+        ('NAME:ask-whisk3y', 'ask-whisk3y'),
+        ('NAME:league', 'league')]),
 ]
 # Private sections at the bottom (hidden from everyone; you and the bot only). Every private text channel the bot can
 # see that LAYOUT doesn't place lands in one of these by name; anything not listed goes to 🧪 TEST LAB, so new practice
 # or test channels end up there automatically. Dec 2026: replaces the single 🔒 LAB dump.
-LAB = '━━ 🧪 TEST LAB ━━'
+LAB = 'TEST LAB'
 PRIVATE_SECTIONS = [
-    ('1576719640564998144', '━━ 🏠 PERSONAL ━━', {'my-teams', 'my-assistant'}),
+    ('1576719640564998144', 'PERSONAL', {'my-teams', 'my-assistant'}),
     ('1576703359526637709', LAB, None),
-    ('1578507686637473924', '━━ 🛠️ ADMIN ━━', {'system-status', 'error-log', 'mod-log', 'bump', 'whisk3y', 'scanner-health'}),
+    ('1578507686637473924', 'ADMIN', {'system-status', 'error-log', 'mod-log', 'bump', 'whisk3y', 'scanner-health'}),
 ]
 PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 # Public channels that must be read-only for members (they can view, read history and react, not type).
@@ -106,11 +108,8 @@ def is_private(c, everyone_id):
 
 
 def lab_name(name):
-    """'🪤-resting-orders' -> '🪤┃resting-orders'; names already in house style (or with no emoji) stay as they are."""
-    if '┃' in name or not name or name[0].isalnum():
-        return name
-    m = re.match(r'^([^a-zA-Z0-9-]+)-(.+)$', name)
-    return '%s┃%s' % (m.group(1), m.group(2)) if m else name
+    """Private channels keep their name, minus any emoji (owner, 2026-12-18): '🪤┃resting-orders' -> 'resting-orders'."""
+    return plain_name(name) or name
 
 
 def norm(name):
@@ -217,7 +216,7 @@ def plan(guild_channels, layout=None, everyone_id=None):
             if by_id[cat_id]['name'] != cat_name:
                 steps.append(('rename', cat_id, by_id[cat_id]['name'], cat_name))
         else:
-            existing = next((c for c in guild_channels if c.get('type') == 4 and c['name'] == cat_name), None)
+            existing = find_section(guild_channels, cat_name)
             key = existing['id'] if existing else 'NEW:' + cat_name
             if not existing:
                 steps.append(('create_category', cat_name))
@@ -372,7 +371,7 @@ def apply(api, gid, guild_channels, steps, bot_role_id, everyone_id, layout=None
     for i, (cat_id, cat_name, chans) in enumerate(layout):
         key = cat_id if cat_id and any(c['id'] == cat_id for c in guild_channels) else None
         if not key:
-            key = made.get('NEW:' + cat_name) or next((c['id'] for c in guild_channels if c.get('type') == 4 and c['name'] == cat_name), None)
+            key = made.get('NEW:' + cat_name) or (find_section(guild_channels, cat_name) or {}).get('id')
         if not key:
             continue
         if not only and not foreign:
