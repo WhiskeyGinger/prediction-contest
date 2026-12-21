@@ -229,7 +229,7 @@ def plan(guild_channels, layout=None, everyone_id=None):
                         steps.append(('keep_private', c['id'], ch_name, parent.get('permission_overwrites') or []))
                     steps.append(('move', c['id'], ch_name, key))
                 if ch_id in READ_ONLY and everyone_id and not is_read_only(c, everyone_id):
-                    steps.append(('lock', c['id'], ch_name))
+                    steps.append(lock_step(c, ch_name, by_id, everyone_id))
                 continue
             if ch_id.startswith('NEW:'):
                 base = ch_id[4:]
@@ -251,8 +251,25 @@ def plan(guild_channels, layout=None, everyone_id=None):
             if c.get('parent_id') != key:
                 steps.append(('move', ch_id, ch_name, key))
             if ch_id in READ_ONLY and everyone_id and not is_read_only(c, everyone_id):
-                steps.append(('lock', ch_id, ch_name))
+                steps.append(lock_step(c, ch_name, by_id, everyone_id))
     return steps
+
+
+def hidden(c, by_id, everyone_id):
+    """True when members can't see the channel: its own @everyone lock hides it, or it has no @everyone setting of its
+    own and its section hides it."""
+    if is_private(c, everyone_id):
+        return True
+    if any(o.get('id') == everyone_id for o in c.get('permission_overwrites') or []):
+        return False
+    return is_private(by_id.get(c.get('parent_id')) or {}, everyone_id)
+
+
+def lock_step(c, ch_name, by_id, everyone_id):
+    """('lock', id, name) for a channel members can see; ('stay_private', id, name) for one the owner hid. A lock gives
+    @everyone View, so locking a hidden channel would make it public: that needs the owner's OK (server-change), never
+    the layout tool (2026-12-21: rug-wallets, smart-money, proven-creators and fantasy-football are private now)."""
+    return ('stay_private' if hidden(c, by_id, everyone_id) else 'lock', c['id'], ch_name)
 
 
 def is_read_only(c, everyone_id):
@@ -287,6 +304,8 @@ def describe(step):
         return 'new category  %s%s' % (step[1], '  (private: only you and the bot)' if step[1] in PRIVATE_NAMES else '')
     if kind == 'lock':
         return 'lock     %s  read-only for members (they can still read and react)' % step[2]
+    if kind == 'stay_private':
+        return 'keep     %s  private (hidden from members, so not made read-only; ask the owner to make it public)' % step[2]
     if kind == 'keep_private':
         return 'private  %s  stays hidden from members after the move' % step[2]
     if kind == 'delete':
@@ -443,7 +462,7 @@ def main(env=os.environ, api=None):
         note = ''
         print('Only these channels: ' + ', '.join(sorted(only)))
     steps += empty_duplicates(chans, lay, steps)
-    print('Plan (%d changes):' % len([s for s in steps if s[0] != 'missing']))
+    print('Plan (%d changes):' % len([s for s in steps if s[0] not in ('missing', 'stay_private')]))
     if note:
         print('  #%s: %s' % (SINGLE, note))
     for s in steps:
