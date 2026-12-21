@@ -536,6 +536,8 @@ def x_feed_row(http, now):
     age = (now - checked).total_seconds() / 60
     if age > WHISK3Y_STALE_MIN:
         return 'bad', 'last scan was %d min ago: the feed has stopped scanning' % age
+    if not snap.get('accounts'):
+        return 'warn', 'the feed is running but watching 0 accounts (account list empty?)'
     broken, fallback = [], []
     for a in snap.get('accounts') or []:
         name, st, feed = a.get('account', '?'), a.get('status'), a.get('feed') or {}
