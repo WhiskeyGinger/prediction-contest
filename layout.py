@@ -431,6 +431,9 @@ def main(env=os.environ, api=None):
     api = api or Discord(token)
     gid = api('GET', '/users/@me/guilds')[0]['id']
     chans = api('GET', '/guilds/%s/channels' % gid)
+    if find_section(chans, 'PRIVATE SCANNER OPERATIONS'):   # Dec 21 reorganization: this older layout would undo it
+        print('This older layout is retired. Use Server change with action whisk3y-layout. Nothing was changed.')
+        return 0
     try:
         dupes, note = extra_singles(api, chans)
     except RuntimeError as e:

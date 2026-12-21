@@ -1,5 +1,9 @@
 """🛠️ General server changes done by the bot (Server change workflow, run by hand or by Claude).
 
+ACTION=whisk3y-layout   the owner-approved WHISK3Y server layout (whisk3y_layout.py): sections, moves, new channels, free/premium
+                 permissions. Never deletes. ACTION=whisk3y-guides topics + pinned guides; ACTION=whisk3y-verify read-only
+                 permission check for free, premium and bot access; ACTION=whisk3y-finish the renames/topics that must wait
+                 for the scanner update (live-calls -> proven-caller-alerts).
 ACTION=delete    CHANNELS="weather-v2, weather-v3"   delete those text channels
 ACTION=rename    CHANNELS="old-name"  NEW_NAME="🧪-new-name"   rename one channel
 ACTION=topic     CHANNELS="name"  TEXT="..."   set a channel's topic
@@ -50,7 +54,10 @@ CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap',
         'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
         'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn',
         'general', 'trade-discussion', 'daily-recap', 'weekly-performance', 'system-status', 'crypto-results',
-        'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls'}
+        'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls',
+        'general-chat', 'announcements', 'how-to-use', 'notification-roles', 'dashboard-preview', 'upgrade-to-premium', 'market-overview', 'trending-tokens',
+        'premium-preview', 'dashboard-access', 'volume-spikes', 'breakouts', 'live-calls', 'proven-caller-alerts', 'ultimate-meme', 'wallet-confluence',
+        'caller-leaderboard', 'premium-chat', 'shadow-research', 'bot-logs', 'scanner-health', 'meme-scanner', 'bundle-alerts'}
 TEXT, VOICE, FORUM = 0, 2, 15
 
 
@@ -597,6 +604,9 @@ def main(env=os.environ, api=None):
         cs = api('GET', '/guilds/%s/channels' % g['id'])
         if chans is None or matches(cs, 'kalshi-picks'):
             gid, chans = g['id'], cs
+    if action in ('whisk3y-layout', 'whisk3y-guides', 'whisk3y-verify', 'whisk3y-finish'):   # Dec 21 server reorganization
+        import whisk3y_layout
+        return whisk3y_layout.run(api, gid, chans, action.split('-', 1)[1], mode)
     if action == 'invites':                            # 🔗 let members make invite links (for invite rewards)
         roles = api('GET', '/guilds/%s/roles' % gid)
         ev = next(r for r in roles if r['id'] == gid)
