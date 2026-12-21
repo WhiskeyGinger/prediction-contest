@@ -139,6 +139,14 @@ class Layout(unittest.TestCase):
         self.assertEqual(int(ow[INTEL]['allow']), W.VIEW | W.HISTORY)
         self.assertTrue(int(ow[PREM]['deny']) & W.SEND)
 
+    def test_smart_trades_does_not_become_a_scanner_input(self):
+        a = Fake()
+        c = a.by('smart-trades')
+        c['permission_overwrites'].append({'id': SCAN, 'type': 1, 'allow': str(W.BOT_POST), 'deny': '0'})
+        self.assertEqual(a.go(), 0)
+        self.assertNotIn(SCAN, [o['id'] for o in a.by('smart-trades')['permission_overwrites']])
+        self.assertEqual((a.go(), a.writes), (0, []))
+
     def test_keep_channels_are_not_repermissioned(self):
         a = Fake()
         before = {c['name']: copy.deepcopy(c['permission_overwrites']) for c in a.chans}
@@ -186,7 +194,7 @@ class Guides(unittest.TestCase):
     def test_every_member_channel_has_a_guide(self):
         for _, _, _, items in W.LAYOUT:
             for _, name, tier in items:
-                if tier not in (W.KEEP, W.PRIVATE) and name != 'rules':
+                if tier not in (W.KEEP, W.PRIVATE, W.UNREAD) and name != 'rules':
                     self.assertTrue(W.GUIDES[name][1] and W.GUIDES[name][2], name)
 
     def test_text_is_safe_for_scanners_and_links_resolve(self):

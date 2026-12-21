@@ -28,6 +28,10 @@ BITS = [(VIEW, 'view'), (SEND, 'send'), (HISTORY, 'history')]
 FREE, PREMIUM, PCHAT, PRIVATE, KEEP = 'free', 'premium', 'premium-chat', 'private', 'keep'
 # 'pump' = premium can read it, bot permissions stay exactly as they are (the feed is paused).
 PUMP = 'pump'
+# 'private-unread' = hidden, and the scanner bot has no access: a setting maps #smart-trades to a buy signal as soon as it can
+# read it, which would change what the scanners alert on. Needs its own owner decision.
+UNREAD = 'private-unread'
+SCANNER_BOT = '1581237807731581030'
 
 # (section id or None to create, name, tier for the section itself, [(channel id or None to create, name, tier)])
 # Names have no emojis (owner, 2026-12-18) and the sections keep the server's '—NAME—' style.
@@ -93,7 +97,7 @@ LAYOUT = [
         ('1581499664438403223', 'scanner-health', PRIVATE),
         (None, 'shadow-research', PRIVATE),
         ('1575140104014397550', 'bot-logs', PRIVATE),          # was error-log (same webhook)
-        ('1582247870973608026', 'smart-trades', PRIVATE),      # extras: scanner feeds members could not see before either
+        ('1582247870973608026', 'smart-trades', UNREAD),      # extras: scanner feeds members could not see before either
         ('1581043633568612412', 'pump-alpha', PRIVATE),
         ('1580383820388245615', 'whisk3y-meme-scanner', PRIVATE)]),
 ]
@@ -144,6 +148,8 @@ def target_overwrites(ow, gid, premium, tier, roles, section=False):
         for r in roles:
             if r.get('managed') and r['name'] in SERVICE_ROLES:
                 ow = overwrite(ow, r['id'], 0, VIEW | HISTORY, 0)
+    if tier == UNREAD:
+        return [o for o in ow if not (o['id'] == SCANNER_BOT and int(o['type']) == 1)]
     if tier != PUMP and not section:
         for bot in BOTS:
             ow = overwrite(ow, bot, 1, BOT_POST, 0)
@@ -193,7 +199,7 @@ def check_no_bypass(api, gid, by_id, roles, premium):
     seen = {}
     for _, _, _, chans in LAYOUT:
         for cid, name, tier in chans:
-            if tier not in (PREMIUM, PCHAT, PRIVATE, PUMP) or not cid:
+            if tier not in (PREMIUM, PCHAT, PRIVATE, UNREAD, PUMP) or not cid:
                 continue
             for o in by_id[cid].get('permission_overwrites') or []:
                 if not int(o['allow']) & VIEW or o['id'] in (gid, premium) or o['id'] in BOTS or o['id'] == owner:
@@ -347,9 +353,11 @@ def verify(api, gid):
                 bad.append('#%s should be premium read-only' % name)
             if tier == PCHAT and (free & VIEW or not paid & SEND):
                 bad.append('#%s should be premium chat' % name)
-            if tier == PRIVATE and (free & VIEW or paid & VIEW):
+            if tier in (PRIVATE, UNREAD) and (free & VIEW or paid & VIEW):
                 bad.append('#%s should be hidden from all members' % name)
-            if tier not in (KEEP,) and not bot & VIEW:
+            if tier == UNREAD and bot & VIEW:
+                bad.append('the scanner bot should not read #%s' % name)
+            if tier not in (KEEP, UNREAD) and not bot & VIEW:
                 bad.append('the scanner bot cannot read #%s' % name)
     managed = {c['id'] for c in chans if c.get('parent_id') in {s[0] for s in LAYOUT}}
     for c in chans:                                            # everything outside the eight sections must stay hidden
