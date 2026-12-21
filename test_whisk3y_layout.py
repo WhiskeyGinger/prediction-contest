@@ -236,5 +236,15 @@ class Guides(unittest.TestCase):
             self.assertEqual((a.go(step), a.writes), (0, []), step)
 
 
+class OldLayout(unittest.TestCase):
+    def test_old_tools_cannot_undo_the_new_layout(self):
+        import layout
+        a = Fake()
+        a.go()
+        a.writes = []
+        api = lambda m, p, b=None: [{'id': G}] if p == '/users/@me/guilds' else a(m, p, b)
+        self.assertEqual((layout.main({'DISCORD_BOT_TOKEN': 'x', 'MODE': 'apply'}, api), a.writes), (0, []))
+
+
 if __name__ == '__main__':
     unittest.main()
