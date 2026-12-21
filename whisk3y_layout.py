@@ -429,6 +429,8 @@ PROMO = (
 GUIDES['dashboard-preview'] = ('The WHISK3Y web dashboard: what premium members get.', '🖥️ WHISK3Y INTELLIGENCE DASHBOARD', PROMO)
 GUIDES['shadow-research'] = ('Private: paper-only research that is never posted to members.', None, None)
 GUIDES['proven-caller-alerts'] = ('Verified Pump.fun caller wallets: real on-chain buys. Research, separate from Pump Calls.',) + GUIDES['live-calls'][1:]
+# Outdated guides by our own bot (they advertise Kalshi and channels that no longer exist): unpinned, never deleted.
+OLD_PINS = {'welcome': 'Welcome to Odds & Ends'}
 COLORS = {PREMIUM: 0xD6A54C, PCHAT: 0xD6A54C, PUMP: 0x80848E}
 
 
@@ -464,6 +466,7 @@ def guides(api, gid, chans, mode, only=None):
             if topic and topic != (c.get('topic') or '') and not hold:
                 todo.append('topic')
             old = body = None
+            stale = []
             if title:
                 body = guide_body(guide, tier, ids)
                 if waiting and name in PENDING:
@@ -471,6 +474,10 @@ def guides(api, gid, chans, mode, only=None):
                 pins = api('GET', '/channels/%s/pins' % c['id']) or []
                 titles = {title} | ({GUIDES[name][1]} if name in GUIDES else set())
                 old = next((m for m in pins if (m.get('author') or {}).get('id') == me and any(e.get('title') in titles for e in m.get('embeds') or [])), None)
+                stale = [m for m in pins if OLD_PINS.get(name) and (m.get('author') or {}).get('id') == me
+                         and any(OLD_PINS[name] in (e.get('title') or '') for e in m.get('embeds') or [])]
+                if stale:
+                    todo.append('unpin the old guide')
                 if not old or not same_embed(old, body):
                     todo.append('update pin' if old else 'pin')
             if hold:
@@ -483,6 +490,8 @@ def guides(api, gid, chans, mode, only=None):
             try:
                 if 'topic' in todo:
                     api('PATCH', '/channels/%s' % c['id'], {'topic': topic})
+                for m in stale:
+                    api('DELETE', '/channels/%s/pins/%s' % (c['id'], m['id']))
                 if 'update pin' in todo:
                     api('PATCH', '/channels/%s/messages/%s' % (c['id'], old['id']), body)
                 elif 'pin' in todo:

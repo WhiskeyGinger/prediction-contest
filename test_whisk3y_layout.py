@@ -72,6 +72,8 @@ class Fake:
         elif method == 'PUT':
             next(m for m in self.msgs[p[2]] if m['id'] == p[4])['pinned'] = True
             self.msgs[p[2]].append({'id': 'n', 'type': 6, 'author': {'id': MAIN}})
+        elif method == 'DELETE' and p[3] == 'pins':
+            next(m for m in self.msgs[p[2]] if m['id'] == p[4])['pinned'] = False
         elif method == 'DELETE':
             self.msgs[p[2]] = [m for m in self.msgs[p[2]] if m['id'] != p[4]]
         return {}
@@ -208,6 +210,16 @@ class Guides(unittest.TestCase):
         box[0]['embeds'][0]['description'] = 'old'
         a.go('guides')
         self.assertEqual((len(box), [w[0] for w in a.writes]), (1, ['PATCH']))
+
+    def test_old_welcome_is_unpinned_not_deleted(self):
+        a = Fake()
+        a.go()
+        box = a.msgs.setdefault(a.by('welcome')['id'], [])
+        box.append({'id': 'old', 'type': 0, 'pinned': True, 'author': {'id': MAIN}, 'embeds': [{'title': '👋 Welcome to Odds & Ends!'}]})
+        box.append({'id': 'other', 'type': 0, 'pinned': True, 'author': {'id': 'x'}, 'embeds': [{'title': '👋 Welcome to Odds & Ends!'}]})
+        a.go('guides')
+        self.assertEqual([m.get('pinned') for m in box[:2]], [False, True])
+        self.assertEqual((a.go('guides'), a.writes), (0, []))
 
     def test_finish_renames_and_updates_topics(self):
         a = Fake()
