@@ -105,6 +105,9 @@ APPROVED = 40   # channels named in the handoff (its text says 41; its lists add
 # marker would turn two output channels into scanner inputs.
 FINISH_RENAME = [('1584585651356045322', 'live-calls', 'proven-caller-alerts')]
 FINISH_TOPICS = ('narrative-alerts', 'near-graduation')
+# These boards are filled by the scanner update; until whisk3y-finish has run, their guide says so.
+PENDING = ('market-overview', 'trending-tokens', 'premium-preview', 'caller-leaderboard')
+PENDING_NOTE = '\n\n**Status:** starting soon. Nothing is posted here yet.'
 PLACEHOLDER = 'WHISK3Y LAYOUT PLACEHOLDER'
 
 
@@ -447,6 +450,7 @@ def guides(api, gid, chans, mode, only=None):
     by_id = {c['id']: c for c in chans}
     by_name = {norm(c['name']): c for c in chans if c.get('type') in (0, 5)}
     ids = {n: c['id'] for n, c in by_name.items()}
+    waiting = any(by_id[i]['name'] == old for i, old, _ in FINISH_RENAME)
     failed = 0
     for _, _, _, items in LAYOUT:
         for cid, name, tier in items:
@@ -462,6 +466,8 @@ def guides(api, gid, chans, mode, only=None):
             old = body = None
             if title:
                 body = guide_body(guide, tier, ids)
+                if waiting and name in PENDING:
+                    body['embeds'][0]['description'] += PENDING_NOTE
                 pins = api('GET', '/channels/%s/pins' % c['id']) or []
                 titles = {title} | ({GUIDES[name][1]} if name in GUIDES else set())
                 old = next((m for m in pins if (m.get('author') or {}).get('id') == me and any(e.get('title') in titles for e in m.get('embeds') or [])), None)
@@ -503,7 +509,7 @@ def finish(api, gid, chans, mode):
             api('PATCH', '/channels/%s' % i, {'name': new})
     if mode == 'apply':
         chans = api('GET', '/guilds/%s/channels' % gid)
-    return guides(api, gid, chans, mode, only=set(FINISH_TOPICS) | {old for _, old, _ in FINISH_RENAME})
+    return guides(api, gid, chans, mode, only=set(FINISH_TOPICS) | set(PENDING) | {old for _, old, _ in FINISH_RENAME})
 
 
 def run(api, gid, chans, step, mode):

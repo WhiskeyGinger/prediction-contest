@@ -212,7 +212,11 @@ class Guides(unittest.TestCase):
     def test_finish_renames_and_updates_topics(self):
         a = Fake()
         a.go(); a.go('guides')
+        board = a.msgs[a.by('trending-tokens')['id']]
+        self.assertIn('starting soon', board[0]['embeds'][0]['description'])
         self.assertEqual(a.go('finish'), 0)
+        self.assertNotIn('starting soon', board[0]['embeds'][0]['description'])
+        self.assertEqual(len(board), 1)
         self.assertFalse(a.by('near-graduation')['topic'].startswith(W.PLACEHOLDER))
         self.assertEqual(a.by('proven-caller-alerts')['id'], '1584585651356045322')
         self.assertEqual(len(a.msgs['1584585651356045322']), 1)
