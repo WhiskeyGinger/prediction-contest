@@ -1,5 +1,6 @@
 """🛠️ General server changes done by the bot (Server change workflow, run by hand or by Claude).
 
+ACTION=premium-layout  Owner-approved fixed member layout; plan/apply, creates the free category and a zero-permission Premium Member role.
 ACTION=delete    CHANNELS="weather-v2, weather-v3"   delete those text channels
 ACTION=rename    CHANNELS="old-name"  NEW_NAME="🧪-new-name"   rename one channel
 ACTION=topic     CHANNELS="name"  TEXT="..."   set a channel's topic
@@ -597,6 +598,9 @@ def main(env=os.environ, api=None):
         cs = api('GET', '/guilds/%s/channels' % g['id'])
         if chans is None or matches(cs, 'kalshi-picks'):
             gid, chans = g['id'], cs
+    if action == 'premium-layout':
+        import premium_layout
+        return premium_layout.run(api, gid, chans, mode, onboarding_without)
     if action == 'invites':                            # 🔗 let members make invite links (for invite rewards)
         roles = api('GET', '/guilds/%s/roles' % gid)
         ev = next(r for r in roles if r['id'] == gid)
