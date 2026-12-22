@@ -448,6 +448,13 @@ def minutes_row(http, now, state, limit):
     return _minutes_line(runs, c, limit)
 
 
+def minutes_paused(row):
+    """Only the Kalshi repo uses paid minutes, so while Kalshi is on hold a high count is nothing to fix: show it as paused."""
+    if 'Kalshi-Formula-6' in PAUSED and row[0] in ('warn', 'bad'):
+        return 'off', row[1].split('. ')[0] + '. Kalshi ' + PAUSED['Kalshi-Formula-6']
+    return row
+
+
 def _minutes_line(runs, c, limit):
     used = sum(runs.values())
     day = c.day + c.hour / 24
@@ -915,7 +922,7 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
     system = []
     system.append(('🔑 Token',) + token_row(http, now))
     limit = int(env.get('STATUS_MINUTES_LIMIT') or 2000)
-    system.append(('⏳ GitHub minutes',) + minutes_row(http, now, state, limit))
+    system.append(('⏳ GitHub minutes',) + minutes_paused(minutes_row(http, now, state, limit)))
     cr = state.get('credits') or {}
     if 'Kalshi-Formula-6' in PAUSED:
         system.append(('🎯 Odds API', 'off', 'Kalshi ' + PAUSED['Kalshi-Formula-6']))
