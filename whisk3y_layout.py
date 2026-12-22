@@ -451,6 +451,9 @@ GUIDES['dashboard'] = ('The WHISK3Y live dashboard: the link and how to sign in.
     '**Link**\n' + DASH + '\n\nTrouble? Ask in {#support}.' + RISK)
 # Link buttons under a pinned guide (owner's mockup, 2026-12-22): every new member is one tap from the dashboard.
 BUTTONS = {'welcome': ('Open Live Dashboard', DASH), 'dashboard': ('Open Live Dashboard', DASH)}
+# The owner's logo (2026-12-22), shown top-right on these cards. Served from this public repo's main branch.
+LOGO = 'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/assets/whisk3y-logo.png'
+LOGO_ON = ('welcome', 'dashboard')
 # Earlier titles of a guide, so the new one edits the same pin instead of posting a second one.
 OLD_TITLES = {'welcome': 'Welcome to WHISK3Y Intelligence', 'dashboard': '🖥️ WHISK3Y INTELLIGENCE DASHBOARD'}
 GUIDES['learn'] = ('One short lesson a week for beginners: reading token cards, liquidity, rug pulls, paper trading.', None, None)
@@ -471,6 +474,8 @@ def guide_body(name, tier, ids):
     link = lambda m: '<#%s>' % ids[m.group(1)] if m.group(1) in ids else '#' + m.group(1)
     body = {'embeds': [{'title': title, 'description': re.sub(r'\{#([a-z0-9-]+)\}', link, text), 'color': COLORS.get(tier, 0x23A55A),
                         'footer': {'text': 'WHISK3Y Intelligence'}}], 'allowed_mentions': {'parse': []}}
+    if name in LOGO_ON:
+        body['embeds'][0]['thumbnail'] = {'url': LOGO}
     if name in BUTTONS:
         label, url = BUTTONS[name]
         body['components'] = [{'type': 1, 'components': [{'type': 2, 'style': 5, 'label': label, 'url': url}]}]
@@ -484,7 +489,7 @@ def _buttons(msg):
 def same_embed(msg, body):
     a, b = (msg.get('embeds') or [{}])[0], body['embeds'][0]
     return (all((a.get(k) or '').strip() == (b[k] or '').strip() for k in ('title', 'description')) and a.get('color') == b['color']
-            and _buttons(msg) == _buttons(body))
+            and _buttons(msg) == _buttons(body) and (a.get('thumbnail') or {}).get('url') == (b.get('thumbnail') or {}).get('url'))
 
 
 def guides(api, gid, chans, mode, only=None):

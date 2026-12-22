@@ -329,12 +329,18 @@ class Launch(unittest.TestCase):
 
 
 class Buttons(unittest.TestCase):
+    def test_logo_file_is_in_the_repo(self):
+        import os
+        self.assertTrue(os.path.getsize(os.path.join(os.path.dirname(os.path.abspath(W.__file__)), 'assets', 'whisk3y-logo.png')) < 300_000)
+
     def test_welcome_and_dashboard_get_the_dashboard_button(self):
         for name in ('welcome', 'dashboard'):
             body = W.guide_body(name, W.FREE, {})
             self.assertEqual(body['components'][0]['components'][0]['url'], W.DASH)
+            self.assertEqual(body['embeds'][0]['thumbnail']['url'], W.LOGO)
             self.assertTrue(W.same_embed(dict(body), body))
             self.assertFalse(W.same_embed({'embeds': body['embeds']}, body))   # an old card without the button gets updated
+            self.assertFalse(W.same_embed(dict(body, embeds=[dict(body['embeds'][0], thumbnail=None)]), body))   # or without the logo
         self.assertNotIn('components', W.guide_body('rules' if W.GUIDES['rules'][1] else 'announcements', W.FREE, {}))
 
 
