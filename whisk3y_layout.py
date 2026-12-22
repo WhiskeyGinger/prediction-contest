@@ -411,7 +411,7 @@ GUIDES = {
     'narrative-alerts': ('Themes picking up on crypto X: how many posts and accounts mention them.', 'About this feed', '**Research.** A theme that several accounts started talking about in the last hour.\n\nIt counts mentions only. It does not predict a price or point to a specific coin.'),
     'market-overview': ('Solana meme coin market summary, updated about every hour.', 'About this board', '**Live board.** One message that updates itself about every hour: token activity, launches, graduations and trending themes.\n\nIt covers what our scanners see, not the whole market.'),
     'new-launches': ('New Pump.fun tokens as they launch. New does not mean good.', 'About this feed', '**Live.** Brand-new Pump.fun tokens.\n\nA launch is not a recommendation. Most new tokens fail within hours, and some launches are missed or late.' + RISK),
-    'near-graduation': ('Tokens getting close to leaving the Pump.fun bonding curve.', 'About this feed', '**Research.** Tokens whose Pump.fun bonding curve is nearly full. When it fills, the coin moves to an open trading pool ("graduates").\n\nMany never make it, and the figures are samples that can be a few minutes old.' + RISK),
+    'near-graduation': ('Tokens getting close to leaving the Pump.fun bonding curve.', 'About this feed', '**Status: still being tested. No alerts have been posted yet.**\n\nThis channel is for tokens whose Pump.fun bonding curve is nearly full. When it fills, the coin moves to an open trading pool ("graduates").\n\nMany never make it, and the figures are samples that can be a few minutes old.' + RISK),
     'graduates': ('Coins that just left Pump.fun, safety-checked. Paper trades only.', 'About this feed', '**Research.** Coins that just graduated from Pump.fun and passed our safety checks. Each alert is followed with simulated money so wins and losses both count.' + RISK),
     'trending-tokens': ('The most-traded Pump.fun tokens right now. Activity only, no signals.', 'About this board', '**Live board.** The Pump.fun tokens with the most trading in the last hour, with address, basic market data and a chart link.\n\nIt is sorted by trading volume and nothing else. Being on the list is not a signal, and coins premium members were just alerted to are left out for a while.' + RISK),
     'premium-preview': ('Delayed examples of premium alerts, picked by a fixed rule before the result is known.', 'About this feed', '**Delayed, not live.** Real premium alerts, shown at least 30 minutes late with their original time and what happened since.\n\nThe first premium alert of each three-hour block is shown, win or lose. That rule is fixed in advance, so results are not cherry-picked.\n\nThese are examples, not trades to copy. See {#upgrade-to-premium}.'),
@@ -445,6 +445,10 @@ PROMO = (
     'Dashboard:\n' + DASH + '\n\nVisit {#upgrade-to-premium} to unlock premium access.\n\n'
     '*Automated Pump Calls are currently paused. Trading involves risk, and signals do not guarantee profits.*\n\n**Status:** sign-in is open. Premium members tap **Sign in with Discord**.')
 GUIDES['dashboard-preview'] = ('The WHISK3Y web dashboard: what premium members get.', '🖥️ WHISK3Y INTELLIGENCE DASHBOARD', PROMO)
+GUIDES['learn'] = ('One short lesson a week for beginners: reading token cards, liquidity, rug pulls, paper trading.', None, None)
+GUIDES['league'] = ('Paper league: tap 🎯 under a graduate alert within 10 minutes to follow it with $10 paper. Not real money, not advice.', None, None)
+GUIDES['trade-discussion'] = ('Talk trades and setups. Opinions only, not advice.', None, None)
+GUIDES['weekly-recap'] = ('Weekly recap of past alerts. Paper results only, not advice.', None, None)
 GUIDES['shadow-research'] = ('Private: paper-only research that is never posted to members.', None, None)
 GUIDES['proven-caller-alerts'] = ('Verified Pump.fun caller wallets: real on-chain buys. Research, separate from Pump Calls.',) + GUIDES['live-calls'][1:]
 # Outdated guides by our own bot (they advertise Kalshi and channels that no longer exist): unpinned, never deleted.
@@ -560,6 +564,88 @@ def announce(api, gid, chans, mode):
     return 0
 
 
+# ── what a new member meets first ────────────────────────────────────────────────────────────────────────────────────────
+DESCRIPTION = 'Automated Solana and Pump.fun research: live alerts, risk warnings and honest results. Free while in early access.'
+# Members only see the default channels plus the ones they pick, so every open section is a default.
+DEFAULT_SECTIONS = ('1575982243640250368', '1584646635684630539', '1582472584434422002', '1581329296096497788', '1575721416286797855')
+# The status boards the old dashboard script put into #dashboard-preview on Dec 21 (it matched any name with "dashboard").
+MISPOSTED = ('Live dashboard', 'Kalshi picks · record', 'Biggest Kalshi buys', 'Smart money track record', 'Meme radar · paper results')
+
+
+def join_menu(board, chans, gid):
+    """(new onboarding body, [what changes]) or (None, []). Options whose channels are all gone are dropped. Pure."""
+    from server_change import public_defaults
+    known = {c['id'] for c in chans}
+    want, _ = public_defaults(chans, gid, list(DEFAULT_SECTIONS))
+    have = board.get('default_channel_ids') or []
+    parents = {c['id']: c.get('parent_id') for c in chans}
+    extra, _ = public_defaults(chans, gid, [i for i in have if i not in want and parents.get(i) not in want])
+    defaults, notes = want + extra, []
+    if set(defaults) != set(have):
+        notes.append('default channels: every open section (%d entries, was %d)' % (len(defaults), len(have)))
+    prompts = []
+    for p in board.get('prompts') or []:
+        q = {k: p.get(k) for k in ('id', 'type', 'title', 'single_select', 'in_onboarding')}
+        q['required'], q['options'] = False, []
+        for o in p.get('options') or []:
+            left = [i for i in o.get('channel_ids') or [] if i in known]
+            if o.get('channel_ids') and not left:
+                notes.append('remove "%s" (its channel is gone)' % o.get('title'))
+                continue
+            e = o.get('emoji') or {}
+            q['options'].append({'id': o.get('id'), 'title': o.get('title'), 'description': o.get('description'), 'role_ids': o.get('role_ids') or [],
+                                 'channel_ids': left, 'emoji_id': e.get('id'), 'emoji_name': e.get('name'), 'emoji_animated': bool(e.get('animated'))})
+        if p.get('required') and q['options']:
+            notes.append('"%s" can be skipped' % p.get('title'))
+        if q['options']:
+            prompts.append(q)
+    if not notes:
+        return None, []
+    return {'prompts': prompts, 'default_channel_ids': defaults, 'enabled': board.get('enabled', True), 'mode': board.get('mode', 0)}, notes
+
+
+def launch(api, gid, chans, mode):
+    """Join menu, default channels, server description, and the boards that were posted into #dashboard-preview by mistake."""
+    body, notes = join_menu(api('GET', '/guilds/%s/onboarding' % gid), chans, gid)
+    if (api('GET', '/guilds/%s' % gid).get('description') or '') != DESCRIPTION:
+        notes = notes + ['server description: "%s"' % DESCRIPTION]
+        desc = True
+    else:
+        desc = False
+    me, wrong = api('GET', '/users/@me')['id'], []
+    prev = next((c for c in chans if c.get('type') == 0 and norm(c['name']) == 'dashboard-preview'), None)
+    if prev:
+        wrong = [m for m in api('GET', '/channels/%s/messages?limit=50' % prev['id']) or []
+                 if (m.get('author') or {}).get('id') == me and not m.get('pinned')
+                 and any(t in (e.get('title') or '') for e in m.get('embeds') or [] for t in MISPOSTED)]
+    if wrong:
+        notes = notes + ['delete %d status boards our bot posted in #dashboard-preview by mistake' % len(wrong)]
+    # Same name again changes nothing, but Discord refuses it when the role is above the bot: proves the bot can hand it out.
+    prem = next((r for r in api('GET', '/guilds/%s/roles' % gid) if r['name'] == founders.PREMIUM), None)
+    print('Plan:\n  ' + '\n  '.join(notes or ['nothing to change']))
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    failed = 0
+    if prem:
+        try:
+            api('PATCH', '/guilds/%s/roles/%s' % (gid, prem['id']), {'name': prem['name']})
+            print('  the bot can hand out %s' % founders.PREMIUM)
+        except RuntimeError as e:
+            failed += 1
+            print('  PROBLEM: the bot cannot manage %s (%s). Move the bot\'s role above it.' % (founders.PREMIUM, str(e)[:100]))
+    steps = ([('PUT', '/guilds/%s/onboarding' % gid, body)] if body else []) + ([('PATCH', '/guilds/%s' % gid, {'description': DESCRIPTION})] if desc else [])
+    steps += [('DELETE', '/channels/%s/messages/%s' % (prev['id'], m['id']), None) for m in wrong]
+    for s in steps:
+        try:
+            api(*s)
+        except RuntimeError as e:
+            failed += 1
+            print('  FAILED %s %s: %s' % (s[0], s[1].split('/')[-1], str(e)[:200]))
+    print('Done.' if not failed else '%d step(s) failed.' % failed)
+    return 1 if failed else 0
+
+
 def run(api, gid, chans, step, mode):
     if gid != GUILD or mode not in ('plan', 'apply'):
         print('Stopped: unexpected server or mode. Nothing was changed.')
@@ -567,7 +653,7 @@ def run(api, gid, chans, step, mode):
     try:
         if step == 'verify':
             return verify(api, gid)
-        return {'layout': layout, 'guides': guides, 'finish': finish, 'announce': announce}[step](api, gid, chans, mode)
+        return {'launch': launch, 'layout': layout, 'guides': guides, 'finish': finish, 'announce': announce}[step](api, gid, chans, mode)
     except ValueError as e:
         print('Stopped: %s. Nothing was changed.' % e)
         return 1

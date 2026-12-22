@@ -2,7 +2,7 @@
 
 ACTION=whisk3y-layout   the owner-approved WHISK3Y server layout (whisk3y_layout.py): sections, moves, new channels, free/premium
                  permissions. Never deletes. ACTION=whisk3y-guides topics + pinned guides; ACTION=whisk3y-verify read-only
-                 permission check for free, premium and bot access; ACTION=whisk3y-finish the renames/topics that must wait
+                 permission check for free, premium and bot access; ACTION=whisk3y-launch  join menu, default channels, server description; ACTION=whisk3y-finish the renames/topics that must wait
                  for the scanner update (live-calls -> proven-caller-alerts).
 ACTION=delete    CHANNELS="weather-v2, weather-v3"   delete those text channels
 ACTION=rename    CHANNELS="old-name"  NEW_NAME="🧪-new-name"   rename one channel
@@ -604,7 +604,7 @@ def main(env=os.environ, api=None):
         cs = api('GET', '/guilds/%s/channels' % g['id'])
         if chans is None or matches(cs, 'kalshi-picks'):
             gid, chans = g['id'], cs
-    if action in ('whisk3y-layout', 'whisk3y-guides', 'whisk3y-verify', 'whisk3y-finish', 'whisk3y-announce'):   # Dec 21 server reorganization
+    if action in ('whisk3y-layout', 'whisk3y-guides', 'whisk3y-verify', 'whisk3y-finish', 'whisk3y-announce', 'whisk3y-launch'):   # Dec 21 server reorganization
         import whisk3y_layout
         return whisk3y_layout.run(api, gid, chans, action.split('-', 1)[1], mode)
     if action == 'invites':                            # 🔗 let members make invite links (for invite rewards)

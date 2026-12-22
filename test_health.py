@@ -109,7 +109,7 @@ class FakeHttp:
                 '/guilds/1/members/99': {'roles': [bot_role]},
                 '/guilds/1/channels': [{'id': str(i), 'name': n.replace("'", '’'), 'permission_overwrites': [],
                                         'last_message_id': b.get('last', {}).get(n, snowflake(NOW - dt.timedelta(hours=1)))}
-                                       for i, n in enumerate(health.EXPECTED_CHANNELS + ['pump-calls'])
+                                       for i, n in enumerate(health.EXPECTED_CHANNELS + ['dashboard', 'pump-calls'])
                                        if n not in b.get('missing', ())]}
         return (200, json.dumps(data[path]).encode(), {}) if path in data else (404, b'', {})
 
@@ -221,8 +221,8 @@ class Pieces(unittest.TestCase):
         no_attach = sum(health.P[k] for k in (health.BOT_NEEDS | {'THREADS', 'SEND_THREADS'}) - {'ATTACH'})
         st, line = health.discord_row(FakeHttp(bot={'role_perms': no_attach}), 'tok')
         self.assertEqual(st, 'bad'); self.assertIn('attach files', line)
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['insider-buys']}), 'tok')
-        self.assertIn('#insider-buys', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['weekly-recap']}), 'tok')
+        self.assertIn('#weekly-recap', line)
 
     def test_crunch_needs_threads_not_send(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
@@ -232,8 +232,8 @@ class Pieces(unittest.TestCase):
         self.assertEqual(sorted(n for n in need if not eff & health.P[n]), ['SEND_THREADS', 'THREADS'])
         eff = health.permissions(base | health.P['THREADS'] | health.P['SEND_THREADS'], ow, '1', ['2'], '99')
         self.assertFalse([n for n in need if not eff & health.P[n]])
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['insider-buys']}), 'tok')
-        self.assertIn('#insider-buys', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['weekly-recap']}), 'tok')
+        self.assertIn('#weekly-recap', line)
 
     def test_channel_overwrite_denies(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
