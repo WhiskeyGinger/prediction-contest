@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import dashboard as D
+REAL_BOARDS_CHANNEL = D.BOARDS_CHANNEL
 import health
 from test_health import FakeHttp, NOW, iso
 
@@ -50,6 +51,8 @@ class Dash(FakeHttp):
 
 class Dashboard(unittest.TestCase):
     def setUp(self):
+        self.addCleanup(setattr, D, 'BOARDS_CHANNEL', D.BOARDS_CHANNEL)
+        D.BOARDS_CHANNEL = 'dashboard'          # the fake server's boards channel; the real one is #live-boards (below)
         d = Path(tempfile.mkdtemp())
         self.state, self.hstate = d / 'dash.json', d / 'health.json'
         self.hstate.write_text(json.dumps({'bad': {}, 'checked_at': NOW.isoformat()}))
@@ -79,6 +82,11 @@ class Dashboard(unittest.TestCase):
         self.assertIn('Earlier version (v1): alerts 1–4 (−$15.55)', text)
         h = self.go(Dash())
         self.assertEqual([p[0] for p in h.posts], ['PATCH'] * 5)
+
+    def test_never_posts_into_the_web_dashboard_channel(self):
+        self.assertEqual(REAL_BOARDS_CHANNEL, 'live-boards')
+        D.BOARDS_CHANNEL = REAL_BOARDS_CHANNEL         # the real setting (2026-12-22): #dashboard holds the web dashboard link
+        self.assertEqual(self.go(Dash()).posts, [])
 
     def test_other_dashboard_channels_are_left_alone(self):
         class Preview(Dash):

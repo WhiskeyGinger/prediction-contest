@@ -58,7 +58,7 @@ CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap',
         'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn',
         'general', 'trade-discussion', 'daily-recap', 'weekly-performance', 'system-status', 'crypto-results',
         'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls',
-        'general-chat', 'announcements', 'how-to-use', 'notification-roles', 'dashboard-preview', 'upgrade-to-premium', 'market-overview', 'trending-tokens',
+        'general-chat', 'announcements', 'how-to-use', 'notification-roles', 'dashboard-preview', 'dashboard', 'upgrade-to-premium', 'market-overview', 'trending-tokens',
         'premium-preview', 'dashboard-access', 'volume-spikes', 'breakouts', 'live-calls', 'proven-caller-alerts', 'ultimate-meme', 'wallet-confluence',
         'caller-leaderboard', 'premium-chat', 'shadow-research', 'bot-logs', 'scanner-health', 'meme-scanner', 'bundle-alerts'}
 TEXT, VOICE, FORUM = 0, 2, 15

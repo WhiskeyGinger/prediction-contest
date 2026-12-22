@@ -256,55 +256,93 @@ class OldLayout(unittest.TestCase):
 
 
 class Launch(unittest.TestCase):
-    def board(self):
-        o = lambda i, t, ch: {'id': i, 'title': t, 'description': None, 'role_ids': ['r' + i], 'channel_ids': ch, 'emoji': {'id': None, 'name': '🎮', 'animated': False}}
-        return {'enabled': True, 'mode': 0, 'default_channel_ids': ['1575717969584193627', 'gone'], 'prompts': [
-            {'id': 'p', 'type': 0, 'title': 'What are you here for?', 'single_select': False, 'required': True, 'in_onboarding': True,
-             'options': [o('1', 'Free Games', ['gone']), o('2', 'Meme coin alerts', ['1578045595094880368'])]}]}
+    """The owner's onboarding spec (2026-12-22): 7 starting channels, one optional multi-choice alerts question."""
+    NAMES = list(W.DEFAULT_CHANNELS) + [n for *_, chs in W.ALERTS for n in chs]
 
     def chans(self):
-        c = server()
-        for x in c:
-            if x['id'] in W.DEFAULT_SECTIONS:
-                x['permission_overwrites'] = []
-        return c
+        out = [{'id': 'c%d' % i, 'type': 0, 'name': n, 'permission_overwrites': []} for i, n in enumerate(dict.fromkeys(self.NAMES))]
+        for c in out:
+            if c['name'] in ('volume-spikes', 'breakouts', 'proven-caller-alerts', 'ultimate-meme'):
+                c['permission_overwrites'] = copy.deepcopy(HIDE)          # premium: the option still puts it in the sidebar
+        return out
 
-    def test_dead_options_go_and_every_open_section_is_shown(self):
-        body, notes = W.join_menu(self.board(), self.chans(), W.GUILD)
-        self.assertEqual(set(body['default_channel_ids']), set(W.DEFAULT_SECTIONS))
-        self.assertEqual([o['title'] for o in body['prompts'][0]['options']], ['Meme coin alerts'])
-        self.assertFalse(body['prompts'][0]['required'])
-        self.assertEqual(body['prompts'][0]['options'][0]['emoji_name'], '🎮')
-        self.assertTrue(any('Free Games' in n for n in notes))
-        again = dict(self.board(), default_channel_ids=body['default_channel_ids'])
-        again['prompts'][0].update(required=False, options=again['prompts'][0]['options'][1:])
-        self.assertEqual(W.join_menu(again, self.chans(), W.GUILD), (None, []))
+    def old_board(self):
+        return {'enabled': True, 'mode': 0, 'default_channel_ids': ['sec1', 'sec2'], 'prompts': [
+            {'id': 'p', 'type': 0, 'title': 'What are you here for?', 'single_select': False, 'required': True, 'in_onboarding': True,
+             'options': [{'id': 'o1', 'title': 'Meme coin alerts', 'description': None, 'role_ids': ['meme'], 'channel_ids': ['c9'],
+                          'emoji': {'id': None, 'name': '🐸', 'animated': False}}]}]}
 
-    def test_hidden_sections_never_become_defaults(self):
+    def test_builds_the_owner_menu(self):
+        body, notes, make = W.join_menu(self.old_board(), self.chans(), G, roles() + [{'id': 'meme', 'name': '🔔 Meme Alerts'}])
+        ids = {c['name']: c['id'] for c in self.chans()}
+        self.assertEqual(body['default_channel_ids'], [ids[n] for n in W.DEFAULT_CHANNELS])
+        p = body['prompts'][0]
+        self.assertEqual((p['id'], p['title'], p['required'], p['single_select']), ('p', 'Which alerts are you interested in?', False, False))
+        self.assertEqual([o['title'] for o in p['options']], ['Volume Spikes', 'Breakouts', 'Live Calls', 'Ultimate Meme Intelligence',
+                                                              'New Launches & Graduations', 'Live X Feed', 'Breaking News & Narratives'])
+        launches = p['options'][4]
+        self.assertEqual(launches['role_ids'], ['meme'])                  # the existing graduate pings keep working
+        self.assertEqual(launches['channel_ids'], [ids['new-launches'], ids['near-graduation'], ids['graduates']])
+        self.assertNotIn(W.ROLE, [r for o in p['options'] for r in o['role_ids']])   # premium is never a join-menu choice
+        self.assertEqual(make, ['🔔 Breakouts', '🔔 Live Calls', '🔔 News', '🔔 Ultimate Meme', '🔔 Volume Spikes', '🔔 X Feed'])
+        self.assertTrue(any('starting channels' in n for n in notes))
+
+    def test_rerun_changes_nothing(self):
+        rs = roles() + [{'id': 'r' + a[3], 'name': a[3]} for a in W.ALERTS]
+        body, _, _ = W.join_menu(self.old_board(), self.chans(), G, rs)
+        live = dict(body, prompts=[dict(body['prompts'][0], options=[dict(o, emoji={'id': None, 'name': o['emoji_name']}) for o in body['prompts'][0]['options']])])
+        self.assertEqual(W.join_menu(live, self.chans(), G, rs), (None, [], []))
+
+    def test_hidden_starting_channel_stops_everything(self):
         c = self.chans()
-        next(x for x in c if x['id'] == W.DEFAULT_SECTIONS[1])['permission_overwrites'] = copy.deepcopy(HIDE)
-        self.assertNotIn(W.DEFAULT_SECTIONS[1], W.join_menu(self.board(), c, W.GUILD)[0]['default_channel_ids'])
+        next(x for x in c if x['name'] == 'support')['permission_overwrites'] = copy.deepcopy(HIDE)
+        with self.assertRaises(ValueError):
+            W.join_menu(self.old_board(), c, G, roles())
 
-    def test_apply_removes_only_the_misposted_boards(self):
-        chans = self.chans() + [{'id': '900', 'type': 0, 'name': 'dashboard-preview', 'parent_id': W.LAYOUT[0][0]}]
+    def test_apply_makes_roles_then_menu_and_removes_only_the_misposted_boards(self):
+        chans = self.chans()
+        dash = next(c for c in chans if c['name'] == 'dashboard')['id']
         msg = lambda i, t, who=MAIN, pin=False: {'id': i, 'author': {'id': who}, 'pinned': pin, 'embeds': [{'title': t}]}
-        msgs = [msg('a', '📈 Kalshi picks · record since Dec 2'), msg('b', '📊 Odds & Ends · Live dashboard'), msg('c', '🖥️ WHISK3Y INTELLIGENCE DASHBOARD', pin=True),
+        msgs = [msg('a', '📈 Kalshi picks · record since Dec 2'), msg('b', '📊 Odds & Ends · Live dashboard'), msg('c', '🖥️ WHISK3Y Live Dashboard', pin=True),
                 msg('d', '📊 Odds & Ends · Live dashboard', who='5')]
         writes = []
 
         def api(method, path, body=None):
             if method != 'GET':
-                writes.append((method, path)); return {}
-            if path.endswith('/onboarding'): return self.board()
-            if path.endswith('/roles'): return roles()
+                writes.append((method, path, body))
+                return {'id': 'new-' + body['name']} if path.endswith('/roles') else {}
+            if path.endswith('/onboarding'): return self.old_board()
+            if path.endswith('/roles'): return roles() + [{'id': 'meme', 'name': '🔔 Meme Alerts'}]
             if '/messages?' in path: return msgs
             if path == '/users/@me': return {'id': MAIN}
-            return {'description': 'Kalshi picks'}
+            return {'description': W.DESCRIPTION}
         self.assertEqual(W.run(api, W.GUILD, chans, 'launch', 'plan'), 0)
         self.assertEqual(writes, [])
         self.assertEqual(W.run(api, W.GUILD, chans, 'launch', 'apply'), 0)
-        self.assertEqual([p for m, p in writes if m == 'DELETE'], ['/channels/900/messages/a', '/channels/900/messages/b'])
+        made = [b['name'] for m, p, b in writes if m == 'POST' and p.endswith('/roles')]
+        self.assertEqual(len(made), 6)
+        put = next(b for m, p, b in writes if m == 'PUT')
+        self.assertEqual(put['prompts'][0]['options'][0]['role_ids'], ['new-🔔 Volume Spikes'])
+        self.assertLess([w[0] for w in writes].index('POST'), [w[0] for w in writes].index('PUT'))
+        self.assertEqual([p for m, p, b in writes if m == 'DELETE'], ['/channels/%s/messages/a' % dash, '/channels/%s/messages/b' % dash])
         self.assertTrue(len(W.DESCRIPTION) <= 120)
+
+
+class Buttons(unittest.TestCase):
+    def test_logo_file_is_in_the_repo(self):
+        import os
+        self.assertTrue(os.path.getsize(os.path.join(os.path.dirname(os.path.abspath(W.__file__)), 'assets', 'whisk3y-logo.png')) < 300_000)
+
+    def test_welcome_and_dashboard_get_the_dashboard_button(self):
+        for name in ('welcome', 'dashboard'):
+            body = W.guide_body(name, W.FREE, {})
+            self.assertEqual(body['components'][0]['components'][0]['url'], W.DASH)
+            self.assertEqual(body['embeds'][0]['thumbnail']['url'], W.LOGO)
+            self.assertTrue(W.same_embed(dict(body), body))
+            self.assertFalse(W.same_embed({'embeds': body['embeds']}, body))   # an old card without the button gets updated
+            self.assertFalse(W.same_embed(dict(body, embeds=[dict(body['embeds'][0], thumbnail=None)]), body))   # or without the logo
+        self.assertNotIn('components', W.guide_body('rules' if W.GUIDES['rules'][1] else 'announcements', W.FREE, {}))
+
 
 if __name__ == '__main__':
     unittest.main()

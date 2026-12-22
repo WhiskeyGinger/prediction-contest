@@ -21,6 +21,7 @@ import health
 from health import Http, stamp, ago, money, norm_channel
 
 STATE = Path('.state/dashboard.json')
+BOARDS_CHANNEL = 'live-boards'   # 2026-12-22: #dashboard now holds the web dashboard link (owner's onboarding spec)
 HEALTH_STATE = Path('.state/health.json')
 GOLD = 0xF2C230
 USERNAME_NOTE = 'Paper-tracked · Not a guarantee · Updates every hour'
@@ -282,9 +283,9 @@ def main(now=None, env=os.environ, http=None, state_path=STATE, health_path=HEAL
         return 0
     bot = Bot(http, token)
     chans = channels(bot)
-    target = next((cid for name, cid in chans.items() if re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') == 'dashboard'), None)   # never #dashboard-preview or #dashboard-access
+    target = next((cid for name, cid in chans.items() if re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') == BOARDS_CHANNEL), None)   # never #dashboard (the web dashboard's link, 2026-12-22)
     if not target:
-        print('No channel called "dashboard". Nothing posted.')
+        print('No channel called "%s". Nothing posted.' % BOARDS_CHANNEL)
         return 0
     try:
         hstate = json.loads(Path(health_path).read_text())
