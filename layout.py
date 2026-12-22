@@ -88,6 +88,13 @@ READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Private practice channels that sit in a public section: moved without ever becoming visible to members.
 KEEP_PRIVATE = {'meme-scanner'}
+# The owner's Blueprint V2 sections (Dec 13). Private channels the owner placed in them (e.g. the planned #bundle-alerts and
+# the six KALSHI INTELLIGENCE channels) stay where they are instead of being swept into 🧪 TEST LAB (2026-12-18).
+BLUEPRINT_SECTIONS = {'1581329042290901142',   # PREMIUM INTELLIGENCE
+                      '1581329291881357438',   # LIVE INTELLIGENCE
+                      '1581329047047114832',   # ON-CHAIN INTELLIGENCE
+                      '1581329289901637685',   # KALSHI INTELLIGENCE
+                      '1581329296096497788'}   # PERFORMANCE CENTER
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
 ADMIN_ID = '1578507686637473924'   # 🛠️ ADMIN; only private copies there count
@@ -131,6 +138,8 @@ def full_layout(guild_channels, everyone_id=None, layout=LAYOUT, skip=()):
                 norm(c['name']) in placed_names:
             continue
         parent = cats.get(c.get('parent_id'))
+        if c.get('parent_id') in BLUEPRINT_SECTIONS:
+            continue                                   # the owner's Blueprint V2 place wins
         if is_private(c, everyone_id) or (parent and is_private(parent, everyone_id) and not c.get('permission_overwrites')):
             groups[section_for(c['name'])].append((c['id'], lab_name(c['name'])))
     out = list(layout)
