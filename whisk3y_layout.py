@@ -67,7 +67,7 @@ LAYOUT = [
         ('1581237184319721583', 'ultimate-meme', PREMIUM),
         ('1581570458829062166', 'top-ranked-tokens', PREMIUM),
         ('1581570459839889512', 'rising-stars', PREMIUM),
-        ('1580587849584222308', 'pump-calls', PUMP)]),
+        ('1580587849584222308', 'whisk3y-calls', PUMP)]),       # was pump-calls (owner, 2026-12-22)
     # Same section ID: the wallet-confluence scanner refuses to post if this channel's section changes.
     ('1581329047047114832', '—PREMIUM ON-CHAIN INTELLIGENCE—', PREMIUM, [
         ('1578908549679939625', 'smart-money', PREMIUM),
@@ -291,15 +291,22 @@ def order_body(chans):
     return body
 
 
-def layout(api, gid, chans, mode):
+def layout(api, gid, chans, mode, only=None):
+    """only = channel names from LAYOUT: change just those channels, leave the rest of the server and the order alone."""
     roles = api('GET', '/guilds/%s/roles' % gid)
     steps = layout_plan(chans, roles, gid)
+    if only:
+        ids = {cid for _, _, _, items in LAYOUT for cid, name, _ in items if cid and name in only}
+        if len(ids) != len(only):
+            raise ValueError('not in the layout: %s' % ', '.join(sorted(only)))
+        steps = [s for s in steps if s[1] in ids]
     check_no_bypass(api, gid, {c['id']: c for c in chans}, roles, premium_role(roles)['id'])
     print('Plan: %d changes, no deletions' % len(steps) if steps else 'Sections, channels and permissions are already right.')
     for *_, line in steps:
         print('  ' + line)
     if mode != 'apply':
-        print('  then put everything in the approved order')
+        if not only:
+            print('  then put everything in the approved order')
         print('\nPlan only. Run again with mode = apply to do it.')
         return 0
     for verb, cid, body, line in steps:
@@ -308,6 +315,8 @@ def layout(api, gid, chans, mode):
         else:
             api('PATCH', '/channels/%s' % cid, body)
         print('Done: ' + line)
+    if only:
+        return 0
     chans = api('GET', '/guilds/%s/channels' % gid)
     order = order_body(chans)
     if order:
@@ -426,6 +435,7 @@ GUIDES = {
     'top-ranked-tokens': (None, 'About this board', '**Live board.** The ten best-scoring eligible coins, in one message that updates itself.\n\nThe score mixes momentum, participation, safety and our own signals. Missing data scores zero.' + RISK),
     'rising-stars': (None, 'About this feed', '**Live research.** Coins whose score jumped at least eight points in about five minutes and passed every gate.' + RISK),
     'pump-calls': ('PAUSED: automated Pump Calls are being validated. Older posts are kept as history.', 'Automated Pump Calls are paused', '**Status: paused.** Automated Pump Calls are going through more validation, so nothing new is posted here.\n\nEverything below is history, not a live signal. The feed returns only when the owner approves it. {#announcements} will say so first.\n\nProven caller alerts are a separate feature and keep running.'),
+    'whisk3y-calls': ('In testing: coins several top Pump.fun callers pick within minutes. No calls are posted yet.', 'Whisk3y Calls: in testing', '**Status: in testing.** No calls are posted here yet.\n\n**The idea**\nOne call when several top Pump.fun callers pick the same coin within minutes, after safety checks.\n\nWe are testing how many callers it should take. The feed starts only if the results hold up and the owner approves it. {#announcements} will say so first.\n\nOlder posts below are history from Pump Calls, not live signals.' + RISK),
     'smart-money': ('Wallets that keep buying early, and the coins they are buying. Research only.', 'About this feed', '**Research.** Wallets that bought several coins early before they ran, and new coins they show up in.\n\nA good record can be luck, and these wallets can sell before you see the post.' + RISK),
     'wallet-confluence': ('Two or more tracked wallets buying the same coin within 15 minutes.', 'About this feed', '**Live research.** One card when at least two tracked wallets buy the same coin within 15 minutes and none of them sold.\n\nTwo wallets can belong to one person. Quiet days are normal.' + RISK),
     'proven-creators': ('Creators whose earlier coins did well, and their new launches.', 'About this feed', '**Research.** Pump.fun creators with good earlier coins, and what they launch next.\n\nPast coins say little about the next one.' + RISK),
@@ -518,7 +528,7 @@ def guides(api, gid, chans, mode, only=None):
                 if waiting and name in PENDING:
                     body['embeds'][0]['description'] += PENDING_NOTE
                 pins = api('GET', '/channels/%s/pins' % c['id']) or []
-                titles = {title} | ({GUIDES[name][1]} if name in GUIDES else set()) | ({OLD_TITLES[guide]} if guide in OLD_TITLES else set())
+                titles = {title} | ({GUIDES['pump-calls'][1]} if name == 'whisk3y-calls' else set()) | ({GUIDES[name][1]} if name in GUIDES else set()) | ({OLD_TITLES[guide]} if guide in OLD_TITLES else set())
                 old = next((m for m in pins if (m.get('author') or {}).get('id') == me and any(e.get('title') in titles for e in m.get('embeds') or [])), None)
                 stale = [m for m in pins if OLD_PINS.get(name) and (m.get('author') or {}).get('id') == me
                          and any(OLD_PINS[name] in (e.get('title') or '') for e in m.get('embeds') or [])]
@@ -699,13 +709,17 @@ def launch(api, gid, chans, mode):
     return 1 if failed else 0
 
 
-def run(api, gid, chans, step, mode):
+def run(api, gid, chans, step, mode, only=None):
     if gid != GUILD or mode not in ('plan', 'apply'):
         print('Stopped: unexpected server or mode. Nothing was changed.')
         return 1
     try:
         if step == 'verify':
             return verify(api, gid)
+        if only:
+            if step not in ('layout', 'guides'):
+                raise ValueError('channel names only work with layout and guides')
+            return {'layout': layout, 'guides': guides}[step](api, gid, chans, mode, only=only)
         return {'launch': launch, 'layout': layout, 'guides': guides, 'finish': finish, 'announce': announce}[step](api, gid, chans, mode)
     except ValueError as e:
         print('Stopped: %s. Nothing was changed.' % e)

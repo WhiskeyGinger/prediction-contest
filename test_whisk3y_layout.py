@@ -131,13 +131,34 @@ class Layout(unittest.TestCase):
 
     def test_pump_calls_bot_rights_unchanged(self):
         a = Fake()
-        c = a.by('pump-calls')
+        c = a.by('whisk3y-calls')
         c['permission_overwrites'].append({'id': INTEL, 'type': 0, 'allow': str(W.VIEW | W.HISTORY), 'deny': '0'})
         a.go()
-        ow = {o['id']: o for o in a.by('pump-calls')['permission_overwrites']}
+        ow = {o['id']: o for o in a.by('whisk3y-calls')['permission_overwrites']}
         self.assertNotIn(SCAN, ow)
         self.assertEqual(int(ow[INTEL]['allow']), W.VIEW | W.HISTORY)
         self.assertTrue(int(ow[PREM]['deny']) & W.SEND)
+
+    def test_one_channel_only(self):
+        a = Fake()
+        c = a.by('whisk3y-calls')
+        c.update(name='pump-calls', parent_id='77')
+        before = copy.deepcopy([x for x in a.chans if x is not c])
+        self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'layout', 'plan', only={'whisk3y-calls'}), 0)
+        self.assertEqual(a.writes, [])
+        self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'layout', 'apply', only={'whisk3y-calls'}), 0)
+        self.assertEqual([p for _, p, _ in a.writes], ['/channels/1580587849584222308'])
+        self.assertEqual((c['name'], c['parent_id']), ('whisk3y-calls', '1581329042290901142'))
+        ow = {o['id']: o for o in c['permission_overwrites']}
+        self.assertTrue(int(ow[G]['deny']) & W.VIEW)
+        self.assertTrue(int(ow[PREM]['allow']) & W.VIEW and int(ow[PREM]['deny']) & W.SEND)
+        self.assertEqual([x for x in a.chans if x is not c], before)
+        old = W.guide_body('pump-calls', W.PUMP, {})
+        a.msgs[c['id']] = [dict(old, id='m0', author={'id': MAIN}, type=0, pinned=True)]
+        self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'guides', 'apply', only={'whisk3y-calls'}), 0)
+        self.assertEqual([m['embeds'][0]['title'] for m in a.msgs[c['id']]], ['Whisk3y Calls: in testing'])
+        self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'layout', 'apply', only={'nope'}), 1)
+        self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'finish', 'apply', only={'whisk3y-calls'}), 1)
 
     def test_smart_trades_does_not_become_a_scanner_input(self):
         a = Fake()
