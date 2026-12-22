@@ -330,3 +330,53 @@ class DeleteSection(unittest.TestCase):
     def test_section_with_other_channels_left_is_refused(self):
         with self.assertRaises(ValueError):
             S.plan(self.CH, 'delete', ['KALSHI', 'kalshi-picks'])
+
+
+class CleanOld(unittest.TestCase):
+    def fake(self, msgs):
+        calls = []
+        chans = [{'id': 'W', 'type': 0, 'name': 'welcome'}, {'id': 'R', 'type': 0, 'name': 'rules'}, {'id': 'C', 'type': 0, 'name': 'general'}]
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path == '/users/@me/guilds': return [{'id': 'G'}]
+            if path == '/guilds/G/channels': return chans
+            if path == '/guilds/G': return {'owner_id': 'own'}
+            if path == '/users/@me': return {'id': 'bot'}
+            if path.startswith('/channels/W/messages'): return msgs.get('W', [])
+            if path.startswith('/channels/R/messages'): return msgs.get('R', [])
+            return {}
+        return api, calls
+
+    def env(self, mode, chans='welcome, rules'):
+        return {'DISCORD_BOT_TOKEN': 't', 'MODE': mode, 'ACTION': 'clean-old', 'CHANNELS': chans}
+
+    W = [{'id': 'new', 'author': {'id': 'bot'}, 'timestamp': '2026-12-21T23:08:00Z', 'embeds': [{'title': 'Welcome to WHISK3Y Intelligence'}]},
+         {'id': 'img', 'author': {'id': 'bot'}, 'timestamp': '2026-12-14T03:30:40Z', 'content': '', 'embeds': [], 'attachments': [{}]},
+         {'id': 'old', 'author': {'id': 'bot'}, 'timestamp': '2026-12-14T03:30:00Z', 'embeds': [{'title': '👋 Welcome to Odds & Ends!'}]},
+         {'id': 'far', 'author': {'id': 'bot'}, 'timestamp': '2026-12-10T00:00:00Z', 'content': '', 'embeds': []},
+         {'id': 'person', 'author': {'id': 'x'}, 'timestamp': '2026-12-14T03:30:10Z', 'content': '', 'embeds': []}]
+
+    def test_welcome_deletes_old_card_and_its_empty_post_only(self):
+        api, calls = self.fake({'W': self.W})
+        self.assertEqual(S.main(self.env('apply', 'welcome'), api), 0)
+        self.assertEqual(sorted(c[1] for c in calls if c[0] == 'DELETE'), ['/channels/W/messages/img', '/channels/W/messages/old'])
+
+    def test_plan_deletes_nothing(self):
+        api, calls = self.fake({'W': self.W})
+        self.assertEqual(S.main(self.env('plan'), api), 0)
+        self.assertFalse([c for c in calls if c[0] == 'DELETE'])
+
+    def test_rules_kept_until_new_card_is_pinned(self):
+        old = {'id': 'r0', 'author': {'id': 'own'}, 'timestamp': '2026-11-27T03:52:00Z', 'content': '# 📜 Server Rules\nBe nice'}
+        api, calls = self.fake({'R': [old]})
+        self.assertEqual(S.main(self.env('apply', 'rules'), api), 0)
+        self.assertFalse([c for c in calls if c[0] == 'DELETE'])
+        card = {'id': 'r1', 'author': {'id': 'bot'}, 'pinned': True, 'timestamp': '2026-12-22T15:00:00Z', 'embeds': [{'title': '📜 Server Rules'}]}
+        api, calls = self.fake({'R': [card, old]})
+        self.assertEqual(S.main(self.env('apply', 'rules'), api), 0)
+        self.assertEqual([c[1] for c in calls if c[0] == 'DELETE'], ['/channels/R/messages/r0'])
+
+    def test_other_channels_refused(self):
+        api, calls = self.fake({})
+        self.assertEqual(S.main(dict(self.env('apply'), CHANNELS='welcome, general'), api), 1)
+        self.assertFalse([c for c in calls if c[0] == 'DELETE'])
