@@ -45,11 +45,32 @@ def guild(api):
     return gid, api('GET', '/guilds/%s/channels' % gid)
 
 
-def is_private(c, gid, chans):
+def is_private(c, gid, chans, base_view=True):
+    """True when members can't see the channel. Odds & Ends gives @everyone no View Channel at the server level
+    (base_view False), so there a channel is public only when its own @everyone setting allows View."""
+    def ow(x):
+        return next((o for o in x.get('permission_overwrites') or [] if o.get('id') == gid), None)
+
     def hidden(x):
-        return any(o.get('id') == gid and int(o.get('deny') or 0) & PRIVATE_VIEW for o in x.get('permission_overwrites') or [])
+        o = ow(x)
+        return bool(o) and bool(int(o.get('deny') or 0) & PRIVATE_VIEW)
     parent = next((p for p in chans if p['id'] == c.get('parent_id')), None)
-    return hidden(c) or (parent is not None and hidden(parent) and not c.get('permission_overwrites'))
+    if hidden(c) or (parent is not None and hidden(parent) and not c.get('permission_overwrites')):
+        return True
+    if base_view:
+        return False
+    o = ow(c)
+    return not (o and int(o.get('allow') or 0) & PRIVATE_VIEW)
+
+
+def everyone_can_view(api, gid):
+    """Does @everyone have View Channel server-wide? Unknown counts as no (never print a private channel)."""
+    try:
+        roles = api('GET', '/guilds/%s/roles' % gid) or []
+        role = next((r for r in roles if isinstance(r, dict) and r.get('id') == gid), None)
+        return bool(role) and bool(int(role.get('permissions') or 0) & PRIVATE_VIEW)
+    except Exception:
+        return False
 
 
 def find(chans, name):
@@ -84,12 +105,13 @@ def show(m):
 
 def peek(api, names, limit):
     gid, chans = guild(api)
+    base_view = everyone_can_view(api, gid)
     for n in names:
         c = find(chans, n)
         if not c:
             print('#%s: no single channel by that name' % n)
             continue
-        if is_private(c, gid, chans):
+        if is_private(c, gid, chans, base_view):
             print('#%s: private channel, not shown (this repo\'s logs are public)' % c['name'])
             continue
         msgs = api('GET', '/channels/%s/messages?limit=%d' % (c['id'], limit)) or []
@@ -120,8 +142,9 @@ def report_embed(text, items):
 def post_report(api, text, items, owner=''):
     c = report_channel(api)
     body = {'embeds': [report_embed(text, items)], 'allowed_mentions': {'users': [owner]} if owner else {'parse': []}}
-    if owner and items:
-        body['content'] = '<@%s> Whisk3y needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
+    if owner:                                      # 🔔 always @mention the owner, OK needed or not
+        body['content'] = ('<@%s> Whisk3y needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
+                           if items else '<@%s> 🥃 Whisk3y\'s report is in.' % owner)
     api('POST', '/channels/%s/messages' % c['id'], body)
     print('report posted (%d items)' % len(items))
     return 0
@@ -192,10 +215,13 @@ def open_jobs(msgs, bot_id):
     return [{'job': n, 'text': t} for n, t in sorted(jobs.items()) if n not in closed]
 
 
-def done(api, text):
+def done(api, text, owner=''):
     c = report_channel(api)
     text = text if text.startswith(('✅', '⚠')) else '✅ ' + text
-    api('POST', '/channels/%s/messages' % c['id'], {'content': text[:1900], 'allowed_mentions': {'parse': []}})
+    body = {'content': text[:1900], 'allowed_mentions': {'parse': []}}
+    if owner:                                      # 🔔 @mention the owner
+        body = {'content': '<@%s> %s' % (owner, text[:1900]), 'allowed_mentions': {'users': [owner]}}
+    api('POST', '/channels/%s/messages' % c['id'], body)
     print('confirmation posted')
     return 0
 
@@ -215,13 +241,13 @@ def main(env=os.environ, api=None):
     if action == 'post':
         items = json.loads(env.get('ITEMS') or '[]')
         return post_report(api, env.get('TEXT') or '', [str(i) for i in items][:15], owner)
+    if action in ('inbox', 'done') and not owner:  # no STATUS_PING_USER_ID variable: the server owner is the owner
+        gid0 = api('GET', '/users/@me/guilds')[0]['id']
+        owner = str(api('GET', '/guilds/%s' % gid0).get('owner_id') or '')
     if action == 'inbox':
-        if not owner:                              # no STATUS_PING_USER_ID variable: the server owner is the owner
-            gid0 = api('GET', '/users/@me/guilds')[0]['id']
-            owner = str(api('GET', '/guilds/%s' % gid0).get('owner_id') or '')
         return inbox(api, owner)
     if action == 'done':
-        return done(api, env.get('TEXT') or '')
+        return done(api, env.get('TEXT') or '', '' if (env.get('OWNER_PINGS') or '').strip().lower() == 'off' else owner)
     print('ACTION must be peek, post, inbox or done.')
     return 1
 

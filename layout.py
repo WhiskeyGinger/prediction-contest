@@ -40,14 +40,7 @@ LAYOUT = [
         ('NEW:dashboard', 'dashboard'),
         ('1575908492089233638', 'weekly-recap'),
         ('NAME:learn', 'learn')]),
-    ('1575139659816902777', 'KALSHI', [
-        ('1575139777232244736', 'kalshi-picks'),
-        ('1576456895546392707', 'whale-buys'),
-        ('1575998099321655477', 'paper-trades'),
-        ('1575139867095077005', 'daily-summary'),
-        # Dec 9: the Kalshi practice tests moved here out of 🧪 TEST LAB (owner's ask: less clutter); the section is private.
-        ('NAME:sharp-bettors', 'sharp-bettors'),
-        ('NAME:resting-orders', 'resting-orders')]),   # Dec 13: retired 🎯 smart-bar, ⚡ line-move-watcher, ⭐ favorite-orders channels deleted (owner approved)
+    # KALSHI section and its channels deleted 2026-12-20 (owner: Kalshi on hold, focus on crypto).
     ('1575988410437337108', 'SMART MONEY', [
         ('1575883322318659664', 'insider-buys'),
         ('1575903004924846141', 'congress-trades')]),
@@ -61,9 +54,9 @@ LAYOUT = [
         ('1575711604778205324', 'lottery-value')]),
     # Dec 13: WHISK3Y Blueprint V2 (owner-approved) moved the crypto member channels into its own sections. Only the
     # channels this tool already managed are listed there; the blueprint's other channels are left alone.
-    ('1581329044723470627', 'MEMECOIN SCANNERS', [
-        ('NEW:graduates', 'graduates')]),
+    # Dec 17: the owner removed MEMECOIN SCANNERS and put graduates back in CRYPTO; the layout keeps that.
     ('1578507685068931254', 'CRYPTO', [
+        ('NEW:graduates', 'graduates'),
         ('NAME:meme-scanner', 'meme-scanner')]),                     # private bot feed, stays private
     ('1581329047047114832', 'ON-CHAIN INTELLIGENCE', [
         ('1578611799551377459', 'rug-wallets'),
@@ -94,7 +87,14 @@ PRIVATE_NAMES = {name for _, name, _ in PRIVATE_SECTIONS}
 READ_ONLY = {'1578611799551377459', '1578908549679939625', 'NAME:proven-creators', 'NAME:fantasy-football'}
 READ_ONLY_ALLOW = (1 << 10) | (1 << 16) | (1 << 6)
 # Private practice channels that sit in a public section: moved without ever becoming visible to members.
-KEEP_PRIVATE = {'sharp-bettors', 'resting-orders', 'meme-scanner'}
+KEEP_PRIVATE = {'meme-scanner'}
+# The owner's Blueprint V2 sections (Dec 13). Private channels the owner placed in them (e.g. the planned #bundle-alerts and
+# the six KALSHI INTELLIGENCE channels) stay where they are instead of being swept into 🧪 TEST LAB (2026-12-18).
+BLUEPRINT_SECTIONS = {'1581329042290901142',   # PREMIUM INTELLIGENCE
+                      '1581329291881357438',   # LIVE INTELLIGENCE
+                      '1581329047047114832',   # ON-CHAIN INTELLIGENCE
+                      '1581329289901637685',   # KALSHI INTELLIGENCE
+                      '1581329296096497788'}   # PERFORMANCE CENTER
 # Only one #system-status should exist. Extras are deleted on apply, but only when the bot can prove which one is in use.
 SINGLE = 'system-status'
 ADMIN_ID = '1578507686637473924'   # 🛠️ ADMIN; only private copies there count
@@ -138,6 +138,8 @@ def full_layout(guild_channels, everyone_id=None, layout=LAYOUT, skip=()):
                 norm(c['name']) in placed_names:
             continue
         parent = cats.get(c.get('parent_id'))
+        if c.get('parent_id') in BLUEPRINT_SECTIONS:
+            continue                                   # the owner's Blueprint V2 place wins
         if is_private(c, everyone_id) or (parent and is_private(parent, everyone_id) and not c.get('permission_overwrites')):
             groups[section_for(c['name'])].append((c['id'], lab_name(c['name'])))
     out = list(layout)
@@ -236,7 +238,7 @@ def plan(guild_channels, layout=None, everyone_id=None):
                         steps.append(('keep_private', c['id'], ch_name, parent.get('permission_overwrites') or []))
                     steps.append(('move', c['id'], ch_name, key))
                 if ch_id in READ_ONLY and everyone_id and not is_read_only(c, everyone_id):
-                    steps.append(('lock', c['id'], ch_name))
+                    steps.append(lock_step(c, ch_name, by_id, everyone_id))
                 continue
             if ch_id.startswith('NEW:'):
                 base = ch_id[4:]
@@ -258,8 +260,25 @@ def plan(guild_channels, layout=None, everyone_id=None):
             if c.get('parent_id') != key:
                 steps.append(('move', ch_id, ch_name, key))
             if ch_id in READ_ONLY and everyone_id and not is_read_only(c, everyone_id):
-                steps.append(('lock', ch_id, ch_name))
+                steps.append(lock_step(c, ch_name, by_id, everyone_id))
     return steps
+
+
+def hidden(c, by_id, everyone_id):
+    """True when members can't see the channel: its own @everyone lock hides it, or it has no @everyone setting of its
+    own and its section hides it."""
+    if is_private(c, everyone_id):
+        return True
+    if any(o.get('id') == everyone_id for o in c.get('permission_overwrites') or []):
+        return False
+    return is_private(by_id.get(c.get('parent_id')) or {}, everyone_id)
+
+
+def lock_step(c, ch_name, by_id, everyone_id):
+    """('lock', id, name) for a channel members can see; ('stay_private', id, name) for one the owner hid. A lock gives
+    @everyone View, so locking a hidden channel would make it public: that needs the owner's OK (server-change), never
+    the layout tool (2026-12-21: rug-wallets, smart-money, proven-creators and fantasy-football are private now)."""
+    return ('stay_private' if hidden(c, by_id, everyone_id) else 'lock', c['id'], ch_name)
 
 
 def is_read_only(c, everyone_id):
@@ -294,6 +313,8 @@ def describe(step):
         return 'new category  %s%s' % (step[1], '  (private: only you and the bot)' if step[1] in PRIVATE_NAMES else '')
     if kind == 'lock':
         return 'lock     %s  read-only for members (they can still read and react)' % step[2]
+    if kind == 'stay_private':
+        return 'keep     %s  private (hidden from members, so not made read-only; ask the owner to make it public)' % step[2]
     if kind == 'keep_private':
         return 'private  %s  stays hidden from members after the move' % step[2]
     if kind == 'delete':
@@ -438,6 +459,9 @@ def main(env=os.environ, api=None):
     api = api or Discord(token)
     gid = api('GET', '/users/@me/guilds')[0]['id']
     chans = api('GET', '/guilds/%s/channels' % gid)
+    if find_section(chans, 'PRIVATE SCANNER OPERATIONS'):   # Dec 21 reorganization: this older layout would undo it
+        print('This older layout is retired. Use Server change with action whisk3y-layout. Nothing was changed.')
+        return 0
     try:
         dupes, note = extra_singles(api, chans)
     except RuntimeError as e:
@@ -450,7 +474,7 @@ def main(env=os.environ, api=None):
         note = ''
         print('Only these channels: ' + ', '.join(sorted(only)))
     steps += empty_duplicates(chans, lay, steps)
-    print('Plan (%d changes):' % len([s for s in steps if s[0] != 'missing']))
+    print('Plan (%d changes):' % len([s for s in steps if s[0] not in ('missing', 'stay_private')]))
     if note:
         print('  #%s: %s' % (SINGLE, note))
     for s in steps:

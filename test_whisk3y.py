@@ -15,14 +15,16 @@ def ch(cid, name, parent=None, private=False):
 
 
 class Api:
-    def __init__(self, chans, msgs=None):
+    def __init__(self, chans, msgs=None, everyone_view=True):
         self.chans, self.msgs, self.calls = chans, msgs or {}, []
+        self.everyone_view = everyone_view
 
     def __call__(self, method, path, body=None):
         self.calls.append((method, path, body))
         if path == '/users/@me/guilds': return [{'id': G}]
         if path == '/users/@me': return {'id': 'bot'}
         if path.endswith('/channels'): return self.chans
+        if path.endswith('/roles'): return [{'id': G, 'permissions': str(W.PRIVATE_VIEW if self.everyone_view else 0)}]
         if '/messages' in path and method == 'GET': return self.msgs.get(path.split('/')[2], [])
         return {}
 
@@ -52,6 +54,23 @@ class Peek(unittest.TestCase):
         self.assertIn('private channel, not shown', out)
         self.assertIn('[button] 📋 See all → u', out)
         self.assertFalse(any('/channels/a/messages' in c[1] for c in api.calls))
+
+    def test_no_server_wide_view_means_only_allowed_channels_print(self):
+        # Odds & Ends: @everyone has no View Channel server-wide, so a channel with no @everyone setting is private.
+        pub = ch('p', '🎓┃graduates')
+        pub['permission_overwrites'] = [{'id': G, 'allow': str(W.PRIVATE_VIEW), 'deny': '0'}]
+        api = Api([pub, ch('x', '📰┃x-feed')], {'p': [{'content': 'hello'}], 'x': [{'content': 'SECRET'}]}, everyone_view=False)
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            W.peek(api, ['graduates', 'x-feed'], 5)
+        out = buf.getvalue()
+        self.assertIn('hello', out)
+        self.assertNotIn('SECRET', out)
+        self.assertFalse(any('/channels/x/messages' in c[1] for c in api.calls))
+
+    def test_roles_unreadable_counts_as_private(self):
+        self.assertFalse(W.everyone_can_view(lambda *a: (_ for _ in ()).throw(RuntimeError('403')), G))
 
 
 class Inbox(unittest.TestCase):

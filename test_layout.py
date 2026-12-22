@@ -95,9 +95,29 @@ class ProvenCreators(unittest.TestCase):
         self.assertIn(('move', 'pc', 'proven-creators', self.CRYPTO), steps)
         self.assertFalse(any(s[0] == 'keep_private' for s in steps))   # already locked on its own
 
+    def test_private_channel_never_locked_public(self):
+        # 2026-12-21: the owner hid proven-creators again. A lock gives @everyone View, so the layout must leave it hidden.
+        g = self.guild(True)
+        g[1]['parent_id'] = self.CRYPTO
+        steps = L.plan(g, L.full_layout(g, 'g'), 'g')
+        self.assertFalse(any(s[0] == 'lock' for s in steps))
+        self.assertIn(('stay_private', 'pc', 'proven-creators'), steps)
+        self.assertIn('keep', L.describe(('stay_private', 'pc', 'proven-creators')))
+        calls = []
+        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n%d' % len(calls)}, 'g', g, steps, 'bot', 'g',
+                L.full_layout(g, 'g'), {'proven-creators'})
+        self.assertFalse([c for c in calls if c[1] == '/channels/pc' and 'permission_overwrites' in (c[2] or {})])
+
+    def test_hidden_by_section_never_locked_public(self):
+        g = self.guild(False)                  # no lock of its own; its section hides it
+        g[2]['permission_overwrites'] = [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)}]
+        g[1]['parent_id'] = self.CRYPTO
+        self.assertFalse(any(s[0] == 'lock' for s in L.plan(g, L.full_layout(g, 'g'), 'g')))
+
     def test_made_public_read_only(self):
         g = self.guild(True)
         g[1]['parent_id'] = self.CRYPTO        # already moved
+        g[1]['permission_overwrites'] = []     # members can see it (its section doesn't hide it)
         steps = L.plan(g, L.full_layout(g, 'g'), 'g')
         self.assertEqual([s for s in steps if s[1] == 'pc'], [('rename', 'pc', '🏅┃proven-creators', 'proven-creators'),
                                                           ('lock', 'pc', 'proven-creators')])
@@ -161,6 +181,18 @@ class Lab(unittest.TestCase):
         self.assertIn(('create_category', L.LAB), steps)
         self.assertIn(('rename', 'x1', '🪤-elon-watch', 'elon-watch'), steps)
         self.assertFalse(any(s[1] == 'x3' for s in steps if len(s) > 1))
+
+    def test_blueprint_private_channels_stay_put(self):
+        kalshi_intel = '1581329289901637685'
+        cs = chans() + [{'id': kalshi_intel, 'name': 'KALSHI INTELLIGENCE', 'type': 4, 'position': 9,
+                         'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(L.VIEW)}]},
+                        dict(self.priv('k1', 'kalshi-alerts'), parent_id=kalshi_intel),
+                        self.priv('x1', 'elon-watch')]
+        lay = L.full_layout(cs, 'g')
+        placed = [cid for _, _, chs in lay for cid, _ in chs]
+        self.assertNotIn('k1', placed)          # the owner's Blueprint place wins
+        self.assertIn('x1', placed)             # other private channels still go to TEST LAB
+        self.assertFalse(any(len(s) > 1 and s[1] == 'k1' for s in L.plan(cs, lay)))
 
     def test_sections_by_name(self):
         cs = chans() + [self.priv('a', 'my-teams'), self.priv('b', 'bump'), self.priv('c', 'error-log'),
@@ -230,11 +262,8 @@ if __name__ == '__main__':
 
 
 class TidyDec9(unittest.TestCase):
-    def test_kalshi_tests_in_kalshi_and_assistant_personal(self):
-        kal = next(chs for _, name, chs in L.LAYOUT if 'KALSHI' in name)
-        ids = [cid for cid, _ in kal]
-        for n in ('sharp-bettors', 'resting-orders'):   # smart-bar, line-move-watcher, favorite-orders deleted Dec 13
-            self.assertIn('NAME:' + n, ids); self.assertIn(n, L.KEEP_PRIVATE)
+    def test_kalshi_gone_and_assistant_personal(self):   # KALSHI section deleted 2026-12-20 (owner)
+        self.assertFalse([name for _, name, _ in L.LAYOUT if 'KALSHI' in name])
         self.assertEqual(L.section_for('🤖┃my-assistant'), 'PERSONAL')
 
 
@@ -246,7 +275,8 @@ class BlueprintV2(unittest.TestCase):
         self.assertIn('support', secs['COMMUNITY'])
         self.assertIn('updates', secs['COMMUNITY'])
         self.assertIn('wins-and-losses', secs['COMMUNITY'])
-        self.assertIn('graduates', secs['MEMECOIN SCANNERS'])
+        self.assertIn('graduates', secs['CRYPTO'])   # Dec 17: owner moved it back; no MEMECOIN SCANNERS
+        self.assertNotIn('MEMECOIN SCANNERS', secs)
         self.assertIn('rug-wallets', secs['ON-CHAIN INTELLIGENCE'])
         self.assertEqual(L.section_for('🛠️・scanner-health'), 'ADMIN')
         self.assertIn('meme-scanner', L.KEEP_PRIVATE)

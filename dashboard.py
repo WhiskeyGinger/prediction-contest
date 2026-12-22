@@ -1,7 +1,7 @@
 """📊 Odds & Ends live dashboard: one public channel of boards that keep themselves up to date.
 
 Runs right after the hourly health check (health.yml). Posts through the bot (DISCORD_BOT_TOKEN, already set) into the
-channel whose name contains "dashboard", and edits the same messages every hour, so the channel always shows:
+channel called exactly "dashboard", and edits the same messages every hour, so the channel always shows:
   1. 🩺 status: all scanners running, or how many are catching up, plus 🟢/🟡 per public scanner (no internals);
   2. 📈 Kalshi picks: record and win % of every pick since RECORD_SINCE (all pick types) + the latest picks;
   3. 🐋 whale buys: the biggest $5K+ Kalshi buys in the last few hours;
@@ -42,7 +42,7 @@ def pct(x):
 def status_embed(hstate, now):
     bad = hstate.get('bad') or {}
     checked = hstate.get('checked_at')
-    public = [c for c in health.CHECKS if c[0] not in health.PRIVATE_CHECKS]     # private test scanners stay off this page
+    public = [c for c in health.CHECKS if c[0] not in health.PRIVATE_CHECKS and c[1] not in health.PAUSED]   # private and paused scanners stay off this page
     scanners = [c for c in public if c[0] in bad]
     if not checked:
         line = '⚪ Status coming up after the next check.'
@@ -282,9 +282,9 @@ def main(now=None, env=os.environ, http=None, state_path=STATE, health_path=HEAL
         return 0
     bot = Bot(http, token)
     chans = channels(bot)
-    target = next((cid for name, cid in chans.items() if 'dashboard' in name), None)
+    target = next((cid for name, cid in chans.items() if re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') == 'dashboard'), None)   # never #dashboard-preview or #dashboard-access
     if not target:
-        print('No channel with "dashboard" in its name (the layout tool creates 📊┃dashboard). Nothing posted.')
+        print('No channel called "dashboard". Nothing posted.')
         return 0
     try:
         hstate = json.loads(Path(health_path).read_text())

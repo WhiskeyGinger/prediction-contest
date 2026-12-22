@@ -1,5 +1,9 @@
 """🛠️ General server changes done by the bot (Server change workflow, run by hand or by Claude).
 
+ACTION=whisk3y-layout   the owner-approved WHISK3Y server layout (whisk3y_layout.py): sections, moves, new channels, free/premium
+                 permissions. Never deletes. ACTION=whisk3y-guides topics + pinned guides; ACTION=whisk3y-verify read-only
+                 permission check for free, premium and bot access; ACTION=whisk3y-launch  join menu, default channels, server description; ACTION=whisk3y-finish the renames/topics that must wait
+                 for the scanner update (live-calls -> proven-caller-alerts).
 ACTION=delete    CHANNELS="weather-v2, weather-v3"   delete those text channels
 ACTION=rename    CHANNELS="old-name"  NEW_NAME="🧪-new-name"   rename one channel
 ACTION=topic     CHANNELS="name"  TEXT="..."   set a channel's topic
@@ -15,7 +19,7 @@ ACTION=blueprint  WHISK3Y Master Blueprint V2 channel step (tracker items 003 an
 ACTION=pin       CHANNELS="speed-check"  NEW_NAME="title"  TEXT="message"   post a bot message (an embed) in one channel and
                  pin it. Rerun with the same title: the pinned message is edited in place instead of posting a new one.
                  TEXT may use \\n for new lines. Needs the bot's Send Messages + Pin Messages (or Manage Messages) there.
-ACTION=access    CHANNELS="kalshi, kalshi-picks"  TEXT="read-only" (or "chat")   members' access to channels or sections
+ACTION=access    CHANNELS="kalshi, kalshi-picks"  TEXT="read-only" (or "chat", or "hidden")   members' access to channels or sections
                  (a section is matched by its name without the ━━ and emoji, e.g. 'kalshi'): read-only = view, read history,
                  react, no typing; chat = view, read, type, attach, react and write in threads (tickets). Only the @everyone
                  overwrite changes; a channel with its own lock (deny View) inside a section stays private.
@@ -24,6 +28,8 @@ ACTION=bot-access  CHANNELS="live intelligence"  let the bot itself post in thos
                  its channels): View, Send, Embed Links, Attach Files, Read History, Manage Webhooks and Pin Messages, only the
                  ones the bot already has server-wide. For channels where members are read-only, so the bot was blocked too.
 ACTION=move  CHANNELS="a, b"  NEW_NAME="SECTION"  move channels into a section; each keeps its own permissions.
+ACTION=create  CHANNELS="premium-chat"  NEW_NAME="PREMIUM INTELLIGENCE"  TEXT="topic"   make one new text channel in a section,
+                 with the same permissions as that section (copied), then let the bot post there. Stops if the name is taken.
 ACTION=drop-join-option  ROLE="Major Spikes"  remove every join-menu option that gives ROLE (the role itself is kept).
 ACTION=plain-names  take the emojis (and the ┃ ━━ ・ decoration around them) out of every channel and category name
                  (owner, 2026-12-18: emojis make it hard to see what a channel or section is). '🏆┃pick’em-contest' ->
@@ -40,15 +46,22 @@ import re
 import sys
 import time
 
-from health import norm_channel, plain_name
+from health import find_section, norm_channel, plain_name
 from layout import Discord
 
-CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap', 'kalshi-picks', 'whale-buys', 'paper-trades',
-        'daily-summary', 'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
+# Kalshi channels left CORE on 2026-12-20: the owner had them deleted (Kalshi on hold, focus on crypto).
+CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap',
+        'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
         'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn',
         'general', 'trade-discussion', 'daily-recap', 'weekly-performance', 'system-status', 'crypto-results',
-        'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls'}
+        'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls',
+        'general-chat', 'announcements', 'how-to-use', 'notification-roles', 'dashboard-preview', 'upgrade-to-premium', 'market-overview', 'trending-tokens',
+        'premium-preview', 'dashboard-access', 'volume-spikes', 'breakouts', 'live-calls', 'proven-caller-alerts', 'ultimate-meme', 'wallet-confluence',
+        'caller-leaderboard', 'premium-chat', 'shadow-research', 'bot-logs', 'scanner-health', 'meme-scanner', 'bundle-alerts'}
 TEXT, VOICE, FORUM = 0, 2, 15
+
+
+CATEGORY = 4
 
 
 def matches(chans, key):
@@ -56,6 +69,8 @@ def matches(chans, key):
         return [c for c in chans if c['id'] == key.strip()]
     key = norm_channel(key)
     exact = [c for c in chans if c.get('type') in (TEXT, VOICE, FORUM) and norm_channel(c['name']) == key]
+    if not exact:                                       # a section by name (delete only; see plan())
+        exact = [c for c in chans if c.get('type') == CATEGORY and norm_channel(c['name']) == key]
     return exact or [c for c in chans if c.get('type') in (TEXT, VOICE, FORUM) and norm_channel(c['name']).startswith(key + '-')]
 
 
@@ -79,6 +94,13 @@ def plan(chans, action, names, new_name='', text=''):
             raise ValueError('%r matches %d channels (%s); use the channel ID' % (
                 n, len(m), ', '.join('%s in %s, ID %s' % (c['name'], secs.get(c.get('parent_id'), 'no section'), c['id']) for c in m)))
         c = m[0]
+        if c.get('type') == CATEGORY:
+            if action != 'delete':
+                raise ValueError('%r is a section; only delete works on sections here' % n)
+            left = [x['name'] for x in chans if x.get('parent_id') == c['id'] and not any(
+                (m := matches(chans, other)) and len(m) == 1 and m[0]['id'] == x['id'] for other in names)]
+            if left:
+                raise ValueError('section %s still has channels not being deleted: %s' % (c['name'], ', '.join(left)))
         if action == 'delete' and norm_channel(c['name']) in CORE:
             raise ValueError('#%s is a core channel and is never deleted by this workflow' % c['name'])
         steps.append((action, c, new_name if action in ('rename', 'join-option', 'move') else text))
@@ -284,6 +306,7 @@ def pin(api, c, title, text, mode):
 ACCESS = {  # allow, deny for @everyone
     'read-only': ((1 << 10) | (1 << 16) | (1 << 6), 1 << 11),
     'chat': ((1 << 10) | (1 << 16) | (1 << 6) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 38), 1 << 17),
+    'hidden': (0, 1 << 10),   # members can't see it at all; history kept (2026-12-20: Kalshi on hold)
 }
 
 
@@ -309,6 +332,33 @@ def access_plan(chans, gid, names, level):
     return out
 
 
+def onboarding_without(onboarding, ids):
+    """(new onboarding body for PUT, names-free message) with the channel ids taken out of the join menu, or (None, why).
+    Discord refuses to hide a channel that is still a join-menu channel ("Onboarding channels must be readable by everyone").
+    Options left with no channels and no roles are dropped. Pure."""
+    ids = set(ids)
+    defaults = onboarding.get('default_channel_ids') or []
+    in_options = [o for p in onboarding.get('prompts') or [] for o in p.get('options') or [] if ids & set(o.get('channel_ids') or [])]
+    if not ids & set(defaults) and not in_options:
+        return None, 'not in the join menu'
+
+    def put_option(o):
+        e = o.get('emoji') or {}
+        out = {k: o.get(k) for k in ('id', 'title', 'description', 'role_ids')}
+        out['channel_ids'] = [i for i in o.get('channel_ids') or [] if i not in ids]
+        out.update(emoji_id=e.get('id'), emoji_name=e.get('name'), emoji_animated=bool(e.get('animated')))
+        return out
+    body = {'prompts': [], 'default_channel_ids': [i for i in defaults if i not in ids],
+            'enabled': onboarding.get('enabled', True), 'mode': onboarding.get('mode', 0)}
+    for p in onboarding.get('prompts') or []:
+        q = {k: p.get(k) for k in ('id', 'type', 'title', 'single_select', 'required', 'in_onboarding')}
+        q['options'] = [x for x in (put_option(o) for o in p.get('options') or []) if x['channel_ids'] or x['role_ids']]
+        body['prompts'].append(q)
+    return body, 'take it out of the join menu first (%d default channel%s, %d option%s)' % (
+        len(defaults) - len(body['default_channel_ids']), '' if len(defaults) - len(body['default_channel_ids']) == 1 else 's',
+        len(in_options), '' if len(in_options) == 1 else 's')
+
+
 def access(api, gid, chans, names, level, mode):
     try:
         steps = access_plan(chans, gid, names, (level or '').strip().lower())
@@ -321,6 +371,12 @@ def access(api, gid, chans, names, level, mode):
     if not steps or mode != 'apply':
         print('\nPlan only. Run again with mode = apply to do it.' if steps else '')
         return 0
+    if level == 'hidden':   # a join-menu channel can't be hidden until it's out of the join menu
+        board = api('GET', '/guilds/%s/onboarding' % gid)
+        body, msg = onboarding_without(board, [c['id'] for c, _ in steps if c.get('type') != 4])
+        if body is not None:
+            api('PUT', '/guilds/%s/onboarding' % gid, body)
+            print('Done: %s' % msg.replace('take it out of the join menu first', 'took them out of the join menu'))
     for c, ow in steps:
         api('PATCH', '/channels/%s' % c['id'], {'permission_overwrites': ow})
         print('Done: %s is now %s for members' % (c['name'], level))
@@ -359,6 +415,39 @@ def bot_server_perms(api, gid, bot_id):
     return (1 << 53) - 1 if have & ADMIN_BIT else have
 
 
+def create_plan(chans, names, section, topic=''):
+    """(body, line) for one new text channel, or raise ValueError. Pure: easy to test."""
+    if len(names) != 1:
+        raise ValueError('create takes exactly one channel name')
+    name = re.sub(r'[^a-z0-9-]+', '-', names[0].strip().lower()).strip('-')
+    if not name:
+        raise ValueError('the channel name is empty')
+    if matches(chans, name) and any(norm_channel(c['name']) == name for c in matches(chans, name)):
+        raise ValueError('#%s already exists' % name)
+    sec = find_section(chans, section)
+    if not sec:
+        raise ValueError('no section named %r' % section)
+    body = {'name': name, 'type': TEXT, 'parent_id': sec['id'], 'permission_overwrites': sec.get('permission_overwrites') or []}
+    if topic:
+        body['topic'] = topic[:1024]
+    return body, 'make #%s in %s (same permissions as the section%s)' % (name, sec['name'], '; topic set' if topic else '')
+
+
+def create(api, gid, chans, names, section, topic, mode):
+    try:
+        body, line = create_plan(chans, names, section, topic)
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    print('Plan:\n  %s\n  then let the bot post there' % line)
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    made = api('POST', '/guilds/%s/channels' % gid, body)
+    print('Done: made #%s (ID %s)' % (made.get('name'), made.get('id')))
+    return bot_access(api, gid, api('GET', '/guilds/%s/channels' % gid), [made.get('id') or body['name']], mode)
+
+
 def bot_access_plan(chans, names, bot_id, have):
     """[(channel, new overwrites)] adding the bot's own allow on each named channel (a section: it and its channels)."""
     if not names:
@@ -367,7 +456,8 @@ def bot_access_plan(chans, names, bot_id, have):
     targets = []
     for n in names:
         key = norm_channel(n)
-        found = [c for c in chans if c.get('type') in (0, 4, 5, 15) and norm_channel(c['name']) == key]
+        found = [c for c in chans if c.get('type') in (0, 4, 5, 15) and str(c.get('id')) == str(n)]  # a just-made channel
+        found = found or [c for c in chans if c.get('type') in (0, 4, 5, 15) and norm_channel(c['name']) == key]
         if len(found) != 1:
             raise ValueError('"%s" matches %d channels or sections' % (n, len(found)))
         targets.append(found[0])
@@ -515,6 +605,9 @@ def main(env=os.environ, api=None):
         cs = api('GET', '/guilds/%s/channels' % g['id'])
         if chans is None or matches(cs, 'kalshi-picks'):
             gid, chans = g['id'], cs
+    if action in ('whisk3y-layout', 'whisk3y-guides', 'whisk3y-verify', 'whisk3y-finish', 'whisk3y-announce', 'whisk3y-launch'):   # Dec 21 server reorganization
+        import whisk3y_layout
+        return whisk3y_layout.run(api, gid, chans, action.split('-', 1)[1], mode)
     if action == 'invites':                            # 🔗 let members make invite links (for invite rewards)
         roles = api('GET', '/guilds/%s/roles' % gid)
         ev = next(r for r in roles if r['id'] == gid)
@@ -549,6 +642,8 @@ def main(env=os.environ, api=None):
         api('PUT', '/guilds/%s/onboarding' % gid, body)
         print('Done: join menu updated.')
         return 0
+    if action == 'create':                             # ➕ one new text channel in a section, same permissions as the section
+        return create(api, gid, chans, names, env.get('NEW_NAME', '').strip(), env.get('TEXT', ''), mode)
     if action == 'bot-access':                         # the bot's own posting access
         return bot_access(api, gid, chans, names, mode)
     if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections
@@ -609,6 +704,7 @@ def main(env=os.environ, api=None):
     if mode != 'apply':
         print('\nPlan only. Run again with mode = apply to do it.')
         return 0
+    steps.sort(key=lambda x: x[0] == 'delete' and x[1].get('type') == CATEGORY)   # a section goes after its channels
     for verb, c, detail in steps:
         if verb == 'delete':
             api('DELETE', '/channels/%s' % c['id'])
