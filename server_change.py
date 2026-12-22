@@ -31,6 +31,9 @@ ACTION=move  CHANNELS="a, b"  NEW_NAME="SECTION"  move channels into a section; 
 ACTION=create  CHANNELS="premium-chat"  NEW_NAME="PREMIUM INTELLIGENCE"  TEXT="topic"   make one new text channel in a section,
                  with the same permissions as that section (copied), then let the bot post there. Stops if the name is taken.
 ACTION=drop-join-option  ROLE="Major Spikes"  remove every join-menu option that gives ROLE (the role itself is kept).
+ACTION=clean-old  CHANNELS="welcome, rules"  delete outdated posts (owner-approved 2026-12-22): in #welcome our bot's old
+                 "Welcome to Odds & Ends" cards and the empty posts sent with them; in #rules the owner's old "📜 Server Rules"
+                 post, only once a newer bot-pinned rules card exists there (the channel is never left without rules).
 ACTION=plain-names  take the emojis (and the ┃ ━━ ・ decoration around them) out of every channel and category name
                  (owner, 2026-12-18: emojis make it hard to see what a channel or section is). '🏆┃pick’em-contest' ->
                  'pick’em-contest', '━━ 📌 START HERE ━━' -> 'START HERE'. IDs, history, webhooks and permissions are kept;
@@ -590,6 +593,68 @@ def plain_names(api, chans, mode, sleep=time.sleep):
     return 1 if failed else 0
 
 
+# ── 🧹 outdated posts in START HERE (owner-approved 2026-12-22) ───────────────────────────────────────────────────────
+OLD_WELCOME = 'Welcome to Odds & Ends'
+RULES_TITLE = '📜 Server Rules'
+
+
+def _ts(m):
+    import datetime as _dt
+    return _dt.datetime.fromisoformat(m['timestamp'].replace('Z', '+00:00')).timestamp()
+
+
+def old_posts(channel_name, msgs, me, owner):
+    """The messages clean-old deletes from one channel (pure: easy to test)."""
+    name = norm_channel(channel_name)
+    if name == 'welcome':
+        cards = [m for m in msgs if (m.get('author') or {}).get('id') == me
+                 and any(OLD_WELCOME in (e.get('title') or '') for e in m.get('embeds') or [])]
+        near = [m for m in msgs if (m.get('author') or {}).get('id') == me and m not in cards
+                and not (m.get('content') or '').strip() and not m.get('embeds')
+                and any(abs(_ts(m) - _ts(c)) <= 120 for c in cards)]
+        return cards + near
+    if name == 'rules':
+        new = [m for m in msgs if (m.get('author') or {}).get('id') == me and m.get('pinned')
+               and any((e.get('title') or '') == RULES_TITLE for e in m.get('embeds') or [])]
+        if not new:
+            return []
+        newest = max(_ts(m) for m in new)
+        return [m for m in msgs if (m.get('author') or {}).get('id') == owner
+                and (m.get('content') or '').lstrip().startswith('# ' + RULES_TITLE) and _ts(m) < newest]
+    raise ValueError('clean-old works on #welcome and #rules only')
+
+
+def clean_old(api, gid, chans, names, mode):
+    me = api('GET', '/users/@me')['id']
+    owner = str(api('GET', '/guilds/%s' % gid).get('owner_id') or '')
+    todo = []
+    try:
+        for n in names or ['welcome', 'rules']:
+            m = matches(chans, n)
+            if len(m) != 1:
+                raise ValueError('no single channel matches %r' % n)
+            c = m[0]
+            msgs = api('GET', '/channels/%s/messages?limit=50' % c['id']) or []
+            todo += [(c, x) for x in old_posts(c['name'], msgs, me, owner)]
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    print('Plan:')
+    for c, x in todo:
+        what = ((x.get('embeds') or [{}])[0].get('title') or (x.get('content') or '').strip().split('\n')[0] or 'empty post')
+        print('  delete in #%s: %s (%s)' % (c['name'], what[:60], x['timestamp'][:16]))
+    if not todo:
+        print('  nothing to delete')
+        return 0
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    for c, x in todo:
+        api('DELETE', '/channels/%s/messages/%s' % (c['id'], x['id']))
+    print('Done: deleted %d old post(s).' % len(todo))
+    return 0
+
+
 def main(env=os.environ, api=None):
     token = env.get('DISCORD_BOT_TOKEN', '')
     mode = (env.get('MODE') or 'plan').lower()
@@ -622,6 +687,8 @@ def main(env=os.environ, api=None):
     if action == 'lab-pins':                           # 📌 strategy cards pinned in the 🧪 TEST LAB channels (lab_pins.py)
         import lab_pins
         return lab_pins.run(api, gid, chans, mode)
+    if action == 'clean-old':                          # 🧹 outdated welcome/rules posts (2026-12-22)
+        return clean_old(api, gid, chans, names, mode)
     if action == 'plain-names':                        # no emojis in channel or category names
         return plain_names(api, chans, mode)
     if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
