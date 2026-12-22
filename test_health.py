@@ -527,3 +527,12 @@ class Paused(unittest.TestCase):
     def test_kalshi_on_hold(self):
         self.assertIn('Kalshi-Formula-6', health.PAUSED)
         self.assertTrue(health.kalshi_summary(None).startswith('Kalshi is on hold'))
+
+    def test_minutes_off_while_kalshi_paused(self):
+        bad = ('bad', '2018 of 2000 minutes used this month (on pace for ~2775). The Kalshi scans stop at 2000.')
+        st, line = health.minutes_paused(bad)
+        self.assertEqual(st, 'off')
+        self.assertEqual(line, '2018 of 2000 minutes used this month (on pace for ~2775). Kalshi on hold (owner, Dec 20): no scans, no posts')
+        self.assertEqual(health.minutes_paused(('ok', 'fine')), ('ok', 'fine'))
+        health.PAUSED.clear()
+        self.assertEqual(health.minutes_paused(bad), bad)   # not paused: still red
