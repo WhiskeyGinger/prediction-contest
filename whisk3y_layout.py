@@ -10,6 +10,7 @@ bot, widget and owner permission stays; a channel's move and its new permissions
 channel is never briefly public. Nobody is given the Premium Member role here. Pump Calls: only its section and the
 premium view change; no publisher is touched. Safe to rerun: anything already right is skipped.
 """
+import time
 import re
 
 import founders
@@ -43,7 +44,7 @@ LAYOUT = [
         ('1581329544256954440', 'announcements', FREE),
         ('1581329546655834172', 'how-to-use', FREE),
         ('1581329552641368175', 'notification-roles', FREE),
-        (None, 'dashboard-preview', FREE),
+        (None, 'dashboard', FREE),                            # was #dashboard-preview (owner's onboarding spec, 2026-12-22)
         (None, 'upgrade-to-premium', FREE),
         ('1575720547289927740', 'rules', FREE),               # extra: Discord's rules channel; members could not read its history
         ('1579646673901068288', 'learn', KEEP)]),             # extra: weekly lesson
@@ -390,10 +391,9 @@ def verify(api, gid):
 RISK = '\n\n*Research only, not financial advice. Most meme coins go to zero.*'
 DASH = 'https://whisk3y-live-feed.sphelps693.workers.dev/cc/'
 GUIDES = {
-    'welcome': ('Start here: what this server is, what each section does, and what is free.', 'Welcome to WHISK3Y Intelligence',
-        'Automated Solana and crypto intelligence, posted around the clock.\n\n**Free for everyone**\n• News and narratives: {#x-feed} {#breaking-news} {#narrative-alerts} {#market-overview}\n'
-        '• Token discovery: {#new-launches} {#near-graduation} {#graduates} {#trending-tokens}\n• Results, good and bad: {#crypto-results} {#caller-leaderboard} {#weekly-performance}\n\n'
-        '**Premium**\nLive signals, on-chain intelligence and premium chat. See {#upgrade-to-premium}.\n\n**Next steps**\nRead {#rules}, then {#how-to-use}. Say hi in {#general-chat}, or get private help in {#support}.'),
+    'welcome': ('Start here: what this server is, what each section does, and what is free.', 'WHISK3Y ALPHA',   # owner's mockup, 2026-12-22
+        '-# Crypto Intelligence • Solana • Memecoins\n\nWelcome to WHISK3Y ALPHA! Get real-time market alerts, verified wallet activity, '
+        'volume spikes and breakout detection.\n\n**All membership features are currently free.**'),
     'rules': (None, None, None),
     'announcements': ('Official WHISK3Y announcements.', 'Announcements', 'Server news: new features, changes and outages. Only staff post here.'),
     'how-to-use': ('How to read WHISK3Y alerts, step by step.', 'How to use WHISK3Y',
@@ -403,7 +403,7 @@ GUIDES = {
     'notification-roles': ('Choose which alerts ping you.', 'Choose your notifications',
         'Tap the server name at the top, then **Channels & Roles**, and pick the alerts you want. You can change it any time.\n\nTo quiet one channel, press and hold it and choose **Mute**.'),
     'upgrade-to-premium': ('What premium includes and how to get it.', 'WHISK3Y Premium',
-        '**What premium adds**\n• Live signals: volume spikes, breakouts, proven caller alerts, ultimate meme, top ranked tokens, rising stars\n• On-chain intelligence: smart money, wallet confluence, proven creators, risk alerts\n• Premium chat\n• The WHISK3Y web dashboard. See {#dashboard-preview}\n\n'
+        '**What premium adds**\n• Live signals: volume spikes, breakouts, proven caller alerts, ultimate meme, top ranked tokens, rising stars\n• On-chain intelligence: smart money, wallet confluence, proven creators, risk alerts\n• Premium chat\n• The WHISK3Y web dashboard. See {#dashboard}\n\n'
         '**How to join**\nPremium sign-up is not open yet. Price and sign-up steps will be posted here and in {#announcements} first. Until then, access is by invitation from the owner. Ask in {#support}.\n\n'
         '**Free stays free**\nEverything outside the premium sections stays open to everyone.\n\n*Trading involves risk. Signals do not guarantee profits. Automated Pump Calls are paused.*'),
     'x-feed': ('Posts from the crypto X accounts we follow. Information only, not advice.', 'About this feed', '**Live.** Posts from crypto and market accounts we follow, copied here as they appear.\n\nA post is one person\'s opinion. It is not a WHISK3Y signal.'),
@@ -444,7 +444,15 @@ PROMO = (
     '**📱 Intelligence Anywhere**\nAccess the dashboard from your phone, tablet or computer. No additional subscription required.\n\n**Discord + Dashboard. One membership.**\n\n'
     'Dashboard:\n' + DASH + '\n\nVisit {#upgrade-to-premium} to unlock premium access.\n\n'
     '*Automated Pump Calls are currently paused. Trading involves risk, and signals do not guarantee profits.*\n\n**Status:** sign-in is open. Premium members tap **Sign in with Discord**.')
-GUIDES['dashboard-preview'] = ('The WHISK3Y web dashboard: what premium members get.', '🖥️ WHISK3Y INTELLIGENCE DASHBOARD', PROMO)
+GUIDES['dashboard'] = ('The WHISK3Y live dashboard: the link and how to sign in.', '🖥️ WHISK3Y Live Dashboard',   # was #dashboard-preview (2026-12-22)
+    'Live alerts, wallet activity and token rankings in your browser, on your phone or computer.\n\n**Get in**\n1. Tap **Open Live Dashboard** below\n'
+    '2. Tap **Sign in with Discord**\n3. Use this Discord account. No password needed.\n\n**All membership features are currently free.** The bot gives every '
+    'member premium by itself within about 15 minutes (brand-new Discord accounts after about a day). Nothing to request.\n\n'
+    '**Link**\n' + DASH + '\n\nTrouble? Ask in {#support}.' + RISK)
+# Link buttons under a pinned guide (owner's mockup, 2026-12-22): every new member is one tap from the dashboard.
+BUTTONS = {'welcome': ('Open Live Dashboard', DASH), 'dashboard': ('Open Live Dashboard', DASH)}
+# Earlier titles of a guide, so the new one edits the same pin instead of posting a second one.
+OLD_TITLES = {'welcome': 'Welcome to WHISK3Y Intelligence', 'dashboard': '🖥️ WHISK3Y INTELLIGENCE DASHBOARD'}
 GUIDES['learn'] = ('One short lesson a week for beginners: reading token cards, liquidity, rug pulls, paper trading.', None, None)
 GUIDES['league'] = ('Paper league: tap 🎯 under a graduate alert within 10 minutes to follow it with $10 paper. Not real money, not advice.', None, None)
 GUIDES['trade-discussion'] = ('Talk trades and setups. Opinions only, not advice.', None, None)
@@ -461,13 +469,22 @@ def guide_body(name, tier, ids):
     if name == 'upgrade-to-premium' and founders.settings()['open']:
         text = founders.UPGRADE
     link = lambda m: '<#%s>' % ids[m.group(1)] if m.group(1) in ids else '#' + m.group(1)
-    return {'embeds': [{'title': title, 'description': re.sub(r'\{#([a-z0-9-]+)\}', link, text), 'color': COLORS.get(tier, 0x23A55A),
+    body = {'embeds': [{'title': title, 'description': re.sub(r'\{#([a-z0-9-]+)\}', link, text), 'color': COLORS.get(tier, 0x23A55A),
                         'footer': {'text': 'WHISK3Y Intelligence'}}], 'allowed_mentions': {'parse': []}}
+    if name in BUTTONS:
+        label, url = BUTTONS[name]
+        body['components'] = [{'type': 1, 'components': [{'type': 2, 'style': 5, 'label': label, 'url': url}]}]
+    return body
+
+
+def _buttons(msg):
+    return [(b.get('label'), b.get('url')) for row in msg.get('components') or [] for b in row.get('components') or []]
 
 
 def same_embed(msg, body):
     a, b = (msg.get('embeds') or [{}])[0], body['embeds'][0]
-    return all((a.get(k) or '').strip() == (b[k] or '').strip() for k in ('title', 'description')) and a.get('color') == b['color']
+    return (all((a.get(k) or '').strip() == (b[k] or '').strip() for k in ('title', 'description')) and a.get('color') == b['color']
+            and _buttons(msg) == _buttons(body))
 
 
 def guides(api, gid, chans, mode, only=None):
@@ -496,7 +513,7 @@ def guides(api, gid, chans, mode, only=None):
                 if waiting and name in PENDING:
                     body['embeds'][0]['description'] += PENDING_NOTE
                 pins = api('GET', '/channels/%s/pins' % c['id']) or []
-                titles = {title} | ({GUIDES[name][1]} if name in GUIDES else set())
+                titles = {title} | ({GUIDES[name][1]} if name in GUIDES else set()) | ({OLD_TITLES[guide]} if guide in OLD_TITLES else set())
                 old = next((m for m in pins if (m.get('author') or {}).get('id') == me and any(e.get('title') in titles for e in m.get('embeds') or [])), None)
                 stale = [m for m in pins if OLD_PINS.get(name) and (m.get('author') or {}).get('id') == me
                          and any(OLD_PINS[name] in (e.get('title') or '') for e in m.get('embeds') or [])]
@@ -566,60 +583,81 @@ def announce(api, gid, chans, mode):
 
 # ── what a new member meets first ────────────────────────────────────────────────────────────────────────────────────────
 DESCRIPTION = 'Automated Solana and Pump.fun research: live alerts, risk warnings and honest results. Free while in early access.'
-# Members only see the default channels plus the ones they pick, so every open section is a default.
-DEFAULT_SECTIONS = ('1575982243640250368', '1584646635684630539', '1582472584434422002', '1581329296096497788', '1575721416286797855')
+# Owner's onboarding spec (2026-12-22): new members start with these 7 channels, then pick alerts in ONE question. Members
+# only see default channels plus the ones they pick, so each choice puts its channels in the sidebar; its 🔔 role is optional
+# pings. Premium itself is never a join-menu choice: founders.py gives it to everyone while it is free.
+DEFAULT_CHANNELS = ('welcome', 'dashboard', 'rules', 'how-to-use', 'announcements', 'general-chat', 'support')
+ALERTS_TITLE = 'Which alerts are you interested in?'
+ALERTS = [  # (emoji, title, description, role, channels)
+    ('📈', 'Volume Spikes', 'Coins whose trading volume suddenly jumps', '🔔 Volume Spikes', ('volume-spikes',)),
+    ('🚀', 'Breakouts', 'Price and volume rising together', '🔔 Breakouts', ('breakouts',)),
+    ('🎯', 'Live Calls', 'Real on-chain buys by verified caller wallets', '🔔 Live Calls', ('proven-caller-alerts',)),
+    ('🐋', 'Ultimate Meme Intelligence', 'Our strictest research calls', '🔔 Ultimate Meme', ('ultimate-meme',)),
+    ('🆕', 'New Launches & Graduations', 'New Pump.fun coins and the ones that just graduated', '🔔 Meme Alerts',
+     ('new-launches', 'near-graduation', 'graduates')),
+    ('🐦', 'Live X Feed', 'Posts from the crypto X accounts we follow', '🔔 X Feed', ('x-feed',)),
+    ('📰', 'Breaking News & Narratives', 'Crypto headlines and themes picking up on X', '🔔 News', ('breaking-news', 'narrative-alerts')),
+]
 # The status boards the old dashboard script put into #dashboard-preview on Dec 21 (it matched any name with "dashboard").
 MISPOSTED = ('Live dashboard', 'Kalshi picks · record', 'Biggest Kalshi buys', 'Smart money track record', 'Meme radar · paper results')
 
 
-def join_menu(board, chans, gid):
-    """(new onboarding body, [what changes]) or (None, []). Options whose channels are all gone are dropped. Pure."""
+def _snowflake(n):
+    return str((int(time.time() * 1000) - 1420070400000 << 22) + n)
+
+
+def join_menu(board, chans, gid, roles=()):
+    """(new onboarding body or None, [what changes], [roles to make]). Pure apart from new option ids."""
     from server_change import public_defaults
-    known = {c['id'] for c in chans}
-    want, _ = public_defaults(chans, gid, list(DEFAULT_SECTIONS))
-    have = board.get('default_channel_ids') or []
-    parents = {c['id']: c.get('parent_id') for c in chans}
-    extra, _ = public_defaults(chans, gid, [i for i in have if i not in want and parents.get(i) not in want])
-    defaults, notes = want + extra, []
-    if set(defaults) != set(have):
-        notes.append('default channels: every open section (%d entries, was %d)' % (len(defaults), len(have)))
-    prompts = []
-    for p in board.get('prompts') or []:
-        q = {k: p.get(k) for k in ('id', 'type', 'title', 'single_select', 'in_onboarding')}
-        q['required'], q['options'] = False, []
-        for o in p.get('options') or []:
-            left = [i for i in o.get('channel_ids') or [] if i in known]
-            if o.get('channel_ids') and not left:
-                notes.append('remove "%s" (its channel is gone)' % o.get('title'))
-                continue
-            e = o.get('emoji') or {}
-            q['options'].append({'id': o.get('id'), 'title': o.get('title'), 'description': o.get('description'), 'role_ids': o.get('role_ids') or [],
-                                 'channel_ids': left, 'emoji_id': e.get('id'), 'emoji_name': e.get('name'), 'emoji_animated': bool(e.get('animated'))})
-        if p.get('required') and q['options']:
-            notes.append('"%s" can be skipped' % p.get('title'))
-        if q['options']:
-            prompts.append(q)
-    if not notes:
-        return None, []
-    return {'prompts': prompts, 'default_channel_ids': defaults, 'enabled': board.get('enabled', True), 'mode': board.get('mode', 0)}, notes
+    by_name = {norm(c['name']): c for c in chans if c.get('type') in (0, 5)}
+    missing = [n for n in DEFAULT_CHANNELS if n not in by_name] + [n for *_, chs in ALERTS for n in chs if n not in by_name]
+    if missing:
+        raise ValueError('channels not found: %s' % ', '.join('#' + n for n in missing))
+    defaults, hidden = public_defaults(chans, gid, [by_name[n]['id'] for n in DEFAULT_CHANNELS])
+    if hidden:
+        raise ValueError('members cannot see %s, so it cannot be a starting channel' % ', '.join('#' + h for h in hidden))
+    role_ids = {r['name']: r['id'] for r in roles}
+    make = sorted({a[3] for a in ALERTS if a[3] not in role_ids})
+    old = next((p for p in board.get('prompts') or []), {})
+    old_opts = {o.get('title'): o for p in board.get('prompts') or [] for o in p.get('options') or []}
+    opts = []
+    for i, (emoji, title, desc, role, chs) in enumerate(ALERTS):
+        o = old_opts.get(title) or {}
+        opts.append({'id': o.get('id') or _snowflake(i + 1), 'title': title, 'description': desc, 'role_ids': [role_ids.get(role, role)],
+                     'channel_ids': [by_name[n]['id'] for n in chs], 'emoji_id': None, 'emoji_name': emoji, 'emoji_animated': False})
+    prompt = {'id': old.get('id') or _snowflake(0), 'type': 0, 'title': ALERTS_TITLE, 'single_select': False, 'required': False,
+              'in_onboarding': True, 'options': opts}
+    body = {'prompts': [prompt], 'default_channel_ids': defaults, 'enabled': True, 'mode': 0}
+    have = [(p.get('title'), [(o.get('title'), o.get('description'), sorted(o.get('channel_ids') or []), (o.get('emoji') or {}).get('name'))
+                               for o in p.get('options') or []], bool(p.get('required')), bool(p.get('single_select')))
+            for p in board.get('prompts') or []]
+    want = [(ALERTS_TITLE, [(o['title'], o['description'], sorted(o['channel_ids']), o['emoji_name']) for o in opts], False, False)]
+    notes = []
+    if set(defaults) != set(board.get('default_channel_ids') or []):
+        notes.append('starting channels: %s' % ', '.join('#' + n for n in DEFAULT_CHANNELS))
+    if have != want or make or any(o['role_ids'][0] not in [r for x in old_opts.values() for r in x.get('role_ids') or []] for o in opts):
+        notes.append('join menu: "%s" with %d choices (%s)' % (ALERTS_TITLE, len(opts), ', '.join(a[1] for a in ALERTS)))
+    notes += ['make the role %s (no permissions, mentionable)' % r for r in make]
+    return (body if notes else None), notes, make
 
 
 def launch(api, gid, chans, mode):
     """Join menu, default channels, server description, and the boards that were posted into #dashboard-preview by mistake."""
-    body, notes = join_menu(api('GET', '/guilds/%s/onboarding' % gid), chans, gid)
+    roles_now = api('GET', '/guilds/%s/roles' % gid) or []
+    body, notes, make = join_menu(api('GET', '/guilds/%s/onboarding' % gid), chans, gid, roles_now)
     if (api('GET', '/guilds/%s' % gid).get('description') or '') != DESCRIPTION:
         notes = notes + ['server description: "%s"' % DESCRIPTION]
         desc = True
     else:
         desc = False
     me, wrong = api('GET', '/users/@me')['id'], []
-    prev = next((c for c in chans if c.get('type') == 0 and norm(c['name']) == 'dashboard-preview'), None)
+    prev = next((c for c in chans if c.get('type') == 0 and norm(c['name']) in ('dashboard', 'dashboard-preview')), None)
     if prev:
         wrong = [m for m in api('GET', '/channels/%s/messages?limit=50' % prev['id']) or []
                  if (m.get('author') or {}).get('id') == me and not m.get('pinned')
                  and any(t in (e.get('title') or '') for e in m.get('embeds') or [] for t in MISPOSTED)]
     if wrong:
-        notes = notes + ['delete %d status boards our bot posted in #dashboard-preview by mistake' % len(wrong)]
+        notes = notes + ['delete %d status boards our bot posted in #%s by mistake' % (len(wrong), prev['name'])]
     # Same name again changes nothing, but Discord refuses it when the role is above the bot: proves the bot can hand it out.
     prem = next((r for r in api('GET', '/guilds/%s/roles' % gid) if r['name'] == founders.PREMIUM), None)
     print('Plan:\n  ' + '\n  '.join(notes or ['nothing to change']))
@@ -634,6 +672,16 @@ def launch(api, gid, chans, mode):
         except RuntimeError as e:
             failed += 1
             print('  PROBLEM: the bot cannot manage %s (%s). Move the bot\'s role above it.' % (founders.PREMIUM, str(e)[:100]))
+    for r in make:                                     # 🔔 alert roles first: the join menu points at them
+        try:
+            made = api('POST', '/guilds/%s/roles' % gid, {'name': r, 'permissions': '0', 'mentionable': True})
+            for o in (body or {}).get('prompts', [{}])[0].get('options', []):
+                o['role_ids'] = [made['id'] if x == r else x for x in o['role_ids']]
+            print('  made the role %s' % r)
+        except RuntimeError as e:
+            failed += 1
+            print('  FAILED making %s: %s' % (r, str(e)[:120]))
+            body = None                                # never send a join menu that points at a missing role
     steps = ([('PUT', '/guilds/%s/onboarding' % gid, body)] if body else []) + ([('PATCH', '/guilds/%s' % gid, {'description': DESCRIPTION})] if desc else [])
     steps += [('DELETE', '/channels/%s/messages/%s' % (prev['id'], m['id']), None) for m in wrong]
     for s in steps:
