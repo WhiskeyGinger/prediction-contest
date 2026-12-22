@@ -370,6 +370,14 @@ def verify(api, gid):
     board = api('GET', '/guilds/%s/onboarding' % gid)
     if any(prem in (o.get('role_ids') or []) for p in board.get('prompts') or [] for o in p.get('options') or []):
         bad.append('members can give themselves the premium role in the join menu')
+    try:                                                       # head count only: this log is public, so no names or ids
+        people = [m for m in api('GET', '/guilds/%s/members?limit=1000' % gid) or [] if not (m.get('user') or {}).get('bot')]
+        fid = next((r['id'] for r in roles if r['name'] == founders.FOUNDER), None)
+        print('\nPeople: %d members, %d with premium, %d founding members, %d newcomers waiting' % (
+            len(people), sum(prem in m.get('roles', []) for m in people), sum(fid in m.get('roles', []) for m in people if fid),
+            sum(newcomer in m.get('roles', []) for m in people if newcomer)))
+    except (RuntimeError, AttributeError, TypeError) as e:
+        print('\nPeople: count unavailable (%s)' % str(e)[:80])
     print('\nReal access (%d channels checked):' % checked)
     print('\n'.join(rows))
     print('\n' + ('PROBLEMS:\n  ' + '\n  '.join(bad) if bad else 'VERIFIED: every channel has the approved access.'))

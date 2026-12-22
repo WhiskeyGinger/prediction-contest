@@ -737,7 +737,7 @@ class Community:
         lines += extra
         try:                                                 # after the guard, so brand-new accounts are already gated
             lines += founders.sync(self.main, self.gid, ms, self.state, now_ms, self.owner, log=self.log)
-        except RuntimeError as e:
+        except Exception as e:                               # never stops the join log, guard or levels
             self.log('founders skipped: %s' % str(e)[:120])
         if lines:
             lines.append('👥 %d members now' % count)

@@ -49,7 +49,7 @@ def plan(members, saved, now, cfg, owner=None, gated=(), complete=True):
     """(new saved dict, [user ids to give the roles]). saved: {id: {'at': ms, 'given': bool, 'left': ms or None}}. Pure."""
     out = {k: dict(v) for k, v in saved.items()}
     here = {m['user']['id'] for m in members if m.get('user') and not m['user'].get('bot')} - {owner}
-    for uid in sorted(here, key=int):
+    for uid in sorted(here, key=lambda u: (len(u), u)):
         f = out.get(uid)
         if f and f.get('left'):
             if now - f['left'] <= cfg['rejoin_days'] * DAY:
@@ -63,7 +63,7 @@ def plan(members, saved, now, cfg, owner=None, gated=(), complete=True):
         for uid, f in out.items():
             if uid not in here and not f.get('left'):
                 f['left'] = now
-    return out, [u for u in sorted(out, key=lambda u: (out[u]['at'], int(u))) if u in here and not out[u]['given']][:PER_TICK]
+    return out, [u for u in sorted(out, key=lambda u: (out[u]['at'], len(u), u)) if u in here and not out[u]['given']][:PER_TICK]
 
 
 def roles(main, gid):

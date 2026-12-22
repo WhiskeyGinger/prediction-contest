@@ -132,6 +132,14 @@ class ModLog(unittest.TestCase):
         text = [c[2]['content'] for c in main.calls if c[1] == '/channels/ml/messages'][0]
         self.assertEqual(text, '🔨 spammer was banned · by helper · reason: spam')
 
+    def setUp(self):
+        import founders                                      # these tests are about the join log, not the promo
+        self._cfg, founders.settings = founders.settings, lambda *a: {'open': False, 'rejoin_days': 30}
+
+    def tearDown(self):
+        import founders
+        founders.settings = self._cfg
+
     def test_joins_and_leaves_with_account_age(self):
         fresh = sid(NOW * 1000 - 2 * 86400000)
         members = [{'user': {'id': 'a', 'username': 'old'}}, {'user': {'id': fresh, 'username': 'newbie'}}]
