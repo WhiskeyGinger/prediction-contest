@@ -113,5 +113,45 @@ class Run(unittest.TestCase):
         self.assertEqual(api.calls, []); self.assertTrue(logs)
 
 
+
+class BusyDiscord(unittest.TestCase):
+    """2026-12-22: the :37 runs went red with 'No #my-teams channel' when Discord answered 429 while other bots ran."""
+    def _opener(self, codes):
+        import io, urllib.error
+        seen = []
+
+        class Resp(io.BytesIO):
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def opener(req, timeout=None):
+            seen.append(req.full_url)
+            code = codes.pop(0) if codes else 200
+            if code != 200:
+                raise urllib.error.HTTPError(req.full_url, code, 'busy', {'Retry-After': '0.5'}, None)
+            return Resp(b'[{"id": "g"}]')
+        return opener, seen
+
+    def test_retries_429_then_succeeds(self):
+        opener, seen = self._opener([429, 503])
+        waits = []
+        bot = P.Bot('t', opener=opener, sleep=waits.append)
+        self.assertEqual(bot('GET', '/users/@me/guilds'), (200, [{'id': 'g'}]))
+        self.assertEqual(len(seen), 3); self.assertEqual(waits, [0.5, 0.5])
+
+    def test_gives_up_after_three_and_404_is_not_retried(self):
+        opener, seen = self._opener([429, 429, 429, 429])
+        bot = P.Bot('t', opener=opener, sleep=lambda s: None)
+        self.assertEqual(bot('GET', '/x'), (429, None)); self.assertEqual(len(seen), 3)
+        opener, seen = self._opener([404])
+        bot = P.Bot('t', opener=opener, sleep=lambda s: None)
+        self.assertEqual(bot('GET', '/x'), (404, None)); self.assertEqual(len(seen), 1)
+
+    def test_find_channel_logs_when_discord_is_down(self):
+        logs = []
+        self.assertIsNone(P.find_channel(lambda m, p, b=None: (429, None), 'my-teams', logs.append))
+        self.assertIn('HTTP 429', logs[0])
+
 if __name__ == '__main__':
     unittest.main()
