@@ -498,6 +498,10 @@ class XFeedTests(unittest.TestCase):
     def test_no_answer_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (None, b'', {}), NOW)[0], 'warn')
 
+    def test_zero_accounts_is_warning(self):
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=[]), {}), NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('0 accounts', line)
+
     def test_unreadable_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')
 
