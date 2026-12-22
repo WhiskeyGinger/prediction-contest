@@ -12,6 +12,8 @@ premium view change; no publisher is touched. Safe to rerun: anything already ri
 """
 import re
 
+import founders
+
 GUILD = '1464130009223663715'
 ROLE = 'Premium Member'
 BOTS = {'1575909164377575586': 'Odds & Ends Bot', '1581237807731581030': 'Whisk3y Intelligence'}   # main bot, scanner bot
@@ -444,6 +446,8 @@ COLORS = {PREMIUM: 0xD6A54C, PCHAT: 0xD6A54C, PUMP: 0x80848E}
 
 def guide_body(name, tier, ids):
     _, title, text = GUIDES[name]
+    if name == 'upgrade-to-premium' and founders.settings()['open']:
+        text = founders.UPGRADE
     link = lambda m: '<#%s>' % ids[m.group(1)] if m.group(1) in ids else '#' + m.group(1)
     return {'embeds': [{'title': title, 'description': re.sub(r'\{#([a-z0-9-]+)\}', link, text), 'color': COLORS.get(tier, 0x23A55A),
                         'footer': {'text': 'WHISK3Y Intelligence'}}], 'allowed_mentions': {'parse': []}}
@@ -529,6 +533,25 @@ def finish(api, gid, chans, mode):
     return guides(api, gid, chans, mode, only=set(FINISH_TOPICS) | set(PENDING) | {old for _, old, _ in FINISH_RENAME})
 
 
+def announce(api, gid, chans, mode):
+    """Post the Founding Member announcement once, only while the switch is on."""
+    if not founders.settings()['open']:
+        print('Founders are switched off (founders.json). This is what would be posted in #announcements:\n')
+        print(founders.TITLE + '\n\n' + founders.ANNOUNCEMENT)
+        return 0 if mode == 'plan' else 1
+    ch = next(c for c in chans if norm(c['name']) == 'announcements' and c.get('type') in (0, 5))
+    old = api('GET', '/channels/%s/messages?limit=50' % ch['id']) or []
+    if any(e.get('title') == founders.TITLE for m in old for e in m.get('embeds') or []):
+        print('Already announced.')
+        return 0
+    print('Post in #announcements: ' + founders.TITLE)
+    if mode == 'apply':
+        api('POST', '/channels/%s/messages' % ch['id'], {'embeds': [{'title': founders.TITLE, 'description': founders.ANNOUNCEMENT, 'color': 0xD6A54C,
+                                                                    'footer': {'text': 'WHISK3Y Intelligence'}}], 'allowed_mentions': {'parse': []}})
+        print('Done: announced.')
+    return 0
+
+
 def run(api, gid, chans, step, mode):
     if gid != GUILD or mode not in ('plan', 'apply'):
         print('Stopped: unexpected server or mode. Nothing was changed.')
@@ -536,7 +559,7 @@ def run(api, gid, chans, step, mode):
     try:
         if step == 'verify':
             return verify(api, gid)
-        return {'layout': layout, 'guides': guides, 'finish': finish}[step](api, gid, chans, mode)
+        return {'layout': layout, 'guides': guides, 'finish': finish, 'announce': announce}[step](api, gid, chans, mode)
     except ValueError as e:
         print('Stopped: %s. Nothing was changed.' % e)
         return 1

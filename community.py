@@ -43,6 +43,8 @@ import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
+import founders
+
 from health import find_section, norm_channel
 
 CT = ZoneInfo('America/Chicago')
@@ -733,6 +735,10 @@ class Community:
                 lines.append('📤 **%s** left' % name)
         count = sum(1 for v in current.values() if not v[1])
         lines += extra
+        try:                                                 # after the guard, so brand-new accounts are already gated
+            lines += founders.sync(self.main, self.gid, ms, self.state, now_ms, self.owner, log=self.log)
+        except RuntimeError as e:
+            self.log('founders skipped: %s' % str(e)[:120])
         if lines:
             lines.append('👥 %d members now' % count)
         self.say_modlog(lines)
