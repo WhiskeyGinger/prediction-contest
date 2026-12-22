@@ -28,7 +28,7 @@ UPGRADE = (
     '**Premium is free right now.** Every member has it during early access.\n\n'
     '**What it includes**\n• Live signals: volume spikes, breakouts, proven caller alerts, ultimate meme, top ranked tokens, rising stars\n'
     '• On-chain intelligence: smart money, wallet confluence, proven creators, risk alerts\n• Premium chat\n'
-    '• The web dashboard, once member sign-in opens. See {#dashboard-preview}\n\n'
+    '• The web dashboard: sign in with Discord. See {#dashboard-preview}\n\n'
     '**Founding Members**\nEveryone who joins before we start charging keeps all of this for free. Details are in {#announcements}.\n\n'
     'Don\'t see the premium channels after 15 minutes? New Discord accounts wait about a day. Otherwise ask in {#support}.\n\n'
     '*Trading involves risk. Signals do not guarantee profits. Automated Pump Calls are paused.*')
