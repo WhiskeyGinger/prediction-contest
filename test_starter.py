@@ -17,13 +17,13 @@ def names(now):
 class Due(unittest.TestCase):
     def test_monday_slots(self):  # 2026-11-30 is a Monday
         self.assertEqual(names(at(2026, 11, 30, 10, 7)), ['Crunch time', 'Meme radar', "Pick'em polls"])
-        self.assertEqual(names(at(2026, 11, 30, 10, 22)), ['Health check', 'Insider buys', "Pick'em polls"])
-        self.assertEqual(names(at(2026, 11, 30, 9, 37)), ['Congress trades'])
-        self.assertEqual(names(at(2026, 11, 30, 10, 52)), ['Kalshi pre-game check', "Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 30, 10, 22)), ['Free games', 'Health check', 'Insider buys', "Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 30, 9, 37)), ['Congress trades', "NFL pick'em"])
+        self.assertEqual(names(at(2026, 11, 30, 10, 52)), ["Pick'em polls"])   # Kalshi pre-game on hold since 2026-12-20
 
     def test_weekend_skips_stock_scanners(self):
-        self.assertEqual(names(at(2026, 11, 29, 10, 22)), ['Health check', "Pick'em polls"])
-        self.assertEqual(names(at(2026, 11, 29, 9, 37)), [])
+        self.assertEqual(names(at(2026, 11, 29, 10, 22)), ['Free games', 'Health check', "Pick'em polls"])
+        self.assertEqual(names(at(2026, 11, 29, 9, 37)), ["NFL pick'em"])
 
     def test_night(self):
         self.assertEqual(names(at(2026, 11, 30, 3, 7)), ['Meme radar'])
@@ -37,6 +37,11 @@ class Due(unittest.TestCase):
         for j in starter.JOBS:
             if j[1] == 'Kalshi-Formula-6':
                 self.assertFalse(set(j[5]) & set(range(35, 46)))
+
+    def test_free_games_every_two_hours(self):
+        hits = [h for h in range(24) for m in (7, 22, 37, 52)
+                if 'Free games' in [j[0] for j in starter.due(at(2026, 12, 16, h, m))]]
+        self.assertEqual(hits, list(range(0, 24, 2)))
 
     def test_personal_assistant_in_every_slot(self):
         for h in range(24):
@@ -71,7 +76,7 @@ class Main(unittest.TestCase):
         rc = starter.main(now=at(2026, 11, 30, 10, 52), token='t', mode='run',
                           call=lambda tok, m, r, f, b: calls.append((m, r, f, b)) or 204)
         self.assertEqual(rc, 0)
-        self.assertEqual({c[2] for c in calls}, {'pregame.yml', 'contest.yml', 'assistant.yml', 'fantasy.yml', 'whisk3y-bot.yml'})
+        self.assertEqual({c[2] for c in calls}, {'contest.yml', 'assistant.yml', 'fantasy.yml', 'whisk3y-bot.yml'})
         self.assertTrue(all(c[0] == 'POST' and c[3] == {'ref': 'main'} for c in calls))
 
     def test_crunch_not_started_while_one_is_running_or_queued(self):

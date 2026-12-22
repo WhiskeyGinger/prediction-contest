@@ -49,6 +49,7 @@ CHECKS = [
     ('📈 Kalshi main scan', 'Kalshi-Formula-6', 'unified-research.yml', ALL, (0, 24), 3.75, False, True),
     ('⏰ Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', ALL, (10, 22), 1.75, False, True),
     ('🐸 Meme radar', 'meme-radar', 'radar.yml', ALL, (0, 24), 1.5, True, True),
+    ("🏈 NFL pick'em", 'prediction-contest', 'nfl-pickem.yml', ALL, (0, 24), 2.75, False, True),
     ('🔥 Crunch time', 'prediction-contest', 'crunch.yml', ALL, (10, 23), 1.75, True, True),
     ("🏆 Pick'em polls", 'prediction-contest', 'contest.yml', ALL, (10, 23), 0.75, False, True),
     ('🏛️ Insider buys', 'insider-buys', 'insider-buys.yml', WEEKDAYS, (6, 17.5), 1.75, False, True),  # last start ~5:22 PM
@@ -81,6 +82,8 @@ DELIVERY_PATTERNS = [
     (re.compile(r'"errors": \[(?!\])'), 'the scanner reported errors'),
     (re.compile(r"'reason': 'error_(\w+)'"), 'a Discord step crashed (%s)'),
     (re.compile(r'^Traceback \(most recent call last\)', re.M), 'the script crashed (Python error)'),
+    # Pick'em lost its saved standings: every run then posts nothing until they are restored (added 2026-12-14).
+    (re.compile(r'"warnings": \[[^\]]*No saved standings found'), 'its saved standings are missing, so no polls are posted'),
 ]
 
 # Outside services: (name, url, what it feeds). Up = answered with a status below 500 within 12 s.
@@ -105,29 +108,35 @@ SERVICES = [
     ('Sleeper', 'https://api.sleeper.app/v1/state/nfl', 'Fantasy football'),
 ]
 # Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
-PRIVATE_CHECKS = {'🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
+PRIVATE_CHECKS = {"🏈 NFL pick'em", '🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
                   '🏈 Fantasy football', '🥃 Whisk3y bot', '📒 Track record'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 
 # Discord: channels that must exist, and what the bot needs where it posts itself (the rest post through webhooks).
-EXPECTED_CHANNELS = ['kalshi-picks', 'paper-trades', 'whale-buys', 'insider-buys', 'congress-trades', 'free-games',
-                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard',
+# insider-buys, congress-trades, free-games, lottery-value and dashboard no longer exist on the server (Dec 21 snapshot).
+EXPECTED_CHANNELS = ['crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap',
                      # other public channels a scanner or the Whisk3y bot feeds (added 2026-12-08; trimmed 2026-12-13 to the
                      # server snapshot: daily-summary, sharp-bettors, smart-trades and call-check are private now, pump-feed is gone)
-                     'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'support', 'learn', 'ask-whisk3y', 'league']   # private ones are invisible to the bot
+                     'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'support', 'learn', 'ask-whisk3y', 'league',
+                     # 🏆 Performance Center (added 2026-12-15): performance.py posts there itself, through the bot
+                     'daily-recap', 'weekly-performance']   # private ones are invisible to the bot
 P = {'VIEW': 1 << 10, 'SEND': 1 << 11, 'EMBED': 1 << 14, 'ATTACH': 1 << 15, 'HISTORY': 1 << 16, 'POLLS': 1 << 49, 'ADMIN': 1 << 3,
      'THREADS': 1 << 35, 'SEND_THREADS': 1 << 38}
 BOT_NEEDS = {'VIEW', 'SEND', 'EMBED', 'ATTACH', 'HISTORY'}
 # Pick'em polls are posted by the bot; crunch-time alerts come through a webhook and the bot only opens a thread under
 # them (game-final updates), so there it needs thread permissions, not Send Messages.
 BOT_CHANNELS = {"pick'em-contest": BOT_NEEDS | {'POLLS'}, 'crunch-time': {'VIEW', 'HISTORY', 'THREADS', 'SEND_THREADS'},
-                'dashboard': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}}
+                'dashboard': {'VIEW', 'SEND', 'EMBED', 'HISTORY'},
+                'daily-recap': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}, 'weekly-performance': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}}
 
 TOKEN_WARN_DAYS = 14
 CREDITS_WARN, CREDITS_BAD = 4000, 2000
 FRESHNESS = [('Kalshi research data', 'Kalshi-Formula-6', 'research-data', 4.5),
              ('Meme radar scoreboard', 'meme-radar', 'radar-data', 7.5)]
+# Scanners the owner has put on hold: their checks show as paused instead of alerting (owner 2026-12-20: Kalshi on hold
+# to concentrate on crypto; its channels are hidden). Remove the repo from this dict to turn the checks back on.
+PAUSED = {'Kalshi-Formula-6': 'on hold (owner, Dec 20): no scans, no posts'}
 GAME_READY = (50, 40)      # Kalshi practice versions: settled trades, closing-price checks (shadow.READY)
 WEATHER_READY = (150, 100)
 
@@ -151,6 +160,37 @@ def norm_channel(name):
     """Channel name without its emoji prefix or punctuation: '🏆┃pick’em-contest' -> 'pickem-contest'."""
     n = (name or '').split('┃')[-1].lower()
     return re.sub(r'[^a-z0-9-]', '', n).strip('-')
+
+
+# Emojis plus the decoration around them (┃ ━━ ▸ arrows, variation selectors, keycaps, flags). Owner, 2026-12-18:
+# no emojis in channel or category names, they make it hard to read what a channel or section is.
+_DECOR = re.compile('[\U0001F000-\U0001FAFF\U000E0000-\U000E007F\u2190-\u21FF\u2300-\u23FF\u2460-\u27BF'
+                    '\u2900-\u297F\u2B00-\u2BFF\u3030\u303D\u3297\u3299\uFE0E\uFE0F\u200D\u20E3\u2122\u2139'
+                    '\u00B7\u2022\u2219\u22C5\u30FB\uFE31\uFF5C\uFF65]')
+
+
+def plain_name(name, kind=0):
+    """Name without emojis or decoration. Text/announcement/forum channels (kind 0, 5, 15): Discord's lowercase-dash
+    form ('🏆┃pick’em-contest' -> 'pick’em-contest'). Categories and voice channels keep their case and spaces
+    ('━━ 📌 START HERE ━━' -> 'START HERE'). '' when nothing readable is left."""
+    n = _DECOR.sub(' ', name or '')
+    if kind in (0, 5, 15):
+        n = re.sub(r'[\s-]+', '-', n.strip().lower())
+        return n.strip('-_')
+    return re.sub(r'\s+', ' ', n).strip(' -_·|')
+
+
+def section_key(name):
+    """Category name for matching, the same with or without emojis: '━━ 🛠️ ADMIN ━━' and 'ADMIN' -> 'admin'."""
+    return re.sub(r'[^a-z0-9]', '', plain_name(name, 4).lower())
+
+
+def find_section(chans, name):
+    """The category named name (an exact match first, then emojis and decoration ignored), or None."""
+    cats = [c for c in chans if c.get('type') == 4]
+    key = section_key(name)
+    return (next((c for c in cats if c.get('name') == name), None)
+            or next((c for c in cats if section_key(c.get('name')) == key), None))
 
 
 class Http:
@@ -435,6 +475,9 @@ def credits_row(credits, checked_at):
 def freshness_rows(http, now):
     rows = []
     for name, repo, branch, max_h in FRESHNESS:
+        if repo in PAUSED:
+            rows.append((name, 'off', PAUSED[repo]))
+            continue
         status, data = http.gh('/repos/%s/%s/branches/%s' % (OWNER, repo, branch))
         if status != 200:
             rows.append((name, 'off', "can't read it (the token needs Contents: Read on %s)" % repo if status in (403, 404) else "couldn't check"))
@@ -450,6 +493,8 @@ def services_rows(http, state):
     fails = state.setdefault('service_fails', {})
     down, slow = [], []
     for name, url, feeds in SERVICES:
+        if 'Kalshi-Formula-6' in PAUSED and feeds.startswith('Kalshi'):
+            continue
         t0 = time.time()
         status, _, _ = http(url, timeout=12)
         took = time.time() - t0
@@ -479,6 +524,7 @@ def services_rows(http, state):
 
 WHISK3Y_HEALTH = 'https://whisk3y-live-feed.sphelps693.workers.dev/health'   # the X feed Worker's read-only status
 WHISK3Y_STALE_MIN = 30    # the Worker scans every minute and saves a snapshot about every 15 minutes
+X_FEED_WAITING = ('feed_backoff',)   # a short pause after X rate-limits one account; the Worker retries it by itself
 
 
 def x_feed_row(http, now):
@@ -496,17 +542,23 @@ def x_feed_row(http, now):
     age = (now - checked).total_seconds() / 60
     if age > WHISK3Y_STALE_MIN:
         return 'bad', 'last scan was %d min ago: the feed has stopped scanning' % age
-    broken, fallback = [], []
-    for a in snap.get('accounts') or []:
+    accounts = snap.get('accounts') or []
+    broken, waiting, fallback = [], [], []
+    for a in accounts:
         name, st, feed = a.get('account', '?'), a.get('status'), a.get('feed') or {}
-        if st not in ('ok', 'initialized'):
+        if st in X_FEED_WAITING:
+            waiting.append('@%s' % name)
+        elif st not in ('ok', 'initialized'):
             broken.append('@%s %s' % (name, st))
         elif feed.get('source') not in (None, 'fxtwitter'):
             fallback.append('@%s on %s' % (name, feed.get('source')))
     if broken:
         return 'bad', 'not scanning: ' + ', '.join(broken)
-    if fallback:
-        return 'warn', 'running, but ' + ', '.join(fallback)
+    if waiting and len(waiting) * 2 > len(accounts):
+        return 'bad', 'most accounts rate-limited (%d of %d waiting): %s' % (len(waiting), len(accounts), ', '.join(waiting))
+    if waiting or fallback:
+        notes = (['%s briefly rate-limited, retrying' % ', '.join(waiting)] if waiting else []) + fallback
+        return 'warn', 'running, but ' + '; '.join(notes)
     return 'ok', 'all %d accounts scanning' % len(snap.get('accounts') or [])
 
 
@@ -605,6 +657,9 @@ def permissions(perms_base, overwrites, everyone_id, role_ids, member_id):
     return p
 
 
+KALSHI_CHANNELS = {'kalshi-picks', 'paper-trades', 'whale-buys'}
+
+
 def discord_row(http, bot_token):
     if not bot_token:
         return 'off', 'DISCORD_BOT_TOKEN not available'
@@ -629,7 +684,8 @@ def discord_row(http, bot_token):
     if missing:
         problems.append('bot role is missing %s' % ', '.join(_perm_names(missing)))
     names = {norm_channel(c['name']): c for c in chans}
-    gone = [n for n in EXPECTED_CHANNELS if norm_channel(n) not in names]
+    expected = [n for n in EXPECTED_CHANNELS if not ('Kalshi-Formula-6' in PAUSED and n in KALSHI_CHANNELS)]
+    gone = [n for n in expected if norm_channel(n) not in names]
     if gone:
         problems.append('missing channel%s: %s' % ('' if len(gone) == 1 else 's', ', '.join('#' + n for n in gone)))
     for cname, need in BOT_CHANNELS.items():
@@ -642,7 +698,7 @@ def discord_row(http, bot_token):
             problems.append("bot can't %s in #%s" % (', '.join(_perm_names(lack)), c['name']))
     if problems:
         return 'bad', '; '.join(problems)
-    return 'ok', 'bot permissions and all %d channels OK' % len(EXPECTED_CHANNELS)
+    return 'ok', 'bot permissions and all %d channels OK' % len(expected)
 
 
 def _perm_names(keys):
@@ -689,6 +745,8 @@ def briefing(http, now, state, results, system):
 
 
 def kalshi_summary(http):
+    if 'Kalshi-Formula-6' in PAUSED:
+        return 'Kalshi is ' + PAUSED['Kalshi-Formula-6'] + '.'
     s1, paper = http.gh('/repos/%s/Kalshi-Formula-6/contents/paper_summary.json?ref=research-data' % OWNER, raw=True)
     s2, shadow = http.gh('/repos/%s/Kalshi-Formula-6/contents/shadow_summary.json?ref=research-data' % OWNER, raw=True)
     if s1 != 200 or s2 != 200:
@@ -814,6 +872,9 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
     restarts = state.setdefault('restarts', {})
     for check in CHECKS:
         name = check[0]
+        if check[1] in PAUSED:
+            results.append((name, 'off', PAUSED[check[1]]))
+            continue
         runs = runs_for(http, check[1], check[2])
         st, line, kind = judge(check, runs, now)
         # Delivery check: newest finished run's log, read once per run.
@@ -854,8 +915,12 @@ def main(now=None, env=os.environ, http=None, state_path=STATE):
     limit = int(env.get('STATUS_MINUTES_LIMIT') or 2000)
     system.append(('⏳ GitHub minutes',) + minutes_row(http, now, state, limit))
     cr = state.get('credits') or {}
-    system.append(('🎯 Odds API',) + credits_row(cr.get('remaining'), cr.get('at')))
-    system.append(('🏆 Kalshi boards',) + boards_row(state, now))
+    if 'Kalshi-Formula-6' in PAUSED:
+        system.append(('🎯 Odds API', 'off', 'Kalshi ' + PAUSED['Kalshi-Formula-6']))
+        system.append(('🏆 Kalshi boards', 'off', 'Kalshi ' + PAUSED['Kalshi-Formula-6']))
+    else:
+        system.append(('🎯 Odds API',) + credits_row(cr.get('remaining'), cr.get('at')))
+        system.append(('🏆 Kalshi boards',) + boards_row(state, now))
     for name, st, line in freshness_rows(http, now):
         system.append(('🗂️ ' + name, st, line))
     system.append(('🌐 Outside services',) + services_rows(http, state))

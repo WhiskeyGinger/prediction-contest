@@ -26,16 +26,17 @@ import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
+import ping
 import whisk3y as W
 from assistant import WEB_SEARCH, ask_claude, chunks
 from contest import Discord
-from health import norm_channel
+from health import find_section, norm_channel
 from server_change import CORE
 
 CT = ZoneInfo('America/Chicago')
 OWNER_GH = 'WhiskeyGinger'
-CHANNEL = '🥃┃whisk3y'
-ADMIN_SECTION = '━━ 🛠️ ADMIN ━━'
+CHANNEL = 'whisk3y'
+ADMIN_SECTION = 'ADMIN'
 TOPIC = '🔒 You and the bots only. Talk to Whisk3y about the server: status, changes, restarts, jobs. Reports land here.'
 MODEL = 'claude-sonnet-5-5'
 HISTORY = 24                                   # recent messages in this channel = Whisk3y's short memory
@@ -112,7 +113,7 @@ def ensure_channel(main, me_id, owner):
     ch = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == 'whisk3y'), None)
     if ch:
         return gid, ch
-    admin = next((c for c in chans if c.get('type') == 4 and c['name'] == ADMIN_SECTION), None)
+    admin = find_section(chans, ADMIN_SECTION)
     main_bot = main('GET', '/users/@me')['id']
     ow = [{'id': gid, 'type': 0, 'allow': '0', 'deny': str(VIEW)},
           {'id': me_id, 'type': 1, 'allow': str(TALK), 'deny': '0'},
@@ -552,6 +553,7 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
     except RuntimeError as e:
         log('Could not find or make the channel: %s' % str(e)[:200])
         return 1
+    api = ping.wrap(api, [ch['id']], owner, env)   # 🔔 every new post in #whisk3y @mentions the owner
     try:
         latest = api('GET', '/channels/%s/messages?limit=30' % ch['id']) or []
     except RuntimeError as e:

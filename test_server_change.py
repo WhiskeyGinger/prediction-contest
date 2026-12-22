@@ -36,7 +36,7 @@ class ServerChange(unittest.TestCase):
         self.assertEqual(run(ACTION='delete', CHANNELS='weather-v3'), (0, []))
 
     def test_core_channel_never_deleted(self):
-        self.assertEqual(run(MODE='apply', ACTION='delete', CHANNELS='weather-v3, kalshi-picks'), (1, []))
+        self.assertEqual(run(MODE='apply', ACTION='delete', CHANNELS='weather-v3, system-status'), (1, []))
 
     def test_unknown_or_ambiguous_name_stops_everything(self):
         self.assertEqual(run(MODE='apply', ACTION='delete', CHANNELS='weather-v3, nope'), (1, []))
@@ -156,3 +156,177 @@ class AccessAndDescription(unittest.TestCase):
         self.assertEqual(S.description(api, 'G', 'x' * 121, 'apply'), 1)
         S.description(api, 'G', 'New text', 'apply')
         self.assertEqual(calls[-1], ('PATCH', '/guilds/G', {'description': 'New text'}))
+
+
+class PlainNames(unittest.TestCase):
+    """Owner, 2026-12-18: no emojis in channel or category names."""
+    CHANS = [
+        {'id': 'c1', 'name': '━━ 📌 START HERE ━━', 'type': 4, 'position': 0},
+        {'id': 'c2', 'name': '💎 PREMIUM INTELLIGENCE', 'type': 4, 'position': 1},
+        {'id': 't1', 'name': '👋┃welcome', 'type': 0, 'parent_id': 'c1', 'position': 0},
+        {'id': 't2', 'name': '🏆┃pick’em-contest', 'type': 0, 'parent_id': 'c1', 'position': 1},
+        {'id': 't3', 'name': 'ultimate-meme', 'type': 0, 'parent_id': 'c2', 'position': 0},
+        {'id': 't4', 'name': '🛠️・scanner-health', 'type': 0, 'parent_id': 'c2', 'position': 1},
+        {'id': 't5', 'name': '🧪', 'type': 0, 'parent_id': 'c2', 'position': 2},
+        {'id': 't6', 'name': '🎓┃ultimate-meme', 'type': 0, 'parent_id': 'c2', 'position': 3},   # would clash with t3
+        {'id': 'v1', 'name': '🔊 Game Night', 'type': 2, 'parent_id': 'c1', 'position': 0},
+    ]
+
+    def test_plan(self):
+        steps, skipped = S.plain_names_plan(self.CHANS)
+        self.assertEqual([(cid, new) for cid, _, new, _ in steps],
+                         [('c1', 'START HERE'), ('c2', 'PREMIUM INTELLIGENCE'), ('t1', 'welcome'), ('v1', 'Game Night'),
+                          ('t2', 'pick’em-contest'), ('t4', 'scanner-health')])
+        self.assertEqual([n for n, _ in skipped], ['🧪', '🎓┃ultimate-meme'])
+
+    def test_apply_renames_by_id_and_keeps_going_after_an_error(self):
+        calls = []
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path == '/channels/t2': raise RuntimeError('Discord 403 on PATCH /channels/t2')
+            return {}
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(S.plain_names(api, self.CHANS, 'apply', sleep=lambda s: None), 1)
+        self.assertEqual(len(calls), 6)
+        self.assertIn(('PATCH', '/channels/c1', {'name': 'START HERE'}), calls)
+        self.assertTrue(all(set(b) == {'name'} for _, _, b in calls))   # only names change
+
+    def test_plan_mode_changes_nothing(self):
+        calls = []
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            S.plain_names(lambda *a: calls.append(a), self.CHANS, 'plan')
+        self.assertEqual(calls, [])
+
+
+class BotAccess(unittest.TestCase):
+    CHANS = [{'id': 'cat', 'name': 'LIVE INTELLIGENCE', 'type': 4, 'permission_overwrites': []},
+             {'id': 'n', 'name': 'breaking-news', 'type': 0, 'parent_id': 'cat',
+              'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(1 << 11)},
+                                        {'id': 'bot', 'type': 1, 'allow': '0', 'deny': str(1 << 29)}]},
+             {'id': 'x', 'name': 'x-feed', 'type': 0, 'parent_id': 'cat', 'permission_overwrites': []},
+             {'id': 'o', 'name': 'general', 'type': 0, 'parent_id': 'other', 'permission_overwrites': []}]
+
+    def test_section_covers_its_channels_and_keeps_members_rule(self):
+        have = S.BOT_WANT & ~(1 << 51)          # no Pin Messages server-wide: not granted
+        steps = S.bot_access_plan(self.CHANS, ['live intelligence'], 'bot', have)
+        self.assertEqual([c['id'] for c, _ in steps], ['cat', 'n', 'x'])
+        ow = {c['id']: o for c, o in steps}
+        news = {o['id']: o for o in ow['n']}
+        self.assertEqual(news['g']['deny'], str(1 << 11))                  # members stay read-only
+        self.assertEqual(int(news['bot']['allow']), have)
+        self.assertEqual(int(news['bot']['deny']), 0)                      # old deny on Manage Webhooks lifted
+        self.assertFalse(int(news['bot']['allow']) & (1 << 51))
+
+    def test_nothing_when_already_allowed(self):
+        chans = [{'id': 'x', 'name': 'x-feed', 'type': 0, 'permission_overwrites':
+                  [{'id': 'bot', 'type': 1, 'allow': str(S.BOT_WANT), 'deny': '0'}]}]
+        self.assertEqual(S.bot_access_plan(chans, ['x-feed'], 'bot', S.BOT_WANT), [])
+
+
+    def test_new_channel_found_by_its_id(self):
+        # create() hands over the new channel's ID (Dec 21: #live-calls was made, then bot access stopped on it)
+        steps = S.bot_access_plan(self.CHANS, ['x'], 'bot', S.BOT_WANT)
+        self.assertEqual([c['id'] for c, _ in steps], ['x'])
+
+
+class PublicDefaults(unittest.TestCase):
+    def test_private_default_channels_are_dropped(self):
+        hide = [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(1 << 10)}]
+        chans = [{'id': 'cat', 'name': 'ADMIN', 'type': 4, 'permission_overwrites': hide},
+                 {'id': 'a', 'name': 'welcome', 'type': 0, 'permission_overwrites': []},
+                 {'id': 'b', 'name': 'mod-log', 'type': 0, 'parent_id': 'cat', 'permission_overwrites': []},
+                 {'id': 'c', 'name': 'rules', 'type': 0, 'parent_id': 'cat',
+                  'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': str(1 << 10), 'deny': '0'}]},
+                 {'id': 'd', 'name': 'staff', 'type': 0, 'permission_overwrites': hide}]
+        self.assertEqual(S.public_defaults(chans, 'g', ['a', 'b', 'c', 'd', 'gone']), (['a', 'c'], ['mod-log', 'staff', 'gone']))
+
+
+class DropJoinOption(unittest.TestCase):
+    def test_removes_only_options_giving_the_role(self):
+        board = {'prompts': [{'id': 'p', 'title': 'What are you here for?', 'options': [
+            {'id': 'o1', 'title': 'Meme alerts', 'role_ids': ['r1'], 'channel_ids': ['c'], 'emoji': {'name': '🐸'}},
+            {'id': 'o2', 'title': 'Major volume spikes', 'role_ids': ['r2'], 'channel_ids': ['v'], 'emoji': {'name': '🔥'}}]}]}
+        roles = [{'id': 'r1', 'name': 'Meme Alerts'}, {'id': 'r2', 'name': 'Major Spikes'}]
+        body, msg = S.drop_join_option(board, roles, 'Major Spikes')
+        self.assertEqual([o['id'] for o in body['prompts'][0]['options']], ['o1'])
+        self.assertIn('Major volume spikes', msg)
+        self.assertIsNone(S.drop_join_option({'prompts': body['prompts']}, roles, 'Major Spikes')[0])
+
+
+class MoveAction(unittest.TestCase):
+    def test_move_needs_a_section_name_and_reports_privacy(self):
+        with self.assertRaises(ValueError):
+            S.plan([{'id': 'a', 'name': 'smart-trades', 'type': 0}], 'move', ['smart-trades'])
+        steps = S.plan([{'id': 'a', 'name': 'smart-trades', 'type': 0}], 'move', ['smart-trades'], 'ON-CHAIN INTELLIGENCE')
+        self.assertEqual(steps[0][0], 'move')
+        chans = [{'id': 'lab', 'name': 'TEST LAB', 'type': 4, 'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(1 << 10)}]},
+                 {'id': 'a', 'name': 'smart-trades', 'type': 0, 'parent_id': 'lab', 'permission_overwrites': []}]
+        self.assertTrue(S.hidden_from_everyone(chans[1], chans, 'g'))
+class HouseBots(unittest.TestCase):
+    def test_worker_bots_from_house_webhooks_only(self):
+        def api(m, p, b=None):
+            return [{'name': 'Odds & Ends · Breaking News', 'user': {'id': 'w1', 'bot': True, 'username': 'Whisk3y'}},
+                    {'name': 'WHISK3Y Pump Calls', 'user': {'id': 'w1', 'bot': True, 'username': 'Whisk3y'}},
+                    {'name': 'Carl-bot logs', 'user': {'id': 'c1', 'bot': True, 'username': 'Carl-bot'}},
+                    {'name': 'Odds & Ends · X', 'user': {'id': 'u1', 'bot': False, 'username': 'owner'}}]
+        self.assertEqual(S.house_bots(api, 'g', {'id': 'me', 'username': 'Odds & Ends'}), {'me': 'Odds & Ends', 'w1': 'Whisk3y'})
+
+
+class CreateChannel(unittest.TestCase):
+    PREM = [{'id': '70', 'name': 'PREMIUM INTELLIGENCE', 'type': 4,
+             'permission_overwrites': [{'id': 'g', 'type': 0, 'allow': '1024', 'deny': '2048'}]},
+            {'id': '71', 'name': 'pump-calls', 'type': 0, 'parent_id': '70'}]
+
+    def test_plan_copies_section_permissions(self):
+        body, line = S.create_plan(self.PREM, ['Premium Chat'], 'premium intelligence', 'Talk here')
+        self.assertEqual(body['name'], 'premium-chat')
+        self.assertEqual(body['parent_id'], '70')
+        self.assertEqual(body['permission_overwrites'], self.PREM[0]['permission_overwrites'])
+        self.assertEqual(body['topic'], 'Talk here')
+        self.assertIn('same permissions', line)
+
+    def test_refuses_existing_name_or_missing_section(self):
+        with self.assertRaises(ValueError):
+            S.create_plan(self.PREM, ['pump-calls'], 'PREMIUM INTELLIGENCE')
+        with self.assertRaises(ValueError):
+            S.create_plan(self.PREM, ['premium-chat'], 'NOPE')
+        with self.assertRaises(ValueError):
+            S.create_plan(self.PREM, ['a', 'b'], 'PREMIUM INTELLIGENCE')
+
+    def test_plan_mode_changes_nothing(self):
+        global CHANS
+        old, CHANS = CHANS, self.PREM
+        try:
+            code, writes = run(ACTION='create', CHANNELS='premium-chat', NEW_NAME='PREMIUM INTELLIGENCE')
+        finally:
+            CHANS = old
+        self.assertEqual(code, 0)
+        self.assertEqual(writes, [])
+
+
+class HideFromJoinMenu(unittest.TestCase):
+    def test_removes_channel_from_defaults_and_options(self):
+        board = {'enabled': True, 'mode': 0, 'default_channel_ids': ['1', '2', '3'],
+                 'prompts': [{'id': 'p', 'type': 0, 'title': 'What?', 'single_select': False, 'required': False, 'in_onboarding': True,
+                              'options': [{'id': 'a', 'title': 'Kalshi', 'role_ids': [], 'channel_ids': ['2']},
+                                          {'id': 'b', 'title': 'Memes', 'role_ids': ['r'], 'channel_ids': ['2', '5']}]}]}
+        body, msg = S.onboarding_without(board, ['2'])
+        self.assertEqual(body['default_channel_ids'], ['1', '3'])
+        self.assertEqual([o['id'] for o in body['prompts'][0]['options']], ['b'])
+        self.assertEqual(body['prompts'][0]['options'][0]['channel_ids'], ['5'])
+        self.assertEqual(S.onboarding_without(board, ['9'])[0], None)
+
+
+class DeleteSection(unittest.TestCase):
+    CH = [{'id': '9', 'name': 'KALSHI', 'type': 4}, {'id': '1', 'name': 'kalshi-picks', 'type': 0, 'parent_id': '9'},
+          {'id': '2', 'name': 'whale-buys', 'type': 0, 'parent_id': '9'}, {'id': '3', 'name': 'general', 'type': 0}]
+
+    def test_section_deleted_after_its_channels(self):
+        steps = S.plan(self.CH, 'delete', ['KALSHI', 'kalshi-picks', 'whale-buys'])
+        self.assertEqual(len(steps), 3)
+
+    def test_section_with_other_channels_left_is_refused(self):
+        with self.assertRaises(ValueError):
+            S.plan(self.CH, 'delete', ['KALSHI', 'kalshi-picks'])

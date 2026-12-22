@@ -32,11 +32,11 @@ GATE_DENY = (1 << 11) | (1 << 14) | (1 << 15) | (1 << 35) | (1 << 38)
 GATE_SKIP = {'ask-whisk3y', 'support'}
 AUTO_NAME = re.compile(r'^[a-z]+[._]?[a-z]*\d{4,}$', re.I)
 DRIP = [(HOUR,
-         '👋 Welcome to **Odds & Ends**! Quick start:\n• Open **📌 START HERE** and pick what you want to see in the join menu.\n'
-         '• Ask me anything in **#ask-whisk3y**, like "what is a Kalshi pick?"\n• Need help? Write in **#support** for a private ticket.'),
+         '👋 Welcome to **WHISK3Y Intelligence**! Quick start:\n• Open **#welcome** and **#how-to-use** to see what each section does.\n'
+         '• Ask me anything in **#ask-whisk3y**, like "what does liquidity mean?"\n• Need help? Write in **#support** for a private ticket.'),
         (3 * DAY,
          '👀 Tip from Whisk3y: type `follow NVDA`, `follow Steelers` or `follow $PEPE` in **#ask-whisk3y** and I\'ll DM you '
-         'when it shows up in an alert. Tap 🎯 under a pick to join the free paper league in **#league**.'),
+         'when it shows up in an alert. Free results, good and bad, are in **#crypto-results** and **#weekly-performance**.'),
         (7 * DAY,
          '🏆 One week in! Every Sunday there\'s a new beginner lesson in **#learn**, and on Mondays you can vote on what we build '
          'next in **#suggestions**. Bring friends with your invite link to earn 🥉 Recruiter and up.')]
@@ -212,9 +212,9 @@ class Guard:
     def ensure_gate(self, chans):
         """Newcomers can't post in 💬 COMMUNITY (except #ask-whisk3y). Only adds a missing overwrite."""
         from community import COMMUNITY_SECTION
-        from health import norm_channel
+        from health import find_section, norm_channel
         rid = self.newcomer_role()
-        sec = next((c for c in chans if c.get('type') == 4 and c['name'] == COMMUNITY_SECTION), None)
+        sec = find_section(chans, COMMUNITY_SECTION)
         if not sec:
             return 0
         n = 0
