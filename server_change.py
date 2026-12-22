@@ -604,7 +604,7 @@ def main(env=os.environ, api=None):
         cs = api('GET', '/guilds/%s/channels' % g['id'])
         if chans is None or matches(cs, 'kalshi-picks'):
             gid, chans = g['id'], cs
-    if action in ('whisk3y-layout', 'whisk3y-guides', 'whisk3y-verify', 'whisk3y-finish'):   # Dec 21 server reorganization
+    if action in ('whisk3y-layout', 'whisk3y-guides', 'whisk3y-verify', 'whisk3y-finish', 'whisk3y-announce'):   # Dec 21 server reorganization
         import whisk3y_layout
         return whisk3y_layout.run(api, gid, chans, action.split('-', 1)[1], mode)
     if action == 'invites':                            # 🔗 let members make invite links (for invite rewards)
