@@ -30,7 +30,7 @@ UPGRADE = (
     '• On-chain intelligence: smart money, wallet confluence, proven creators, risk alerts\n• Premium chat\n'
     '• The web dashboard: sign in with Discord. See {#dashboard-preview}\n\n'
     '**Founding Members**\nEveryone who joins before we start charging keeps all of this for free. Details are in {#announcements}.\n\n'
-    'Don\'t see the premium channels after 15 minutes? New Discord accounts wait about a day. Otherwise ask in {#support}.\n\n'
+    'Don\'t see the premium channels after 15 minutes? Tap the server name at the top and turn on **Show All Channels**. New Discord accounts wait about a day. Still nothing? Ask in {#support}.\n\n'
     '*Trading involves risk. Signals do not guarantee profits. Automated Pump Calls are paused.*')
 
 

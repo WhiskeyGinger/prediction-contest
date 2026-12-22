@@ -254,5 +254,57 @@ class OldLayout(unittest.TestCase):
         self.assertEqual((layout.main({'DISCORD_BOT_TOKEN': 'x', 'MODE': 'apply'}, api), a.writes), (0, []))
 
 
+
+class Launch(unittest.TestCase):
+    def board(self):
+        o = lambda i, t, ch: {'id': i, 'title': t, 'description': None, 'role_ids': ['r' + i], 'channel_ids': ch, 'emoji': {'id': None, 'name': '🎮', 'animated': False}}
+        return {'enabled': True, 'mode': 0, 'default_channel_ids': ['1575717969584193627', 'gone'], 'prompts': [
+            {'id': 'p', 'type': 0, 'title': 'What are you here for?', 'single_select': False, 'required': True, 'in_onboarding': True,
+             'options': [o('1', 'Free Games', ['gone']), o('2', 'Meme coin alerts', ['1578045595094880368'])]}]}
+
+    def chans(self):
+        c = server()
+        for x in c:
+            if x['id'] in W.DEFAULT_SECTIONS:
+                x['permission_overwrites'] = []
+        return c
+
+    def test_dead_options_go_and_every_open_section_is_shown(self):
+        body, notes = W.join_menu(self.board(), self.chans(), W.GUILD)
+        self.assertEqual(set(body['default_channel_ids']), set(W.DEFAULT_SECTIONS))
+        self.assertEqual([o['title'] for o in body['prompts'][0]['options']], ['Meme coin alerts'])
+        self.assertFalse(body['prompts'][0]['required'])
+        self.assertEqual(body['prompts'][0]['options'][0]['emoji_name'], '🎮')
+        self.assertTrue(any('Free Games' in n for n in notes))
+        again = dict(self.board(), default_channel_ids=body['default_channel_ids'])
+        again['prompts'][0].update(required=False, options=again['prompts'][0]['options'][1:])
+        self.assertEqual(W.join_menu(again, self.chans(), W.GUILD), (None, []))
+
+    def test_hidden_sections_never_become_defaults(self):
+        c = self.chans()
+        next(x for x in c if x['id'] == W.DEFAULT_SECTIONS[1])['permission_overwrites'] = copy.deepcopy(HIDE)
+        self.assertNotIn(W.DEFAULT_SECTIONS[1], W.join_menu(self.board(), c, W.GUILD)[0]['default_channel_ids'])
+
+    def test_apply_removes_only_the_misposted_boards(self):
+        chans = self.chans() + [{'id': '900', 'type': 0, 'name': 'dashboard-preview', 'parent_id': W.LAYOUT[0][0]}]
+        msg = lambda i, t, who=MAIN, pin=False: {'id': i, 'author': {'id': who}, 'pinned': pin, 'embeds': [{'title': t}]}
+        msgs = [msg('a', '📈 Kalshi picks · record since Dec 2'), msg('b', '📊 Odds & Ends · Live dashboard'), msg('c', '🖥️ WHISK3Y INTELLIGENCE DASHBOARD', pin=True),
+                msg('d', '📊 Odds & Ends · Live dashboard', who='5')]
+        writes = []
+
+        def api(method, path, body=None):
+            if method != 'GET':
+                writes.append((method, path)); return {}
+            if path.endswith('/onboarding'): return self.board()
+            if path.endswith('/roles'): return roles()
+            if '/messages?' in path: return msgs
+            if path == '/users/@me': return {'id': MAIN}
+            return {'description': 'Kalshi picks'}
+        self.assertEqual(W.run(api, W.GUILD, chans, 'launch', 'plan'), 0)
+        self.assertEqual(writes, [])
+        self.assertEqual(W.run(api, W.GUILD, chans, 'launch', 'apply'), 0)
+        self.assertEqual([p for m, p in writes if m == 'DELETE'], ['/channels/900/messages/a', '/channels/900/messages/b'])
+        self.assertTrue(len(W.DESCRIPTION) <= 120)
+
 if __name__ == '__main__':
     unittest.main()

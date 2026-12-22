@@ -65,30 +65,27 @@ XP_GAP = 60                                          # seconds: at most one XP p
 ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
 WATCH_MAX, DM_MAX = 20, 30
 LEARN = ('learn', 'learn', START_HERE,
-         '📚 One short lesson a week for beginners: prediction markets, reading our picks, paper trading, meme coins. Ask follow-ups in #❓┃ask-whisk3y.')
+         'One short lesson a week for beginners: reading token cards, liquidity, rug pulls, paper trading. Ask follow-ups in #ask-whisk3y.')
 LESSONS = [
-    ('What is Kalshi?', 'Kalshi is a legal US market where you buy **YES** or **NO** on real events ("Will the Lions win by 3+?"). '
-     'A contract pays **$1** if you\'re right and **$0** if not, so the price is the crowd\'s chance: **57¢ = 57%**.',
-     'If you buy YES at 57¢ and it happens, you get $1 back: a 43¢ profit. If it doesn\'t, you lose the 57¢.'),
-    ('How to read one of our Kalshi picks', 'Each pick compares two chances: what **sharp sportsbooks** (Pinnacle, the sharpest in the world) '
-     'say, and what **Kalshi\'s price** says. When Pinnacle says 61% and Kalshi sells it at 57%, that 4¢ gap is the "value".',
-     'Value is small on purpose. The edge comes from repeating it many times, not from one big win.'),
-    ('Limit orders, not market orders', 'A **limit order** says "buy, but never above 57¢". A **market order** says "buy at any price", '
-     'and on a thin market you can pay far more. Our picks always give a **max buy price**: never pay above it.',
-     'If the order hasn\'t filled by game time, cancel it. Missing a pick is fine; overpaying isn\'t.'),
-    ('What "paper trading" means', 'Every pick we post is "bought" with a pretend $10 at the posted price, fees included, and settled '
-     'when the game ends. It\'s how we test honestly: wins **and** losses are tracked, nothing is deleted.',
-     'Want to try yourself? Tap 🎯 under a pick to join the 🏁 paper league.'),
+    ('How to read a token card', '**Market cap** is the coin\'s total value at the current price. **Liquidity** is the money in its trading pool. '
+     '**Volume** is how much was traded in that time. Look at all three together, never at the price alone.',
+     'A big market cap with little liquidity means you may not be able to sell at the price you see.'),
+    ('Why liquidity matters most', 'When you sell, the money comes out of the coin\'s **liquidity pool**. In a small pool even a small sale pushes the price '
+     'down, and if the pool is pulled, the coin can\'t be sold at all.', 'Check liquidity before you look at anything else.'),
+    ('The contract address is the only real name', 'Anyone can launch a coin with the same name and picture. The long **contract address** is the only true ID, '
+     'so compare all of it, not just the first letters.', 'Copy the address from our card. Never from a reply or a DM.'),
+    ('What "paper trading" means', 'Every graduate alert we post is "bought" with a pretend $10 at the posted price, fees included, and '
+     'sold by fixed rules. It\'s how we test honestly: wins **and** losses are tracked, nothing is deleted.',
+     'Want to try yourself? Tap 🎯 under a graduate alert to join the 🏁 paper league.'),
     ('Why one result means nothing', 'A pick with 60% chance still loses 4 times in 10. Judging a system by one night is like judging a '
-     'coin by one flip. What matters is the record over **hundreds** of picks, and whether we beat the closing price.',
+     'coin by one flip. What matters is the record over **hundreds** of calls.',
      'Tip: watch the record, not the last pick.'),
     ('Bankroll basics', 'Never risk money you need. Pros bet the **same small amount** each time (1 "unit", e.g. 1–2% of their bankroll) '
-     'and never chase losses by betting bigger.', 'Our picks use 1 unit = $10 so the record is easy to follow.'),
-    ('Insider buys: why they matter', 'When a CEO or director buys their **own company\'s stock with their own money**, they\'re telling you '
-     'they think it\'s cheap. Selling can mean anything (taxes, a house); buying usually means one thing.',
-     'Bigger buys, several insiders at once and CEOs count more. It\'s a clue, not a guarantee.'),
-    ('Congress trades', 'Members of Congress must report stock trades within 45 days. We post them so you can see what lawmakers buy and sell.',
-     'The report comes weeks late, so the price may already have moved. Treat it as research, not a signal to copy.'),
+     'and never chase losses by betting bigger.', 'Our paper trades use 1 unit = $10 so the record is easy to follow.'),
+    ('What a volume spike tells you', 'A **volume spike** means a coin is suddenly traded far more than in the hour before. It shows attention, not quality: '
+     'it can be real buyers, a few bots trading with each other, or the end of a run.', 'A spike can be over in minutes. Check the time on the card first.'),
+    ('Several wallets, one coin', 'When two or more wallets we follow buy the same coin within minutes, we call it **confluence**. It is worth a look, but two wallets '
+     'can belong to one person.', 'They can also sell before you see the post.'),
     ('What is a meme coin?', 'Meme coins are crypto tokens with no business behind them: the price is pure attention. Most go to **zero**, '
      'a few go up 10x or more. On Solana, thousands launch every day on Pump.fun.', 'Only ever use money you can lose completely.'),
     ('Rug pulls and how we spot them', 'A **rug pull** is when the people behind a coin dump it on buyers. Warning signs: a few wallets '
@@ -103,8 +100,9 @@ LESSONS = [
 TARGET = '🎯'
 LEAGUE_WINDOW = {'kalshi-picks': 60, 'graduates': 10}          # minutes after posting that 🎯 still counts
 LEAGUE = ('league', 'league', COMMUNITY_SECTION,
-          '🏁 Paper league: tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes) to follow it with $10 '
+          '🏁 Paper league: tap 🎯 under a graduate alert (within 10 minutes) to follow it with $10 '
           'paper. Leaderboard below, updated automatically. Not real money, not advice.')
+BOARD_V = 2                                          # raise when the empty board's text changes: it is then edited once
 LEADER_ROLE = ('🏁 League Leader', 0x3BA55C)
 MY_LEAGUE = re.compile(r'^\s*(my\s+league|league|my\s+record)\s*\??\s*$', re.I)
 PICK_LINE = re.compile(r'\*\*(?:Not: )?(.+?) — (YES|NO) at (\d+)¢\*\*')
@@ -429,7 +427,7 @@ class Community:
         if len(lst) >= WATCH_MAX:
             return '👀 That\'s %d already, the most you can follow. `unfollow` something first.' % WATCH_MAX
         lst.append(entry)
-        where = {'stock': 'insider and Congress buys', 'team': 'Kalshi picks, crunch time and live scores', 'coin': 'the 🐸 CRYPTO alerts'}[entry['k']]
+        where = {'stock': 'insider and Congress buys', 'team': 'crunch time and live scores', 'coin': 'the 🐸 CRYPTO alerts'}[entry['k']]
         self.save_state()
         return '👀 Following **%s** (%s). I\'ll DM you when it shows up in %s. Make sure DMs from server members are on.' % (entry['v'], entry['k'], where)
 
@@ -438,7 +436,7 @@ class Community:
             return None
         mine = {uid: self.state['league'].get(uid) or {}}
         if not mine[uid]:
-            return '🏁 You haven\'t followed any picks yet. Tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes).'
+            return '🏁 You haven\'t followed any picks yet. Tap 🎯 under a graduate alert (within 10 minutes).'
         k, m = self.ledgers()
         _, _, w, l, o, pnl = league_table(mine, self.state['names'], k, m)[0]
         return '🏁 Your paper league: **%d–%d**, %s on $10 picks, %d still open. Leaderboard: <#%s>' % (
@@ -497,7 +495,7 @@ class Community:
     def league_board(self):
         if not self.league_ch or self.clock() - self.last_board < 600:
             return
-        if not self.state['league'] and self.state.get('board_msg'):    # no players yet: the empty board is already up
+        if not self.state['league'] and self.state.get('board_msg') and self.state.get('board_v') == BOARD_V:    # no players yet: the empty board is already up
             return
         self.last_board = self.clock()
         k, m = self.ledgers()
@@ -509,9 +507,9 @@ class Community:
         waiting = sum(1 for r in table if r[2] + r[3] == 0)
         embed = {'title': '🏁 Paper league · leaderboard', 'color': 0x3BA55C,
                  'description': ('\n'.join(lines) or ('No results yet: the first followed picks are still open.' if table else
-                                 '🏁 **No players yet: be the first!** Tap 🎯 under the next Kalshi pick or 🎓 graduate.')) + (
+                                 '🏁 **No players yet: be the first!** Tap 🎯 under the next graduate alert.')) + (
                      '\n\n%d more member%s waiting on their first result.' % (waiting, '' if waiting == 1 else 's') if waiting else ''),
-                 'fields': [{'name': 'How to play', 'value': 'Tap 🎯 under a Kalshi pick (within 1 hour) or a 🎓 graduate (within 10 minutes) to '
+                 'fields': [{'name': 'How to play', 'value': 'Tap 🎯 under a graduate alert (within 10 minutes) to '
                              'follow it with $10 paper. Your result is the pick\'s real result. Type `my league` in #❓┃ask-whisk3y for yours.'}],
                  'footer': {'text': 'Paper only · not real money · not advice · updates every 10 minutes'}}
         body = {'embeds': [embed], 'allowed_mentions': {'parse': []}}
@@ -523,6 +521,7 @@ class Community:
                 raise RuntimeError('no board yet')
         except RuntimeError:
             self.state['board_msg'] = self.main('POST', '/channels/%s/messages' % self.league_ch['id'], body).get('id')
+        self.state['board_v'] = BOARD_V
         leader = rows[0][0] if rows and rows[0][5] > 0 else None
         if leader != self.state.get('leader'):
             try:
@@ -598,11 +597,15 @@ class Community:
     def answer(self, question):
         import whisk3y_bot as B
         ctx = self.ctx
-        system = ('You are 🥃 Whisk3y, the friendly helper of the Discord server "Odds & Ends", answering a MEMBER in the public '
-                  '#ask-whisk3y channel. The server posts automated alerts: Kalshi prediction-market picks with $10 paper trades '
-                  '(simulated, never real money), big Kalshi buys, insider stock buys and Congress trades, sports crunch-time alerts, '
-                  'live scores and a weekly NFL pick\'em contest, free games and lottery value, and Solana meme-coin research '
-                  '(🎓 graduates, 🕵️ rug wallets, 🧠 smart money, 🏅 proven creators). Many members are beginners: explain simply, '
+        system = ('You are 🥃 Whisk3y, the friendly helper of the Discord server WHISK3Y Intelligence, answering a MEMBER in the public '
+                  '#ask-whisk3y channel. The server posts automated Solana and Pump.fun research around the clock. Free: news and X posts, '
+                  'new launches, near graduation, graduates (paper trades), trending tokens, market overview, delayed premium examples, '
+                  'and results. Premium (free for every member during early access; everyone who joins before charging starts keeps it): '
+                  'volume spikes, breakouts, proven caller alerts, ultimate meme, top ranked tokens, rising stars, smart money, wallet '
+                  'confluence, proven creators, risk alerts, premium chat, and the web dashboard (open it and tap Sign in with Discord; '
+                  'steps are in #dashboard-access). Automated Pump Calls are paused. There are no Kalshi picks any more. There is also a '
+                  'small sports section with NFL alerts and a pick\'em contest. '
+                  'Many members are beginners: explain simply, '
                   'in at most 120 words, friendly. Use the tools to look things up rather than guess. Rules: never give financial '
                   'advice or tell anyone to buy or sell (say research only, not advice); never discuss private channels, the owner\'s '
                   'personal life, other members or how the bots are built; you can\'t change anything; if something needs the owner, '
@@ -642,7 +645,7 @@ class Community:
                 return B.t_read(self.ctx, args)
             if name == 'results':
                 if args.get('which') == 'kalshi':
-                    return 'Kalshi results are in #📄┃paper-trades and #🗓️┃daily-summary.'
+                    return 'Kalshi picks are no longer part of this server.'
                 return B.t_results(self.ctx, args)
         except Exception as e:
             return 'Lookup failed (%s).' % type(e).__name__
@@ -841,10 +844,7 @@ class Community:
         if now.weekday() != 6 or now.hour < 18 or self.state.get('card_week') == week or not self.whisk_ch:
             return
         import record as R
-        try:
-            kalshi = R.kalshi_rows(json.loads(R.gh_raw((self.env.get('STARTER_TOKEN') or '').strip(), 'Kalshi-Formula-6', 'paper_trades.json', 'research-data')))
-        except (urllib.error.URLError, ValueError, OSError):
-            kalshi = []
+        kalshi = []                                            # Kalshi was removed from the server (owner, Dec 20)
         try:
             meme = R.meme_rows(R.get(R.MEME_LEDGER))
         except (urllib.error.URLError, OSError):
@@ -910,14 +910,14 @@ def week_card(kalshi, meme, now, members=0):
     m = R.stats([r for r in week if r['src'] == 'meme'])
     best = max(week, key=lambda r: r['pnl'])
     total = round(k['pnl'] + m['pnl'], 2)
-    tiles = [('KALSHI PICKS', '%d–%d' % (k['wins'], k['losses']), ''), ('MEME SIGNALS', '%d–%d' % (m['wins'], m['losses']), ''),
+    tiles = [('MEME SIGNALS', '%d–%d' % (m['wins'], m['losses']), ''),
              ('WEEK ON PAPER', R.money(total), 'up' if total >= 0 else 'down')]
     head = 'Best call: %s' % best['what'][:28]
     line = '%s on a $10 paper pick. Every result tracked.' % R.money(best['pnl'])
     page = cardkit.standard('WEEKLY', 'WEEK OF %s' % (now - dt.timedelta(days=6)).strftime('%b %d').upper(), head, line, tiles,
                             pill='RESULTS', foot_left='Odds & Ends · paper-tracked · not advice')
-    caption = ('This week at Odds & Ends: Kalshi picks %d–%d, meme signals %d–%d, %s on $10 paper picks. Best call: %s (%s). '
-               'Free alerts for prediction markets, insider buys, Congress trades, sports and more. Paper-tracked, not advice.%s' % (
-                   k['wins'], k['losses'], m['wins'], m['losses'], R.money(total), best['what'], R.money(best['pnl']),
+    caption = ('This week at WHISK3Y Intelligence: meme signals %d–%d, %s on $10 paper trades. Best call: %s (%s). '
+               'Solana and Pump.fun research around the clock. Paper-tracked, not advice.%s' % (
+                   m['wins'], m['losses'], R.money(total), best['what'], R.money(best['pnl']),
                    ' Join %d members.' % members if members else ''))
     return caption, page
