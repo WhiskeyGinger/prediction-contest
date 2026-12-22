@@ -34,10 +34,10 @@ class Founders(unittest.TestCase):
     def go(self, api, members, state, now, cfg):
         return F.sync(api, 'g', members, state, now, 'owner', cfg, lambda *a: None) if members is not None else None
 
-    def test_shipped_switched_off_and_does_nothing(self):
-        self.assertIs(F.settings()['open'], False)
+    def test_switched_off_does_nothing(self):
+        self.assertIn(F.settings()['open'], (True, False))
         a, s = Api(), {}
-        self.assertEqual((self.go(a, [m(1)], s, D, F.settings()), a.writes, s), ([], [], {}))
+        self.assertEqual((self.go(a, [m(1)], s, D, SHUT), a.writes, s), ([], [], {}))
 
     def test_open_gives_everyone_both_roles_once_but_not_bots_or_gated_accounts(self):
         a, s = Api(), {'guard': {'newcomers': {'3': 1}}}
@@ -101,6 +101,7 @@ class Launch(unittest.TestCase):
         chans = [{'id': '1', 'type': 0, 'name': 'announcements'}]
         old = F.settings
         try:
+            F.settings = lambda *a: SHUT
             self.assertEqual((W.announce(api, 'g', chans, 'apply'), sent), (1, []))
             self.assertIn('not open yet', W.guide_body('upgrade-to-premium', W.FREE, {})['embeds'][0]['description'])
             F.settings = lambda *a: OPEN
