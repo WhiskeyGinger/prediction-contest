@@ -1,7 +1,7 @@
 """🥃 Whisk3y: the bot-side tools of the owner's server assistant (the "Whisk3y" scheduled checks run by Claude).
 
 ACTION=peek    CHANNELS="graduates, rug-wallets"  LIMIT=10   print the latest posts of PUBLIC channels as members see them
-               (text, embed titles and fields, buttons). Private channels are refused: this repo's logs are public.
+               (text, embeds, new-style cards, buttons). Private channels are refused: this repo's logs are public.
 ACTION=post    TEXT="..."  ITEMS='["Make #sharp-bettors private", ...]'   post Whisk3y's report in the private 🥃┃whisk3y
                channel, as the Whisk3y bot. Items are numbered; the owner replies "do 2" / "do 1,3" / "do all" / "skip 2".
 ACTION=inbox   print ONLY the owner's do/skip replies since the latest report, the numbers already confirmed, and the
@@ -80,6 +80,42 @@ def find(chans, name):
     return hits[0] if len(hits) == 1 else None
 
 
+def show_parts(parts, indent='  '):
+    """Buttons and Components V2 cards (container, section, text, pictures) as plain lines, in the order members see them.
+    A card with nothing to read is called out, so an empty one can't pass as fine."""
+    out = []
+    for p in parts or []:
+        kind = p.get('type') or (1 if 'components' in p else 2)     # no type: the classic row of buttons
+        if kind == 17:                                      # container = one framed card
+            inside = show_parts(p.get('components'), indent + '  ')
+            out.append(indent + '[card]')
+            out += inside
+            if not has_text(p):
+                out.append(indent + '  (EMPTY CARD: no text)')
+        elif kind == 10:                                    # text
+            text = (p.get('content') or '').strip()
+            if text:
+                text = text[:1500] + (' … (cut here by peek)' if len(text) > 1500 else '')
+                out.append(indent + text.replace('\n', '\n' + indent))
+        elif kind == 2:                                     # button
+            label = p.get('label') or (p.get('emoji') or {}).get('name') or '?'
+            out.append('%s[button] %s → %s' % (indent, label, p.get('url') or p.get('custom_id') or '-'))
+        elif kind in (11, 12):                              # thumbnail, picture gallery
+            out.append('%s(picture: %s)' % (indent, 'thumbnail' if kind == 11 else '%d in gallery' % len(p.get('items') or [])))
+        elif kind in (1, 9):                                # button row; section (text plus a picture or button beside it)
+            out += show_parts(p.get('components'), indent)
+            out += show_parts([p['accessory']] if p.get('accessory') else [], indent)
+        elif kind != 14:                                    # 14 = divider line; menus and anything newer: name the type only
+            out.append('%s(component type %s)' % (indent, kind))
+    return out
+
+
+def has_text(part):
+    if part.get('type') == 10:
+        return bool((part.get('content') or '').strip())
+    return any(has_text(c) for c in part.get('components') or [])
+
+
 def show(m):
     """One message as plain lines: who, when, text, embeds, buttons."""
     who = (m.get('author') or {}).get('username', '?') + (' (bot)' if (m.get('author') or {}).get('bot') else '')
@@ -94,12 +130,12 @@ def show(m):
             out.append('    • %s: %s' % (f.get('name', ''), (f.get('value') or '')[:160].replace('\n', ' / ')))
         if e.get('image') or e.get('thumbnail'):
             out.append('    (picture: %s)' % ('image' if e.get('image') else 'thumbnail'))
-    for row in m.get('components') or []:
-        for b in row.get('components') or []:
-            out.append('  [button] %s → %s' % (b.get('label') or b.get('emoji', {}).get('name', '?'), b.get('url') or b.get('custom_id') or '-'))
+    out += show_parts(m.get('components'))
     if m.get('attachments'):
         out.append('  (%d attachment%s)' % (len(m['attachments']), '' if len(m['attachments']) == 1 else 's'))
-    if not (m.get('content') or m.get('embeds') or m.get('components') or m.get('attachments')):
+    if m.get('type') == 6:
+        out.append('  (pin notice)')
+    elif not (m.get('content') or m.get('embeds') or m.get('components') or m.get('attachments')):
         out.append('  (empty: if every post looks empty, Message Content Intent is off)')
     return out
 
