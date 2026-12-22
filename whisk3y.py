@@ -22,9 +22,10 @@ MARK = 'Whisk3y report'            # footer text that marks a report
 GOLD = 0xD4A017
 PRIVATE_VIEW = 1 << 10
 CMD = re.compile(r'^\s*(?:<@!?\d+>\s*)?(do|skip)\s+((?:all)|#?\d+(?:\s*(?:,|and|&|\s)\s*#?\d+)*)\s*[.!]*\s*$', re.I)
-DONE = re.compile(r'^✅ #(\d+)')
+# A ✅ or ⚠️ confirmation closes the item/job. Older ⚠️ posts went out as "✅ ⚠️ …" (done() used to add ✅ in front).
+DONE = re.compile(r'^(?:✅\s*)?(?:✅|⚠\ufe0f?)\s*#(\d+)')
 JOB = re.compile(r'^📝 Job #(\d+)[^:]*:\s*(.*)', re.S)
-JOB_DONE = re.compile(r'^(?:✅|⚠️) Job #(\d+)')
+JOB_DONE = re.compile(r'^(?:✅\s*)?(?:✅|⚠\ufe0f?)\s*Job #(\d+)')
 
 
 def parse_cmd(text):
@@ -216,7 +217,7 @@ def open_jobs(msgs, bot_id):
 
 def done(api, text, owner=''):
     c = report_channel(api)
-    text = text if text.startswith('✅') else '✅ ' + text
+    text = text if text.startswith(('✅', '⚠')) else '✅ ' + text
     body = {'content': text[:1900], 'allowed_mentions': {'parse': []}}
     if owner:                                      # 🔔 @mention the owner
         body = {'content': '<@%s> %s' % (owner, text[:1900]), 'allowed_mentions': {'users': [owner]}}
