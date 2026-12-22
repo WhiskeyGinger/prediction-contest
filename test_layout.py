@@ -243,7 +243,8 @@ class BlueprintV2(unittest.TestCase):
         self.assertIn('support', secs['COMMUNITY'])
         self.assertIn('updates', secs['COMMUNITY'])
         self.assertIn('wins-and-losses', secs['COMMUNITY'])
-        self.assertIn('graduates', secs['MEMECOIN SCANNERS'])
+        self.assertIn('graduates', secs['CRYPTO'])   # Dec 17: owner moved it back; no MEMECOIN SCANNERS
+        self.assertNotIn('MEMECOIN SCANNERS', secs)
         self.assertIn('rug-wallets', secs['ON-CHAIN INTELLIGENCE'])
         self.assertEqual(L.section_for('🛠️・scanner-health'), 'ADMIN')
         self.assertIn('meme-scanner', L.KEEP_PRIVATE)
