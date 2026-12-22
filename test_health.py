@@ -172,6 +172,9 @@ class Pieces(unittest.TestCase):
         self.assertEqual(health.delivery_issues('leaderboard picture not sent: Discord 403 on upload'), ['Discord refused a message (403)'])
         self.assertEqual(health.delivery_issues('{"found": 3, "errors": []}'), [])
         self.assertTrue(health.delivery_issues('{"errors": ["timeout"]}'))
+        frozen = '{"new_week": 0, "errors": [], "warnings": ["No saved standings found (the cache and the contest-data backup are both empty)."]}'
+        self.assertEqual(health.delivery_issues(frozen), ['its saved standings are missing, so no polls are posted'])
+        self.assertEqual(health.delivery_issues('{"new_week": 0, "errors": [], "warnings": []}'), [])
         self.assertTrue(health.delivery_issues("Discord {'type': 'whales', 'sent': False, 'reason': 'error_KeyError'}"))
         self.assertTrue(health.delivery_issues('[no webhook] would post: {}'))
 
