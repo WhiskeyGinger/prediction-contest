@@ -46,6 +46,10 @@ JOBS = [
     # Dec 4, 5 and 6), so the starter now starts it at 9:52 AM, with an 11:52 AM backup. cult.py runs once per
     # Central day ("Already ran today"), so the backup and the old GitHub schedule do nothing once it has run.
     ('Cult coins', 'meme-radar', 'cult.yml', EVERY_DAY, (9, 11), range(45, 60)),
+    # 🎮 Free games (added 2026-12-16): its every-2-hours GitHub schedule mostly never arrives, so it only ran when the
+    # health check restarted it (~every 4 h, a red BAD line each time). The starter now starts it every 2 hours in the
+    # :22 slot; its concurrency group and posted-games memory make an extra start harmless.
+    ('Free games', 'free-game-alerts', 'free-games.yml', EVERY_DAY, range(0, 24, 2), range(15, 30)),
     # 🏈 NFL pick'em sheet (added 2026-12-20, moved from the paused Kalshi repo): hourly in the :37 slot.
     ("NFL pick'em", 'prediction-contest', 'nfl-pickem.yml', EVERY_DAY, range(0, 24), range(30, 45)),
     # 🔐 Weekly restore check + permission audit (added 2026-12-17): Mondays in the 7:52 AM slot.

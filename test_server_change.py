@@ -225,6 +225,12 @@ class BotAccess(unittest.TestCase):
         self.assertEqual(S.bot_access_plan(chans, ['x-feed'], 'bot', S.BOT_WANT), [])
 
 
+    def test_new_channel_found_by_its_id(self):
+        # create() hands over the new channel's ID (Dec 21: #live-calls was made, then bot access stopped on it)
+        steps = S.bot_access_plan(self.CHANS, ['x'], 'bot', S.BOT_WANT)
+        self.assertEqual([c['id'] for c, _ in steps], ['x'])
+
+
 class PublicDefaults(unittest.TestCase):
     def test_private_default_channels_are_dropped(self):
         hide = [{'id': 'g', 'type': 0, 'allow': '0', 'deny': str(1 << 10)}]

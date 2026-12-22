@@ -109,7 +109,7 @@ class FakeHttp:
                 '/guilds/1/members/99': {'roles': [bot_role]},
                 '/guilds/1/channels': [{'id': str(i), 'name': n.replace("'", '’'), 'permission_overwrites': [],
                                         'last_message_id': b.get('last', {}).get(n, snowflake(NOW - dt.timedelta(hours=1)))}
-                                       for i, n in enumerate(health.EXPECTED_CHANNELS + ['pump-calls'])
+                                       for i, n in enumerate(health.EXPECTED_CHANNELS + ['dashboard', 'pump-calls'])
                                        if n not in b.get('missing', ())]}
         return (200, json.dumps(data[path]).encode(), {}) if path in data else (404, b'', {})
 
@@ -172,6 +172,9 @@ class Pieces(unittest.TestCase):
         self.assertEqual(health.delivery_issues('leaderboard picture not sent: Discord 403 on upload'), ['Discord refused a message (403)'])
         self.assertEqual(health.delivery_issues('{"found": 3, "errors": []}'), [])
         self.assertTrue(health.delivery_issues('{"errors": ["timeout"]}'))
+        frozen = '{"new_week": 0, "errors": [], "warnings": ["No saved standings found (the cache and the contest-data backup are both empty)."]}'
+        self.assertEqual(health.delivery_issues(frozen), ['its saved standings are missing, so no polls are posted'])
+        self.assertEqual(health.delivery_issues('{"new_week": 0, "errors": [], "warnings": []}'), [])
         self.assertTrue(health.delivery_issues("Discord {'type': 'whales', 'sent': False, 'reason': 'error_KeyError'}"))
         self.assertTrue(health.delivery_issues('[no webhook] would post: {}'))
 
@@ -221,8 +224,8 @@ class Pieces(unittest.TestCase):
         no_attach = sum(health.P[k] for k in (health.BOT_NEEDS | {'THREADS', 'SEND_THREADS'}) - {'ATTACH'})
         st, line = health.discord_row(FakeHttp(bot={'role_perms': no_attach}), 'tok')
         self.assertEqual(st, 'bad'); self.assertIn('attach files', line)
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['insider-buys']}), 'tok')
-        self.assertIn('#insider-buys', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['weekly-recap']}), 'tok')
+        self.assertIn('#weekly-recap', line)
 
     def test_crunch_needs_threads_not_send(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
@@ -232,8 +235,8 @@ class Pieces(unittest.TestCase):
         self.assertEqual(sorted(n for n in need if not eff & health.P[n]), ['SEND_THREADS', 'THREADS'])
         eff = health.permissions(base | health.P['THREADS'] | health.P['SEND_THREADS'], ow, '1', ['2'], '99')
         self.assertFalse([n for n in need if not eff & health.P[n]])
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['insider-buys']}), 'tok')
-        self.assertIn('#insider-buys', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['weekly-recap']}), 'tok')
+        self.assertIn('#weekly-recap', line)
 
     def test_channel_overwrite_denies(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
@@ -256,6 +259,14 @@ KALSHI_LOG = """2026-12-01T04:45:44Z Discord {'type': 'practice_board', 'sent': 
 2026-12-01T04:45:44Z Discord {'type': 'whale_board', 'sent': True, 'edited': True}
 2026-12-01T04:45:44Z Discord {'type': 'pickem', 'sent': True, 'board': 'edited', 'games': 16}
 "remaining": 19950"""
+
+
+class PerformanceCenter(unittest.TestCase):
+    def test_recap_channels_are_watched(self):
+        # performance.py posts through the bot: the board flags a missing channel or a lost Send permission
+        for n in ('daily-recap', 'weekly-performance'):
+            self.assertIn(n, health.EXPECTED_CHANNELS)
+            self.assertLessEqual({'VIEW', 'SEND', 'EMBED'}, health.BOT_CHANNELS[n])
 
 
 class CloudAndQuiet(unittest.TestCase):
@@ -494,6 +505,17 @@ class XFeedTests(unittest.TestCase):
     def test_unreadable_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')
 
+    def test_backoff_is_warning(self):
+        acc = [{'account': 'a', 'status': 'feed_backoff'}] + [
+            {'account': 'b%d' % i, 'status': 'ok', 'feed': {'source': 'fxtwitter'}} for i in range(5)]
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=acc), {}), NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('@a briefly rate-limited', line)
+
+    def test_most_accounts_backoff_is_bad(self):
+        acc = [{'account': 'a%d' % i, 'status': 'feed_backoff'} for i in range(3)] + [
+            {'account': 'b', 'status': 'ok', 'feed': {'source': 'fxtwitter'}}]
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=acc), {}), NOW)
+        self.assertEqual(st, 'bad'); self.assertIn('3 of 4 waiting', line)
 
 class Paused(unittest.TestCase):
     def setUp(self):

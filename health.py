@@ -82,6 +82,8 @@ DELIVERY_PATTERNS = [
     (re.compile(r'"errors": \[(?!\])'), 'the scanner reported errors'),
     (re.compile(r"'reason': 'error_(\w+)'"), 'a Discord step crashed (%s)'),
     (re.compile(r'^Traceback \(most recent call last\)', re.M), 'the script crashed (Python error)'),
+    # Pick'em lost its saved standings: every run then posts nothing until they are restored (added 2026-12-14).
+    (re.compile(r'"warnings": \[[^\]]*No saved standings found'), 'its saved standings are missing, so no polls are posted'),
 ]
 
 # Outside services: (name, url, what it feeds). Up = answered with a status below 500 within 12 s.
@@ -112,18 +114,21 @@ STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 
 # Discord: channels that must exist, and what the bot needs where it posts itself (the rest post through webhooks).
-EXPECTED_CHANNELS = ['insider-buys', 'congress-trades', 'free-games',
-                     'lottery-value', 'crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap', 'dashboard',
+# insider-buys, congress-trades, free-games, lottery-value and dashboard no longer exist on the server (Dec 21 snapshot).
+EXPECTED_CHANNELS = ['crunch-time', "pick'em-contest", 'live-scores', 'weekly-recap',
                      # other public channels a scanner or the Whisk3y bot feeds (added 2026-12-08; trimmed 2026-12-13 to the
                      # server snapshot: daily-summary, sharp-bettors, smart-trades and call-check are private now, pump-feed is gone)
-                     'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'support', 'learn', 'ask-whisk3y', 'league']   # private ones are invisible to the bot
+                     'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'support', 'learn', 'ask-whisk3y', 'league',
+                     # 🏆 Performance Center (added 2026-12-15): performance.py posts there itself, through the bot
+                     'daily-recap', 'weekly-performance']   # private ones are invisible to the bot
 P = {'VIEW': 1 << 10, 'SEND': 1 << 11, 'EMBED': 1 << 14, 'ATTACH': 1 << 15, 'HISTORY': 1 << 16, 'POLLS': 1 << 49, 'ADMIN': 1 << 3,
      'THREADS': 1 << 35, 'SEND_THREADS': 1 << 38}
 BOT_NEEDS = {'VIEW', 'SEND', 'EMBED', 'ATTACH', 'HISTORY'}
 # Pick'em polls are posted by the bot; crunch-time alerts come through a webhook and the bot only opens a thread under
 # them (game-final updates), so there it needs thread permissions, not Send Messages.
 BOT_CHANNELS = {"pick'em-contest": BOT_NEEDS | {'POLLS'}, 'crunch-time': {'VIEW', 'HISTORY', 'THREADS', 'SEND_THREADS'},
-                'dashboard': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}}
+                'dashboard': {'VIEW', 'SEND', 'EMBED', 'HISTORY'},
+                'daily-recap': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}, 'weekly-performance': {'VIEW', 'SEND', 'EMBED', 'HISTORY'}}
 
 TOKEN_WARN_DAYS = 14
 CREDITS_WARN, CREDITS_BAD = 4000, 2000
@@ -519,6 +524,7 @@ def services_rows(http, state):
 
 WHISK3Y_HEALTH = 'https://whisk3y-live-feed.sphelps693.workers.dev/health'   # the X feed Worker's read-only status
 WHISK3Y_STALE_MIN = 30    # the Worker scans every minute and saves a snapshot about every 15 minutes
+X_FEED_WAITING = ('feed_backoff',)   # a short pause after X rate-limits one account; the Worker retries it by itself
 
 
 def x_feed_row(http, now):
@@ -536,19 +542,25 @@ def x_feed_row(http, now):
     age = (now - checked).total_seconds() / 60
     if age > WHISK3Y_STALE_MIN:
         return 'bad', 'last scan was %d min ago: the feed has stopped scanning' % age
-    if not snap.get('accounts'):
+    accounts = snap.get('accounts') or []
+    if not accounts:
         return 'warn', 'the feed is running but watching 0 accounts (account list empty?)'
-    broken, fallback = [], []
-    for a in snap.get('accounts') or []:
+    broken, waiting, fallback = [], [], []
+    for a in accounts:
         name, st, feed = a.get('account', '?'), a.get('status'), a.get('feed') or {}
-        if st not in ('ok', 'initialized'):
+        if st in X_FEED_WAITING:
+            waiting.append('@%s' % name)
+        elif st not in ('ok', 'initialized'):
             broken.append('@%s %s' % (name, st))
         elif feed.get('source') not in (None, 'fxtwitter'):
             fallback.append('@%s on %s' % (name, feed.get('source')))
     if broken:
         return 'bad', 'not scanning: ' + ', '.join(broken)
-    if fallback:
-        return 'warn', 'running, but ' + ', '.join(fallback)
+    if waiting and len(waiting) * 2 > len(accounts):
+        return 'bad', 'most accounts rate-limited (%d of %d waiting): %s' % (len(waiting), len(accounts), ', '.join(waiting))
+    if waiting or fallback:
+        notes = (['%s briefly rate-limited, retrying' % ', '.join(waiting)] if waiting else []) + fallback
+        return 'warn', 'running, but ' + '; '.join(notes)
     return 'ok', 'all %d accounts scanning' % len(snap.get('accounts') or [])
 
 
