@@ -91,6 +91,11 @@ class Peek(unittest.TestCase):
         out = self.show(components=[{'type': 17, 'components': [{'type': 10, 'content': ' '}, {'type': 14}]}])
         self.assertIn('EMPTY CARD', out)
 
+    def test_long_card_text_says_it_was_cut(self):
+        long = self.show(components=[{'type': 17, 'components': [{'type': 10, 'content': 'x' * 2000}]}])
+        self.assertIn('cut here by peek', long)     # a cut number ("$42" of "$42.1K") must not pass as real
+        self.assertNotIn('cut here', self.show(components=[{'type': 10, 'content': 'x' * 1500}]))
+
     def test_old_buttons_and_pin_notice(self):
         row = {'type': 1, 'components': [{'type': 2, 'emoji': {'name': '🎯'}, 'custom_id': 'go'}]}
         self.assertIn('[button] 🎯 → go', self.show(content='hi', components=[row]))

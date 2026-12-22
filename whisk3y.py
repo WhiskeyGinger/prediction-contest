@@ -85,7 +85,7 @@ def show_parts(parts, indent='  '):
     A card with nothing to read is called out, so an empty one can't pass as fine."""
     out = []
     for p in parts or []:
-        kind = p.get('type')
+        kind = p.get('type') or (1 if 'components' in p else 2)     # no type: the classic row of buttons
         if kind == 17:                                      # container = one framed card
             inside = show_parts(p.get('components'), indent + '  ')
             out.append(indent + '[card]')
@@ -95,7 +95,8 @@ def show_parts(parts, indent='  '):
         elif kind == 10:                                    # text
             text = (p.get('content') or '').strip()
             if text:
-                out.append(indent + text[:600].replace('\n', '\n' + indent))
+                text = text[:1500] + (' … (cut here by peek)' if len(text) > 1500 else '')
+                out.append(indent + text.replace('\n', '\n' + indent))
         elif kind == 2:                                     # button
             label = p.get('label') or (p.get('emoji') or {}).get('name') or '?'
             out.append('%s[button] %s → %s' % (indent, label, p.get('url') or p.get('custom_id') or '-'))
