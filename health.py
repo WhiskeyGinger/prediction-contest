@@ -531,6 +531,7 @@ def services_rows(http, state):
 
 WHISK3Y_HEALTH = 'https://whisk3y-live-feed.sphelps693.workers.dev/health'   # the X feed Worker's read-only status
 WHISK3Y_STALE_MIN = 30    # the Worker scans every minute and saves a snapshot about every 15 minutes
+X_FEED_WARN_PCT, X_FEED_BAD_PCT = 50, 20   # the free source fails at random (about 1 check in 4 on 2026-12-22)
 X_FEED_WAITING = ('feed_backoff',)   # a short pause after X rate-limits one account; the Worker retries it by itself
 
 
@@ -542,13 +543,27 @@ def x_feed_row(http, now):
     if status != 200:
         return 'warn', "couldn't read the feed's status page (%s)" % (status or 'no answer')
     try:
-        snap = json.loads(body.decode()).get('lastSnapshot') or {}
+        page = json.loads(body.decode())
+        snap = page.get('lastSnapshot') or {}
         checked = dt.datetime.fromisoformat(snap['checkedAt'].replace('Z', '+00:00'))
     except (ValueError, KeyError, AttributeError, TypeError):
         return 'warn', 'the feed status page has no readable snapshot'
     age = (now - checked).total_seconds() / 60
     if age > WHISK3Y_STALE_MIN:
         return 'bad', 'last scan was %d min ago: the feed has stopped scanning' % age
+    # Since v2.6 one snapshot covers a single minute (a few accounts, or none due), so judge the whole last hour instead.
+    hour = (page.get('intelligence') or {}).get('last1h') or {}
+    if hour.get('polls') is not None:
+        polls, good = hour['polls'], hour.get('ok') or 0
+        if not polls:
+            return 'bad', 'no account was checked in the last hour'
+        pct, unsent = round(100 * good / polls), hour.get('sendFail') or 0
+        line = '%d%% of %d account checks worked in the last hour, %d posts sent' % (pct, polls, hour.get('sent') or 0)
+        if pct < X_FEED_BAD_PCT:
+            return 'bad', line
+        if unsent:
+            return 'warn', line + ', %d could not be posted to Discord' % unsent
+        return ('warn' if pct < X_FEED_WARN_PCT else 'ok'), line
     accounts = snap.get('accounts') or []
     if not accounts:
         return 'warn', 'the feed is running but watching 0 accounts (account list empty?)'

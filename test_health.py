@@ -502,6 +502,18 @@ class XFeedTests(unittest.TestCase):
         st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=[]), {}), NOW)
         self.assertEqual(st, 'warn'); self.assertIn('0 accounts', line)
 
+    def test_last_hour_decides_when_present(self):
+        def row(age=5, **hour):
+            page = json.loads(self.snap(checked_min_ago=age, accounts=[])); page['intelligence'] = {'last1h': hour}
+            return health.x_feed_row(lambda *a, **k: (200, json.dumps(page).encode(), {}), NOW)
+        self.assertEqual(row(polls=1196, ok=866, sent=14, sendFail=0),
+                         ('ok', '72% of 1196 account checks worked in the last hour, 14 posts sent'))
+        self.assertEqual(row(polls=100, ok=40, sent=1, sendFail=0)[0], 'warn')
+        self.assertEqual(row(polls=100, ok=90, sent=1, sendFail=2)[0], 'warn')
+        self.assertEqual(row(polls=100, ok=5, sent=0, sendFail=0)[0], 'bad')
+        self.assertEqual(row(polls=0, ok=0)[0], 'bad')
+        self.assertEqual(row(age=45, polls=1196, ok=866)[0], 'bad')   # a stopped feed is still caught
+
     def test_unreadable_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')
 
