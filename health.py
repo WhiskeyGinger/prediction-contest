@@ -622,7 +622,9 @@ def cloud_row(http, state):
 
 # 📭 Channels that should never go quiet this long (hours). Edited-in-place boards (dashboard, live scores) are left
 # out: editing a message does not change a channel's latest message. A channel the bot can't find is skipped.
-QUIET_LIMITS = [('pump-calls', 6), ('graduates', 12), ('whale-buys', 24), ('kalshi-picks', 48),
+# Limits sit above the longest normal gap seen Dec 18-22 2026. Pump Calls is paused and Kalshi removed, so neither is watched.
+QUIET_LIMITS = [('new-launches', 1), ('premium-preview', 7), ('x-feed', 8), ('graduates', 12),
+                ('breaking-news', 30), ('narrative-alerts', 30),
                 ('insider-buys', 96), ('congress-trades', 96), ('lottery-value', 96), ('free-games', 168)]
 DISCORD_EPOCH_MS = 1420070400000
 
@@ -631,12 +633,25 @@ def snowflake_time(sid):
     return dt.datetime.fromtimestamp(((int(sid) >> 22) + DISCORD_EPOCH_MS) / 1000, dt.timezone.utc)
 
 
-def quiet_row(http, bot_token, now):
+def discord_get(http, path, bot_token, tries=4, sleep=time.sleep):
+    """One Discord read. When Discord is busy (429) it waits as long as Discord asks (10 s at most) and tries again."""
+    for left in range(tries - 1, -1, -1):
+        status, body, _ = http(DISCORD_API + path, auth='Bot ' + bot_token)
+        if status != 429 or not left:
+            return status, body
+        try:
+            wait = float(json.loads(body.decode())['retry_after'])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            wait = 2.0
+        sleep(min(max(wait, 0.5), 10) + 0.25)
+
+
+def quiet_row(http, bot_token, now, sleep=time.sleep):
     """A scanner can run 'green' and still post nothing. This reads each channel's latest message time."""
     if not bot_token:
         return 'off', 'DISCORD_BOT_TOKEN not available'
     def api(path):
-        status, body, _ = http(DISCORD_API + path, auth='Bot ' + bot_token)
+        status, body = discord_get(http, path, bot_token, sleep=sleep)
         if status != 200:
             raise RuntimeError('Discord %s' % status)
         return json.loads(body.decode())

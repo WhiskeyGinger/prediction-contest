@@ -109,7 +109,7 @@ class FakeHttp:
                 '/guilds/1/members/99': {'roles': [bot_role]},
                 '/guilds/1/channels': [{'id': str(i), 'name': n.replace("'", '’'), 'permission_overwrites': [],
                                         'last_message_id': b.get('last', {}).get(n, snowflake(NOW - dt.timedelta(hours=1)))}
-                                       for i, n in enumerate(health.EXPECTED_CHANNELS + ['dashboard', 'pump-calls'])
+                                       for i, n in enumerate(health.EXPECTED_CHANNELS + ['dashboard', 'pump-calls', 'x-feed', 'new-launches'])
                                        if n not in b.get('missing', ())]}
         return (200, json.dumps(data[path]).encode(), {}) if path in data else (404, b'', {})
 
@@ -299,14 +299,39 @@ class CloudAndQuiet(unittest.TestCase):
         self.assertEqual(health.quiet_row(FakeHttp(), 'b', NOW)[0], 'ok')
 
     def test_quiet_channel_warns(self):
-        h = FakeHttp(bot={'last': {'pump-calls': snowflake(NOW - dt.timedelta(hours=8)),
-                                   'free-games': snowflake(NOW - dt.timedelta(days=5))}})
+        old = snowflake(NOW - dt.timedelta(hours=9))
+        h = FakeHttp(bot={'last': {'x-feed': old, 'graduates': old, 'pump-calls': snowflake(NOW - dt.timedelta(days=5))}})
         st, line = health.quiet_row(h, 'b', NOW)
-        self.assertEqual(st, 'warn'); self.assertIn('#pump-calls', line); self.assertNotIn('free-games', line)
+        self.assertEqual(st, 'warn'); self.assertIn('#x-feed', line)
+        self.assertNotIn('graduates', line)            # 9 h is normal there
+        self.assertNotIn('pump-calls', line)           # paused by the owner
 
     def test_missing_channel_skipped_and_no_token(self):
-        self.assertEqual(health.quiet_row(FakeHttp(bot={'missing': ('pump-calls',)}), 'b', NOW)[0], 'ok')
+        self.assertEqual(health.quiet_row(FakeHttp(bot={'missing': ('x-feed',)}), 'b', NOW)[0], 'ok')
         self.assertEqual(health.quiet_row(FakeHttp(), '', NOW)[0], 'off')
+
+    def busy(self, times, body=b'{"retry_after": 1.5}'):
+        class Busy(FakeHttp):
+            left = times
+            def __call__(s, url, method='GET', body_=None, **kw):
+                if url.endswith('/users/@me/guilds') and s.left:
+                    s.left -= 1
+                    return 429, body, {}
+                return FakeHttp.__call__(s, url, method, body_, **kw)
+        return Busy()
+
+    def test_busy_discord_is_retried(self):
+        waits = []
+        self.assertEqual(health.quiet_row(self.busy(2), 'b', NOW, sleep=waits.append)[0], 'ok')
+        self.assertEqual(waits, [1.75, 1.75])
+
+    def test_discord_busy_for_long_gives_up(self):
+        waits = []
+        st, line = health.quiet_row(self.busy(99, b'<html>'), 'b', NOW, sleep=waits.append)
+        self.assertEqual((st, len(waits)), ('warn', 3)); self.assertIn('429', line)
+        waits.clear()
+        health.quiet_row(self.busy(99, b'{"retry_after": 900}'), 'b', NOW, sleep=waits.append)
+        self.assertEqual(max(waits), 10.25)            # never hangs on a long wait
 
     def test_snowflake_round_trip(self):
         t = dt.datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
