@@ -182,6 +182,24 @@ class Lab(unittest.TestCase):
         self.assertIn(('rename', 'x1', '🪤-elon-watch', 'elon-watch'), steps)
         self.assertFalse(any(s[1] == 'x3' for s in steps if len(s) > 1))
 
+    def test_smart_trades_stays_private(self):
+        # Whisk3y job #3 (2026-12-18): the layout tool must never make the private #smart-trades visible to members.
+        onchain = '1581329047047114832'
+        cs = chans() + [self.priv('st', 'smart-trades', onchain)]
+        lay = L.full_layout(cs, 'g')
+        steps = L.plan(cs, lay, 'g')
+        self.assertFalse(any(s[0] in ('lock', 'create_channel') and s[1] == 'st' for s in steps))
+        calls = []
+        L.apply(lambda m, p, b=None: calls.append((m, p, b)) or {'id': 'n'}, 'g', cs, steps, 'bot', 'g', lay, None)
+        for m, path, body in calls:
+            items = body if isinstance(body, list) else [body or {}]
+            for item in items:
+                if path == '/channels/st' or item.get('id') == 'st':
+                    for o in item.get('permission_overwrites') or []:
+                        if o.get('id') == 'g':
+                            self.assertFalse(int(o.get('allow') or 0) & L.VIEW)
+                            self.assertTrue(int(o.get('deny') or 0) & L.VIEW)
+
     def test_blueprint_private_channels_stay_put(self):
         kalshi_intel = '1581329289901637685'
         cs = chans() + [{'id': kalshi_intel, 'name': 'KALSHI INTELLIGENCE', 'type': 4, 'position': 9,
