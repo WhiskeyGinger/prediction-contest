@@ -24,6 +24,7 @@ jobs:
           SECRETS_TOKEN: ${{ secrets.SECRETS_TOKEN }}
           STARTER_TOKEN: ${{ secrets.STARTER_TOKEN }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          OWNER_PINGS: ${{ vars.OWNER_PINGS }}
           ASSISTANT_MODEL: ${{ vars.ASSISTANT_MODEL }}
           RUN_MINUTES: '13.5'
         run: python3 assistant.py
