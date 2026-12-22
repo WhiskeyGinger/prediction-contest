@@ -72,6 +72,32 @@ class Peek(unittest.TestCase):
     def test_roles_unreadable_counts_as_private(self):
         self.assertFalse(W.everyone_can_view(lambda *a: (_ for _ in ()).throw(RuntimeError('403')), G))
 
+    def show(self, **m):
+        return '\n'.join(W.show(dict({'timestamp': '2026-12-22T17:23:00', 'author': {'username': 'b', 'bot': True}}, **m)))
+
+    def test_new_style_card_is_readable(self):
+        card = {'type': 17, 'components': [
+            {'type': 9, 'components': [{'type': 10, 'content': '## Headline'}], 'accessory': {'type': 11, 'media': {'url': 'x'}}},
+            {'type': 14}, {'type': 10, 'content': 'Source: feed'},
+            {'type': 12, 'items': [{}, {}]},
+            {'type': 1, 'components': [{'type': 2, 'label': 'Read', 'url': 'https://e.x'}]}]}
+        out = self.show(components=[card])
+        for want in ('[card]', '## Headline', '(picture: thumbnail)', 'Source: feed', '2 in gallery', '[button] Read → https://e.x'):
+            self.assertIn(want, out)
+        self.assertNotIn('?', out)                 # used to print "[button] ? → -" for every part of the card
+        self.assertNotIn('EMPTY', out)
+
+    def test_card_without_text_is_called_out(self):
+        out = self.show(components=[{'type': 17, 'components': [{'type': 10, 'content': ' '}, {'type': 14}]}])
+        self.assertIn('EMPTY CARD', out)
+
+    def test_old_buttons_and_pin_notice(self):
+        row = {'type': 1, 'components': [{'type': 2, 'emoji': {'name': '🎯'}, 'custom_id': 'go'}]}
+        self.assertIn('[button] 🎯 → go', self.show(content='hi', components=[row]))
+        self.assertIn('(pin notice)', self.show(type=6))
+        self.assertNotIn('Message Content Intent', self.show(type=6))
+        self.assertIn('Message Content Intent', self.show())
+
 
 class Inbox(unittest.TestCase):
     def run_inbox(self, msgs):
