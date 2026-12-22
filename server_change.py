@@ -612,7 +612,10 @@ def old_posts(channel_name, msgs, me, owner):
         near = [m for m in msgs if (m.get('author') or {}).get('id') == me and m not in cards
                 and not (m.get('content') or '').strip() and not m.get('embeds')
                 and any(abs(_ts(m) - _ts(c)) <= 120 for c in cards)]
-        return cards + near
+        # the owner's own first welcome post from Nov 27 2026, with the old channels and Kalshi (owner asked, 2026-12-22)
+        first = [m for m in msgs if (m.get('author') or {}).get('id') == owner and m['timestamp'].startswith('2026-11-27')
+                 and '**Welcome to Odds & Ends!**' in (m.get('content') or '').split('\n')[0]]
+        return cards + near + first
     if name == 'rules':
         new = [m for m in msgs if (m.get('author') or {}).get('id') == me and m.get('pinned')
                and any((e.get('title') or '') == RULES_TITLE for e in m.get('embeds') or [])]
