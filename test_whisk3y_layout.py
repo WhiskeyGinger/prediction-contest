@@ -156,7 +156,10 @@ class Layout(unittest.TestCase):
         old = W.guide_body('pump-calls', W.PUMP, {})
         a.msgs[c['id']] = [dict(old, id='m0', author={'id': MAIN}, type=0, pinned=True)]
         self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'guides', 'apply', only={'whisk3y-calls'}), 0)
-        self.assertEqual([m['embeds'][0]['title'] for m in a.msgs[c['id']]], ['Whisk3y Calls: in testing'])
+        self.assertEqual([m['embeds'][0]['title'] for m in a.msgs[c['id']]], ['Whisk3y Calls: live test'])
+        a.msgs[c['id']][0]['embeds'][0]['title'] = 'Whisk3y Calls: in testing'          # the pin from before the launch
+        self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'guides', 'apply', only={'whisk3y-calls'}), 0)
+        self.assertEqual([m['embeds'][0]['title'] for m in a.msgs[c['id']]], ['Whisk3y Calls: live test'])
         self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'layout', 'apply', only={'nope'}), 1)
         self.assertEqual(W.run(a, G, copy.deepcopy(a.chans), 'finish', 'apply', only={'whisk3y-calls'}), 1)
 
