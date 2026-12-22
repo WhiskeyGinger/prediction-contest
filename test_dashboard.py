@@ -80,10 +80,21 @@ class Dashboard(unittest.TestCase):
         h = self.go(Dash())
         self.assertEqual([p[0] for p in h.posts], ['PATCH'] * 5)
 
+    def test_other_dashboard_channels_are_left_alone(self):
+        class Preview(Dash):
+            def __call__(self, url, *a, **k):
+                r = super().__call__(url, *a, **k)
+                if url.endswith('/channels'):
+                    r = (r[0], json.dumps([dict(c, name=c['name'].replace('dashboard', 'dashboard-preview')) for c in json.loads(r[1])]).encode()) + tuple(r[2:])
+                return r
+        self.assertEqual(self.go(Preview()).posts, [])
+
     def test_status_wording(self):
         self.hstate.write_text(json.dumps({'bad': {'📈 Kalshi main scan': 'x'}, 'checked_at': NOW.isoformat()}))
         h = self.go(Dash())
         self.assertIn('1 of 11 scanners catching up', json.dumps(h.posts[0][2], ensure_ascii=False))
+        desc = json.dumps(h.posts[0][2], ensure_ascii=False)
+        self.assertIn('🟢 Meme radar', desc); self.assertNotIn('Starter', desc); self.assertNotIn('Smart money', desc)
 
     def test_private_scanners_stay_off_the_members_page(self):
         self.hstate.write_text(json.dumps({'bad': {'🧠 Smart money': 'x'}, 'checked_at': NOW.isoformat()}))

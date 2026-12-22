@@ -132,6 +132,14 @@ class ModLog(unittest.TestCase):
         text = [c[2]['content'] for c in main.calls if c[1] == '/channels/ml/messages'][0]
         self.assertEqual(text, '🔨 spammer was banned · by helper · reason: spam')
 
+    def setUp(self):
+        import founders                                      # these tests are about the join log, not the promo
+        self._cfg, founders.settings = founders.settings, lambda *a: {'open': False, 'rejoin_days': 30}
+
+    def tearDown(self):
+        import founders
+        founders.settings = self._cfg
+
     def test_joins_and_leaves_with_account_age(self):
         fresh = sid(NOW * 1000 - 2 * 86400000)
         members = [{'user': {'id': 'a', 'username': 'old'}}, {'user': {'id': fresh, 'username': 'newbie'}}]
@@ -214,7 +222,7 @@ class WeekCard(unittest.TestCase):
                 {'src': 'meme', 'result': 'won', 'pnl': 5, 'closed': '2026-12-12T00:00:00+00:00', 'at': '2026-12-12', 'what': '$FROG', 'cost': 10},
                 {'src': 'kalshi', 'result': 'won', 'pnl': 50, 'closed': '2026-11-01T00:00:00+00:00', 'at': '2026-11-01', 'what': 'old', 'cost': 10}]
         caption, page = C.week_card([r for r in rows if r['src'] == 'kalshi'], [r for r in rows if r['src'] == 'meme'], now, 12)
-        self.assertIn('Kalshi picks 1–1, meme signals 1–0, +$4.50', caption)
+        self.assertIn('meme signals 1–0, +$4.50', caption)
         self.assertIn('Best call: Lions by 3+ (+$9.50)', caption)
         self.assertIn('Join 12 members', caption)
         self.assertIn('WEEK OF DEC 07', page)
@@ -363,7 +371,7 @@ class EmptyChannels(unittest.TestCase):
         k.clock = lambda: tuesday + 6 * 86400                      # Monday: nothing
         k.lesson()
         titles = [c[2]['embeds'][0]['title'] for c in main.calls if c[1] == '/channels/ln/messages']
-        self.assertEqual(titles, ['📚 Lesson 1 · What is Kalshi?', titles[1]])
+        self.assertEqual(titles, ['📚 Lesson 1 · How to read a token card', titles[1]])
         self.assertIn('Lesson 2', titles[1])
 
 
@@ -377,7 +385,7 @@ class Lessons(unittest.TestCase):
         k.lesson(); k.lesson()
         posts = [c[2] for c in main.calls if c[1] == '/channels/ln/messages']
         self.assertEqual(len(posts), 1)
-        self.assertEqual(posts[0]['embeds'][0]['title'], '📚 Lesson 1 · What is Kalshi?')
+        self.assertEqual(posts[0]['embeds'][0]['title'], '📚 Lesson 1 · How to read a token card')
         k.clock = lambda: sunday + 7 * 86400
         k.lesson()
         self.assertIn('Lesson 2', [c[2] for c in main.calls if c[1] == '/channels/ln/messages'][1]['embeds'][0]['title'])

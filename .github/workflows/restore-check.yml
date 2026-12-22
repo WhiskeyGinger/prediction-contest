@@ -1,6 +1,7 @@
 name: Restore check
 # Read-only restore test (WHISK3Y Blueprint item 002): what would a restore from the newest server-backup snapshot put
-# back? Changes nothing on the server.
+# back? Then the 🔐 weekly permission audit (perm_audit.py) posts to #system-status. Changes nothing on the server.
+# Started by the starter every Monday ~7:52 AM Central.
 on:
   workflow_dispatch:
 permissions:
@@ -10,10 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Get the backups
         run: git fetch -q --depth=1 origin server-backup && git archive FETCH_HEAD snapshots | tar -x
       - name: Restore check
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: python3 restore_check.py
+      - name: Weekly permission audit
+        if: always()
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          STATUS_WEBHOOK_URL: ${{ secrets.STATUS_WEBHOOK_URL }}
+        run: python3 perm_audit.py

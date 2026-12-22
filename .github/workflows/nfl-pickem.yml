@@ -1,0 +1,42 @@
+name: NFL pick'em
+# 🏈 Weekly NFL pick'em sheet for the owner's #my-teams channel (nfl_pickem.py). Moved here from the private
+# Kalshi-Formula-6 repo on 2026-12-20 (Kalshi on hold; this public repo runs free). Free ESPN odds, no keys.
+# Started hourly by the Odds & Ends starter; GitHub's own schedule is a backup. Exits in seconds when nothing changed.
+on:
+  schedule:
+    - cron: "43 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run, preview (prints the sheet, posts nothing) or now (post the sheet even before Tuesday)
+        default: run
+concurrency:
+  group: nfl-pickem
+  cancel-in-progress: false
+jobs:
+  sheet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_nfl_pickem
+      - uses: actions/cache/restore@v5
+        with:
+          path: .state
+          key: nfl-pickem-state-${{ github.run_id }}
+          restore-keys: nfl-pickem-state-
+      - name: NFL pick'em
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          NFL_PICKEM_CHANNEL: ${{ vars.NFL_PICKEM_CHANNEL || 'my-teams' }}
+          OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python nfl_pickem.py
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: .state
+          key: nfl-pickem-state-${{ github.run_id }}

@@ -15,14 +15,16 @@ def ch(cid, name, parent=None, private=False):
 
 
 class Api:
-    def __init__(self, chans, msgs=None):
+    def __init__(self, chans, msgs=None, everyone_view=True):
         self.chans, self.msgs, self.calls = chans, msgs or {}, []
+        self.everyone_view = everyone_view
 
     def __call__(self, method, path, body=None):
         self.calls.append((method, path, body))
         if path == '/users/@me/guilds': return [{'id': G}]
         if path == '/users/@me': return {'id': 'bot'}
         if path.endswith('/channels'): return self.chans
+        if path.endswith('/roles'): return [{'id': G, 'permissions': str(W.PRIVATE_VIEW if self.everyone_view else 0)}]
         if '/messages' in path and method == 'GET': return self.msgs.get(path.split('/')[2], [])
         return {}
 
@@ -52,6 +54,23 @@ class Peek(unittest.TestCase):
         self.assertIn('private channel, not shown', out)
         self.assertIn('[button] 📋 See all → u', out)
         self.assertFalse(any('/channels/a/messages' in c[1] for c in api.calls))
+
+    def test_no_server_wide_view_means_only_allowed_channels_print(self):
+        # Odds & Ends: @everyone has no View Channel server-wide, so a channel with no @everyone setting is private.
+        pub = ch('p', '🎓┃graduates')
+        pub['permission_overwrites'] = [{'id': G, 'allow': str(W.PRIVATE_VIEW), 'deny': '0'}]
+        api = Api([pub, ch('x', '📰┃x-feed')], {'p': [{'content': 'hello'}], 'x': [{'content': 'SECRET'}]}, everyone_view=False)
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            W.peek(api, ['graduates', 'x-feed'], 5)
+        out = buf.getvalue()
+        self.assertIn('hello', out)
+        self.assertNotIn('SECRET', out)
+        self.assertFalse(any('/channels/x/messages' in c[1] for c in api.calls))
+
+    def test_roles_unreadable_counts_as_private(self):
+        self.assertFalse(W.everyone_can_view(lambda *a: (_ for _ in ()).throw(RuntimeError('403')), G))
 
 
 class Inbox(unittest.TestCase):
@@ -106,6 +125,24 @@ class Jobs(unittest.TestCase):
                 {'id': '4', 'author': {'id': 'me'}, 'content': '📝 Job #9: fake from the owner is ignored'}]
         self.assertEqual(W.open_jobs(msgs, 'bot'), [{'job': 2, 'text': 'add a topic'}])
         self.assertIsNone(W.DONE.match('✅ Job #1 done'))          # job confirmations never count as report items
+
+    def test_warning_closes_job_and_item(self):
+        b = {'id': 'bot'}
+        msgs = [{'id': '1', 'author': b, 'content': '📝 Job #3 for Whisk3y: check #risk-alerts'},
+                {'id': '2', 'author': b, 'content': '📝 Job #4 for Whisk3y: fix y'},
+                {'id': '3', 'author': b, 'content': '📝 Job #5 for Whisk3y: fix z'},
+                {'id': '4', 'author': b, 'content': '✅ ⚠️ Job #3: needs your answer'},   # posted by the old done()
+                {'id': '5', 'author': b, 'content': '⚠️ Job #4: needs your answer'}]
+        self.assertEqual(W.open_jobs(msgs, 'bot'), [{'job': 5, 'text': 'fix z'}])
+        self.assertEqual(W.DONE.match('⚠️ #2: needs a token').group(1), '2')
+        self.assertIsNone(W.DONE.match('⚠️ Job #2: x'))
+
+    def test_done_keeps_warning_sign(self):
+        api = Api([ch('c1', '🥃┃whisk3y')])
+        W.done(api, '⚠️ Job #3: needs your answer')
+        W.done(api, '#1 done: x')
+        posts = [c[2]['content'] for c in api.calls if c[0] == 'POST']
+        self.assertEqual(posts, ['⚠️ Job #3: needs your answer', '✅ #1 done: x'])
 
 
 class PastedToken(unittest.TestCase):

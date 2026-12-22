@@ -7,6 +7,9 @@ from pathlib import Path
 
 import health
 
+SAVED_PAUSED = dict(health.PAUSED)
+health.PAUSED.clear()   # the existing tests check the normal (not paused) behaviour
+
 C = health.CENTRAL
 NOW = dt.datetime(2026, 11, 30, 14, 0, tzinfo=C)          # Monday 2 PM Central
 UTC = dt.timezone.utc
@@ -21,6 +24,10 @@ def run(hours_ago, status='completed', conclusion='success', length=0.05, now=NO
     start = now - dt.timedelta(hours=hours_ago)
     return {'id': next(_ids), 'created_at': iso(start), 'run_started_at': iso(start),
             'updated_at': iso(start + dt.timedelta(hours=length)), 'status': status, 'conclusion': conclusion}
+
+
+def snowflake(t):
+    return str((int(t.timestamp() * 1000) - health.DISCORD_EPOCH_MS) << 22)
 
 
 def check(name):
@@ -100,8 +107,10 @@ class FakeHttp:
         data = {'/users/@me': {'id': '99'}, '/users/@me/guilds': [{'id': gid}],
                 '/guilds/1/roles': [{'id': gid, 'permissions': str(health.P['POLLS'])}, {'id': bot_role, 'permissions': str(perms)}],
                 '/guilds/1/members/99': {'roles': [bot_role]},
-                '/guilds/1/channels': [{'id': str(i), 'name': n.replace("'", '’'), 'permission_overwrites': []}
-                                       for i, n in enumerate(health.EXPECTED_CHANNELS) if n not in b.get('missing', ())]}
+                '/guilds/1/channels': [{'id': str(i), 'name': n.replace("'", '’'), 'permission_overwrites': [],
+                                        'last_message_id': b.get('last', {}).get(n, snowflake(NOW - dt.timedelta(hours=1)))}
+                                       for i, n in enumerate(health.EXPECTED_CHANNELS + ['dashboard', 'pump-calls'])
+                                       if n not in b.get('missing', ())]}
         return (200, json.dumps(data[path]).encode(), {}) if path in data else (404, b'', {})
 
 
@@ -163,6 +172,9 @@ class Pieces(unittest.TestCase):
         self.assertEqual(health.delivery_issues('leaderboard picture not sent: Discord 403 on upload'), ['Discord refused a message (403)'])
         self.assertEqual(health.delivery_issues('{"found": 3, "errors": []}'), [])
         self.assertTrue(health.delivery_issues('{"errors": ["timeout"]}'))
+        frozen = '{"new_week": 0, "errors": [], "warnings": ["No saved standings found (the cache and the contest-data backup are both empty)."]}'
+        self.assertEqual(health.delivery_issues(frozen), ['its saved standings are missing, so no polls are posted'])
+        self.assertEqual(health.delivery_issues('{"new_week": 0, "errors": [], "warnings": []}'), [])
         self.assertTrue(health.delivery_issues("Discord {'type': 'whales', 'sent': False, 'reason': 'error_KeyError'}"))
         self.assertTrue(health.delivery_issues('[no webhook] would post: {}'))
 
@@ -212,8 +224,8 @@ class Pieces(unittest.TestCase):
         no_attach = sum(health.P[k] for k in (health.BOT_NEEDS | {'THREADS', 'SEND_THREADS'}) - {'ATTACH'})
         st, line = health.discord_row(FakeHttp(bot={'role_perms': no_attach}), 'tok')
         self.assertEqual(st, 'bad'); self.assertIn('attach files', line)
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
-        self.assertIn('#kalshi-picks', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['weekly-recap']}), 'tok')
+        self.assertIn('#weekly-recap', line)
 
     def test_crunch_needs_threads_not_send(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
@@ -223,8 +235,8 @@ class Pieces(unittest.TestCase):
         self.assertEqual(sorted(n for n in need if not eff & health.P[n]), ['SEND_THREADS', 'THREADS'])
         eff = health.permissions(base | health.P['THREADS'] | health.P['SEND_THREADS'], ow, '1', ['2'], '99')
         self.assertFalse([n for n in need if not eff & health.P[n]])
-        st, line = health.discord_row(FakeHttp(bot={'missing': ['kalshi-picks']}), 'tok')
-        self.assertIn('#kalshi-picks', line)
+        st, line = health.discord_row(FakeHttp(bot={'missing': ['weekly-recap']}), 'tok')
+        self.assertIn('#weekly-recap', line)
 
     def test_channel_overwrite_denies(self):
         base = sum(health.P[k] for k in health.BOT_NEEDS)
@@ -247,6 +259,58 @@ KALSHI_LOG = """2026-12-01T04:45:44Z Discord {'type': 'practice_board', 'sent': 
 2026-12-01T04:45:44Z Discord {'type': 'whale_board', 'sent': True, 'edited': True}
 2026-12-01T04:45:44Z Discord {'type': 'pickem', 'sent': True, 'board': 'edited', 'games': 16}
 "remaining": 19950"""
+
+
+class PerformanceCenter(unittest.TestCase):
+    def test_recap_channels_are_watched(self):
+        # performance.py posts through the bot: the board flags a missing channel or a lost Send permission
+        for n in ('daily-recap', 'weekly-performance'):
+            self.assertIn(n, health.EXPECTED_CHANNELS)
+            self.assertLessEqual({'VIEW', 'SEND', 'EMBED'}, health.BOT_CHANNELS[n])
+
+
+class CloudAndQuiet(unittest.TestCase):
+    def test_workers_healthy(self):
+        st, line = health.cloud_row(FakeHttp(), {})
+        self.assertEqual(st, 'ok')
+
+    def test_worker_down_needs_two_failures(self):
+        class Down(FakeHttp):
+            def __call__(s, url, method='GET', body=None, **kw):
+                if 'alpha-monitor' in url:
+                    return None, b'', {}
+                return FakeHttp.__call__(s, url, method, body, **kw)
+        state = {}
+        self.assertEqual(health.cloud_row(Down(), state)[0], 'ok')
+        st, line = health.cloud_row(Down(), state)
+        self.assertEqual(st, 'bad'); self.assertIn('Alpha monitor', line)
+        self.assertEqual(health.cloud_row(FakeHttp(), state)[0], 'ok')
+
+    def test_watchdog_stopped_is_bad(self):
+        class Stale(FakeHttp):
+            def __call__(s, url, method='GET', body=None, **kw):
+                if 'scanner-health' in url:
+                    return 200, json.dumps({'monitorFresh': False, 'lastScan': '2026-11-30T10:00:00Z'}).encode(), {}
+                return FakeHttp.__call__(s, url, method, body, **kw)
+        st, line = health.cloud_row(Stale(), {})
+        self.assertEqual(st, 'bad'); self.assertIn('watchdog stopped', line)
+
+    def test_channels_posting(self):
+        self.assertEqual(health.quiet_row(FakeHttp(), 'b', NOW)[0], 'ok')
+
+    def test_quiet_channel_warns(self):
+        h = FakeHttp(bot={'last': {'pump-calls': snowflake(NOW - dt.timedelta(hours=8)),
+                                   'free-games': snowflake(NOW - dt.timedelta(days=5))}})
+        st, line = health.quiet_row(h, 'b', NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('#pump-calls', line); self.assertNotIn('free-games', line)
+
+    def test_missing_channel_skipped_and_no_token(self):
+        self.assertEqual(health.quiet_row(FakeHttp(bot={'missing': ('pump-calls',)}), 'b', NOW)[0], 'ok')
+        self.assertEqual(health.quiet_row(FakeHttp(), '', NOW)[0], 'off')
+
+    def test_snowflake_round_trip(self):
+        t = dt.datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+        self.assertEqual(health.snowflake_time(snowflake(t)), t)
 
 
 class Boards(unittest.TestCase):
@@ -434,5 +498,32 @@ class XFeedTests(unittest.TestCase):
     def test_no_answer_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (None, b'', {}), NOW)[0], 'warn')
 
+    def test_zero_accounts_is_warning(self):
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=[]), {}), NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('0 accounts', line)
+
     def test_unreadable_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')
+
+    def test_backoff_is_warning(self):
+        acc = [{'account': 'a', 'status': 'feed_backoff'}] + [
+            {'account': 'b%d' % i, 'status': 'ok', 'feed': {'source': 'fxtwitter'}} for i in range(5)]
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=acc), {}), NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('@a briefly rate-limited', line)
+
+    def test_most_accounts_backoff_is_bad(self):
+        acc = [{'account': 'a%d' % i, 'status': 'feed_backoff'} for i in range(3)] + [
+            {'account': 'b', 'status': 'ok', 'feed': {'source': 'fxtwitter'}}]
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=acc), {}), NOW)
+        self.assertEqual(st, 'bad'); self.assertIn('3 of 4 waiting', line)
+
+class Paused(unittest.TestCase):
+    def setUp(self):
+        health.PAUSED.update(SAVED_PAUSED)
+
+    def tearDown(self):
+        health.PAUSED.clear()
+
+    def test_kalshi_on_hold(self):
+        self.assertIn('Kalshi-Formula-6', health.PAUSED)
+        self.assertTrue(health.kalshi_summary(None).startswith('Kalshi is on hold'))

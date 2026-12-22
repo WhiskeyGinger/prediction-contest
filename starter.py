@@ -30,7 +30,8 @@ JOBS = [
     ('Congress trades', 'congress-trades', 'congress-trades.yml', WEEKDAYS, range(7, 18, 2), range(30, 45)),
     ('Health check', 'prediction-contest', 'health.yml', EVERY_DAY, range(0, 24), range(15, 30)),
     # :52 keeps the pre-game check away from the main Kalshi scan (~:37-:46), which shares its Discord cache.
-    ('Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', EVERY_DAY, range(10, 22), range(47, 60)),
+    # Kalshi pre-game check: removed 2026-12-20 while Kalshi is on hold (owner). To restore:
+    # ('Kalshi pre-game check', 'Kalshi-Formula-6', 'pregame.yml', EVERY_DAY, range(10, 22), range(47, 60)),
     # Your private assistant: every slot, around the clock. Each run stays on ~13.5 min; a start that lands while one is
     # still finishing just waits its turn (concurrency group), so there is no gap.
     ('Personal assistant', 'prediction-contest', 'assistant.yml', EVERY_DAY, range(0, 24), range(0, 60)),
@@ -45,6 +46,14 @@ JOBS = [
     # Dec 4, 5 and 6), so the starter now starts it at 9:52 AM, with an 11:52 AM backup. cult.py runs once per
     # Central day ("Already ran today"), so the backup and the old GitHub schedule do nothing once it has run.
     ('Cult coins', 'meme-radar', 'cult.yml', EVERY_DAY, (9, 11), range(45, 60)),
+    # 🎮 Free games (added 2026-12-16): its every-2-hours GitHub schedule mostly never arrives, so it only ran when the
+    # health check restarted it (~every 4 h, a red BAD line each time). The starter now starts it every 2 hours in the
+    # :22 slot; its concurrency group and posted-games memory make an extra start harmless.
+    ('Free games', 'free-game-alerts', 'free-games.yml', EVERY_DAY, range(0, 24, 2), range(15, 30)),
+    # 🏈 NFL pick'em sheet (added 2026-12-20, moved from the paused Kalshi repo): hourly in the :37 slot.
+    ("NFL pick'em", 'prediction-contest', 'nfl-pickem.yml', EVERY_DAY, range(0, 24), range(30, 45)),
+    # 🔐 Weekly restore check + permission audit (added 2026-12-17): Mondays in the 7:52 AM slot.
+    ('Permission audit', 'prediction-contest', 'restore-check.yml', (0,), (7,), range(45, 60)),
 ]
 # Watchers that stay on for hours: while one is running or waiting, starting another only queues a run that GitHub
 # cancels later (it clutters the run list and can look "stuck in the queue" to the health check), so it is skipped.
