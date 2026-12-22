@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: peek, post, inbox or done
+        description: peek, post, inbox, done or preview
         default: peek
       channels:
         description: (peek) channel names, comma-separated
@@ -15,7 +15,7 @@ on:
         description: (peek) posts per channel, up to 50
         default: '10'
       text:
-        description: (post/done) the message
+        description: (post/done) the message; (preview) a JSON message body
         default: ''
       items:
         description: (post) JSON list of things that need the owner's OK
