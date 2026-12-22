@@ -237,25 +237,42 @@ def results_embed(key, right, n, tb, actual, season, now):
 
 # --- Discord (as the bot, one channel only) -----------------------------------------------------------------------------
 class Bot:
-    def __init__(self, token, opener=urllib.request.urlopen):
-        self.token, self.opener = token, opener
+    def __init__(self, token, opener=urllib.request.urlopen, sleep=None, tries=3):
+        import time
+        self.token, self.opener, self.sleep, self.tries = token, opener, sleep or time.sleep, tries
 
     def __call__(self, method, path, body=None):
+        # Discord is busy at :37 (several bot workflows start together): retry a 429 / 5xx / network error a couple of
+        # times instead of reading it as "no channel" and going red.
+        for attempt in range(self.tries):
+            st, data, wait = self._once(method, path, body)
+            if not (st is None or st == 429 or st >= 500) or attempt == self.tries - 1:
+                return st, data
+            self.sleep(min(wait or 2.0 * (attempt + 1), 10))
+        return st, data
+
+    def _once(self, method, path, body=None):
         req = urllib.request.Request(DISCORD + path, method=method, data=json.dumps(body).encode() if body is not None else None,
                                      headers={'Authorization': 'Bot ' + self.token, 'User-Agent': 'DiscordBot (https://github.com/WhiskeyGinger, 1.0)',
                                               'Content-Type': 'application/json'})
         try:
             with self.opener(req, timeout=20) as r:
                 raw = r.read()
-                return r.status, (json.loads(raw) if raw else {})
+                return r.status, (json.loads(raw) if raw else {}), None
         except urllib.error.HTTPError as e:
-            return e.code, None
+            try:
+                wait = float((e.headers or {}).get('Retry-After') or 0) or None
+            except (TypeError, ValueError):
+                wait = None
+            return e.code, None, wait
         except (urllib.error.URLError, OSError):
-            return None, None
+            return None, None, None
 
 
-def find_channel(api, name):
+def find_channel(api, name, log=None):
     st, guilds = api('GET', '/users/@me/guilds')
+    if guilds is None and log:
+        log('Discord did not list the servers (HTTP %s)' % st)
     for g in guilds or []:
         st, chans = api('GET', '/guilds/%s/channels' % g['id'])
         for c in chans or []:
@@ -363,7 +380,7 @@ def run(env=os.environ, now=None, fetch=get_json, api=None, state_path=STATE, lo
 
     ch = None
     if out:
-        ch = find_channel(api, (env.get('NFL_PICKEM_CHANNEL') or 'my-teams').strip().lower())
+        ch = find_channel(api, (env.get('NFL_PICKEM_CHANNEL') or 'my-teams').strip().lower(), log)
         if not ch:
             log('No #%s channel the bot can see: nothing posted' % (env.get('NFL_PICKEM_CHANNEL') or 'my-teams')); return 1
     for kind, e, p in out:
