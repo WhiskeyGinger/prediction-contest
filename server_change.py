@@ -456,7 +456,8 @@ def bot_access_plan(chans, names, bot_id, have):
     targets = []
     for n in names:
         key = norm_channel(n)
-        found = [c for c in chans if c.get('type') in (0, 4, 5, 15) and norm_channel(c['name']) == key]
+        found = [c for c in chans if c.get('type') in (0, 4, 5, 15) and str(c.get('id')) == str(n)]  # a just-made channel
+        found = found or [c for c in chans if c.get('type') in (0, 4, 5, 15) and norm_channel(c['name']) == key]
         if len(found) != 1:
             raise ValueError('"%s" matches %d channels or sections' % (n, len(found)))
         targets.append(found[0])
