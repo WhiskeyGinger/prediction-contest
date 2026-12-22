@@ -261,6 +261,14 @@ KALSHI_LOG = """2026-12-01T04:45:44Z Discord {'type': 'practice_board', 'sent': 
 "remaining": 19950"""
 
 
+class PerformanceCenter(unittest.TestCase):
+    def test_recap_channels_are_watched(self):
+        # performance.py posts through the bot: the board flags a missing channel or a lost Send permission
+        for n in ('daily-recap', 'weekly-performance'):
+            self.assertIn(n, health.EXPECTED_CHANNELS)
+            self.assertLessEqual({'VIEW', 'SEND', 'EMBED'}, health.BOT_CHANNELS[n])
+
+
 class CloudAndQuiet(unittest.TestCase):
     def test_workers_healthy(self):
         st, line = health.cloud_row(FakeHttp(), {})
