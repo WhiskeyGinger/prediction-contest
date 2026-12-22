@@ -501,6 +501,17 @@ class XFeedTests(unittest.TestCase):
     def test_unreadable_is_warning(self):
         self.assertEqual(health.x_feed_row(lambda *a, **k: (200, b'<html>', {}), NOW)[0], 'warn')
 
+    def test_backoff_is_warning(self):
+        acc = [{'account': 'a', 'status': 'feed_backoff'}] + [
+            {'account': 'b%d' % i, 'status': 'ok', 'feed': {'source': 'fxtwitter'}} for i in range(5)]
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=acc), {}), NOW)
+        self.assertEqual(st, 'warn'); self.assertIn('@a briefly rate-limited', line)
+
+    def test_most_accounts_backoff_is_bad(self):
+        acc = [{'account': 'a%d' % i, 'status': 'feed_backoff'} for i in range(3)] + [
+            {'account': 'b', 'status': 'ok', 'feed': {'source': 'fxtwitter'}}]
+        st, line = health.x_feed_row(lambda *a, **k: (200, self.snap(accounts=acc), {}), NOW)
+        self.assertEqual(st, 'bad'); self.assertIn('3 of 4 waiting', line)
 
 class Paused(unittest.TestCase):
     def setUp(self):
