@@ -34,6 +34,9 @@ ACTION=drop-join-option  ROLE="Major Spikes"  remove every join-menu option that
 ACTION=clean-old  CHANNELS="welcome, rules"  delete outdated posts (owner-approved 2026-12-22): in #welcome our bot's old
                  "Welcome to Odds & Ends" cards and the empty posts sent with them; in #rules the owner's old "📜 Server Rules"
                  post, only once a newer bot-pinned rules card exists there (the channel is never left without rules).
+ACTION=delete-spam  CHANNELS="pick-talk, off-topic"  delete members' posts that ping @everyone or @here (ads like the
+                 Nov 28 "Infinite Options" post). Never touches the owner's or any bot's posts. Plan first: it lists only the
+                 channel and time of each post (no names or text: the logs are public). No CHANNELS = the 💬 chat channels.
 ACTION=plain-names  take the emojis (and the ┃ ━━ ・ decoration around them) out of every channel and category name
                  (owner, 2026-12-18: emojis make it hard to see what a channel or section is). '🏆┃pick’em-contest' ->
                  'pick’em-contest', '━━ 📌 START HERE ━━' -> 'START HERE'. IDs, history, webhooks and permissions are kept;
@@ -624,6 +627,49 @@ def old_posts(channel_name, msgs, me, owner):
     raise ValueError('clean-old works on #welcome and #rules only')
 
 
+SPAM_CHANNELS = ['general-chat', 'pick-talk', 'wins-and-losses', 'off-topic', 'trade-discussion', 'suggestions']
+
+
+def spam_posts(msgs, me, owner):
+    """Members' posts that ping @everyone/@here (pure: easy to test). Bots, our bot and the owner are never touched."""
+    out = []
+    for m in msgs:
+        a = m.get('author') or {}
+        if a.get('bot') or a.get('id') in (me, owner) or m.get('webhook_id'):
+            continue
+        text = m.get('content') or ''
+        if m.get('mention_everyone') or '@everyone' in text or '@here' in text:
+            out.append(m)
+    return out
+
+
+def delete_spam(api, gid, chans, names, mode):
+    me = api('GET', '/users/@me')['id']
+    owner = str(api('GET', '/guilds/%s' % gid).get('owner_id') or '')
+    todo = []
+    for n in names or SPAM_CHANNELS:
+        m = matches(chans, n)
+        if len(m) != 1:
+            print('  skip #%s: no single channel with that name' % n)
+            continue
+        c = m[0]
+        msgs = api('GET', '/channels/%s/messages?limit=100' % c['id']) or []
+        todo += [(c, x) for x in spam_posts(msgs, me, owner)]
+    print('Plan:')
+    for c, x in todo:
+        print('  delete in #%s: a member post pinging @everyone/@here (%s)' % (c['name'], x['timestamp'][:16]))
+    if not todo:
+        print('  nothing to delete')
+        return 0
+    if mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.')
+        return 0
+    for c, x in todo:
+        api('DELETE', '/channels/%s/messages/%s' % (c['id'], x['id']))
+    print('Done: deleted %d spam post(s).' % len(todo))
+    return 0
+
+
 def clean_old(api, gid, chans, names, mode):
     me = api('GET', '/users/@me')['id']
     owner = str(api('GET', '/guilds/%s' % gid).get('owner_id') or '')
@@ -689,6 +735,8 @@ def main(env=os.environ, api=None):
         return lab_pins.run(api, gid, chans, mode)
     if action == 'clean-old':                          # 🧹 outdated welcome/rules posts (2026-12-22)
         return clean_old(api, gid, chans, names, mode)
+    if action == 'delete-spam':                        # 🧹 members' @everyone ads (2026-12-23)
+        return delete_spam(api, gid, chans, names, mode)
     if action == 'plain-names':                        # no emojis in channel or category names
         return plain_names(api, chans, mode)
     if action == 'blueprint':                          # 🥃 WHISK3Y Blueprint V2 channel step
