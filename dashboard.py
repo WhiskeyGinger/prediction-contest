@@ -1,12 +1,11 @@
 """📊 Odds & Ends live dashboard: one public channel of boards that keep themselves up to date.
 
 Runs right after the hourly health check (health.yml). Posts through the bot (DISCORD_BOT_TOKEN, already set) into the
-channel called exactly "dashboard", and edits the same messages every hour, so the channel always shows:
+channel called exactly "live-boards", and edits the same messages every hour, so the channel always shows:
   1. 🩺 status: all scanners running, or how many are catching up, plus 🟢/🟡 per public scanner (no internals);
-  2. 📈 Kalshi picks: record and win % of every pick since RECORD_SINCE (all pick types) + the latest picks;
-  3. 🐋 whale buys: the biggest $5K+ Kalshi buys in the last few hours;
-  4. 💼 smart money: insider-buy and Congress-trade track records (1 week / 30 / 90 days vs the S&P 500);
-  5. 🐸 Meme radar: paper results of the current version (alerts and graduates); the alerts stay in its private channel.
+  2. 💼 smart money: insider-buy and Congress-trade track records (1 week / 30 / 90 days vs the S&P 500);
+  3. 🐸 Meme radar: paper results of the current version (alerts and graduates); the alerts stay in its private channel.
+The two Kalshi boards were removed on 2026-12-23 (the owner removed Kalshi from the server on Dec 20).
 Practice tests stay in their private channels. Read-only everywhere else.
 Message ids live in .state/dashboard.json (Actions cache, shared with the health check).
 """
@@ -25,15 +24,11 @@ BOARDS_CHANNEL = 'live-boards'   # 2026-12-22: #dashboard now holds the web dash
 HEALTH_STATE = Path('.state/health.json')
 GOLD = 0xF2C230
 USERNAME_NOTE = 'Paper-tracked · Not a guarantee · Updates every hour'
-KINDS = (('lines', '📏 Spreads & totals'), ('game', '🏆 Game winners'), ('pregame', '⏰ Starting soon'),
-         ('weather', '🌡️ Weather'))                 # every Kalshi pick type; the board counts all of them
-LIVE = {'lines'}                                    # types posting on Discord now; the rest show "(paused)"
-LATEST = 10                                         # latest picks listed on the board
-RECORD_SINCE = '2026-12-02T00:00:00+00:00'          # the board's record starts here (the first 6 spreads & totals
-RECORD_LABEL = 'Dec 2'                              # picks); move both to restart the record
-WHALE_MIN = 5000
 HORIZONS = (('7', '1 week'), ('30', '30 days'), ('90', '90 days'))
 OWNER = health.OWNER
+RETIRED = ('kalshi', 'whales')                       # boards that no longer exist; their old message gets this note, once
+RETIRED_NOTE = {'title': 'Board retired', 'color': GOLD,
+                'description': 'This board is no longer updated. The other boards in this channel still update every hour.'}
 
 
 def pct(x):
@@ -72,97 +67,6 @@ def record(r):
     if open_:
         text += ' · %d open' % open_
     return text
-
-
-def tally(trades):
-    tot = {'trades': len(trades), 'won': 0, 'lost': 0, 'open': 0, 'pnl': 0.0, 'spent': 0.0}
-    for t in trades:
-        st = t.get('status')
-        if st in ('won', 'lost'):
-            tot[st] += 1
-            tot['pnl'] += t.get('pnl') or 0
-            tot['spent'] += t.get('cost') or 0
-        else:
-            tot['open'] += 1
-    return tot
-
-
-def pick_line(t):
-    icon = {'won': '✅', 'lost': '❌'}.get(t.get('status'), '⏳')
-    price = round(100 * (t.get('price') or 0))
-    tail = ' · %s' % money(t['pnl']) if t.get('status') in ('won', 'lost') and t.get('pnl') is not None else ''
-    return '%s %s @ %d¢%s' % (icon, t.get('label') or t.get('ticker', '?'), price, tail)
-
-
-def kalshi_embed(trades, picks_channel):
-    """Every Kalshi pick since RECORD_SINCE (all pick types): record and win %, one row per pick type, latest picks.
-    Built from paper_trades.json; earlier picks stay in #track-record history."""
-    lines, fields = [], []
-    if trades is None:
-        lines.append('Results are loading.')
-        trades = []
-    else:
-        trades = [t for t in trades if (t.get('opened_at') or '') >= RECORD_SINCE]
-        if not trades:
-            lines.append('No picks yet since %s. Picks only post when Kalshi is clearly out of line with the sharpest '
-                         'sportsbook, so quiet days are normal.' % RECORD_LABEL)
-    if trades:
-        tot = tally(trades)
-        settled = tot['won'] + tot['lost']
-        lines.append('**Record:** %s' % record(tot))
-        if settled:
-            roi = tot['pnl'] / tot['spent'] if tot['spent'] else 0
-            lines.append('**Paper P&L:** %s (%s) on $10 per pick' % (money(tot['pnl']), pct(roi)))
-        clv = [t['clv']['cents'] for t in trades if (t.get('clv') or {}).get('status') == 'ok'
-               and (t['clv'].get('cents') is not None)]
-        if clv:
-            lines.append('**Closing price:** %+.1f¢ per pick on average (%d checked). Positive means we bought '
-                         'before the price moved our way.' % (100 * sum(clv) / len(clv), len(clv)))
-        if settled < 30:
-            lines.append('_Small sample: judge it after 30+ settled picks._')
-        for kind, name in KINDS:
-            ks = [t for t in trades if t.get('kind') == kind]
-            if ks:
-                r = tally(ks)
-                fields.append({'name': '%s%s' % (name, '' if kind in LIVE else ' (paused)'),
-                               'value': record(r) + (' · %s' % money(r['pnl']) if r['won'] + r['lost'] else ''),
-                               'inline': True})
-        recent = sorted(trades, key=lambda t: t.get('opened_at') or '', reverse=True)
-        rows = []
-        for t in recent[:LATEST]:
-            row = pick_line(t)
-            if sum(len(x) + 1 for x in rows) + len(row) > 1000:
-                break
-            rows.append(row)
-        if len(trades) > len(rows):
-            rows.append('_…and %d earlier picks_' % (len(trades) - len(rows)))
-        fields.append({'name': '🕒 Latest picks', 'value': '\n'.join(rows)[:1024], 'inline': False})
-    if picks_channel:
-        lines.append('Every pick: <#%s>' % picks_channel)
-    emb = {'title': '📈 Kalshi picks · record since %s' % RECORD_LABEL, 'color': GOLD,
-           'description': '\n'.join(lines)[:4000]}
-    if fields:
-        emb['fields'] = fields
-    return emb
-
-
-def whale_embed(report, now, whale_channel):
-    rows = []
-    if report:
-        ws = sorted((w for w in report.get('whales') or [] if (w.get('dollars') or 0) >= WHALE_MIN),
-                    key=lambda w: -w['dollars'])
-        for w in ws[:5]:
-            when = ago((now - stamp(w['at'])).total_seconds() / 3600)
-            rows.append('**$%s** on **%s** at %d¢ · %s · %s' % (_k(w['dollars']), w.get('team') or w.get('title', '?'),
-                                                               round(100 * (w.get('price') or 0)), w.get('matchup', ''), when))
-    desc = '\n'.join(rows) if rows else 'No $%s+ buys on game markets in the last few hours.' % _k(WHALE_MIN)
-    if whale_channel:
-        desc += '\n\nLive feed: <#%s>' % whale_channel
-    return {'title': '🐋 Biggest Kalshi buys right now', 'color': GOLD, 'description': desc[:4000]}
-
-
-def _k(x):
-    return '%.1fK' % (x / 1000) if x < 1e6 else '%.2fM' % (x / 1e6)
 
 
 MEME_ROWS = (('scoreboard', '🟢 Alerts'), ('graduate_scoreboard', '🎓 Graduates'))
@@ -291,15 +195,11 @@ def main(now=None, env=os.environ, http=None, state_path=STATE, health_path=HEAL
         hstate = json.loads(Path(health_path).read_text())
     except (OSError, ValueError):
         hstate = {}
-    trades = gh_json(http, 'Kalshi-Formula-6', 'paper_trades.json', 'research-data')
-    whales = gh_json(http, 'Kalshi-Formula-6', 'reports/whales-report.json', 'research-data')
     insider = gh_json(http, 'insider-buys', 'track.json', 'data')
     congress = gh_json(http, 'congress-trades', 'track.json', 'data')
     meme = meme_json(http)
     boards = [
         ('status', status_embed(hstate, now)),
-        ('kalshi', kalshi_embed(trades if isinstance(trades, list) else None, chans.get('kalshi-picks'))),
-        ('whales', whale_embed(whales, now, chans.get('whale-buys'))),
         ('money', money_embed(insider, congress, chans.get('insider-buys'), chans.get('congress-trades'))),
         ('meme', meme_embed(meme)),
     ]
@@ -310,6 +210,10 @@ def main(now=None, env=os.environ, http=None, state_path=STATE, health_path=HEAL
     if state.get('channel') != target:
         state = {'channel': target, 'ids': {}}
     ids = state.setdefault('ids', {})
+    for key in [k for k in RETIRED if k in ids]:         # nothing is deleted; a failed edit is tried again next hour
+        s, _ = bot('PATCH', '/channels/%s/messages/%s' % (target, ids[key]), {'embeds': [RETIRED_NOTE]})
+        if s in (200, 204, 404):
+            ids.pop(key)
     # Post in order the first time; any board whose message is gone forces a clean repost of all, keeping the order.
     missing = [k for k, _ in boards if k not in ids]
     if not missing:
@@ -318,7 +222,7 @@ def main(now=None, env=os.environ, http=None, state_path=STATE, health_path=HEAL
             if s not in (200, 204):
                 missing.append(key)
     if missing:
-        for key in list(ids):
+        for key in [k for k, _ in boards if k in ids]:
             bot('DELETE', '/channels/%s/messages/%s' % (target, ids.pop(key)))
         for key, emb in boards:
             s, msg = bot('POST', '/channels/%s/messages' % target, {'embeds': [emb], 'allowed_mentions': {'parse': []}})
