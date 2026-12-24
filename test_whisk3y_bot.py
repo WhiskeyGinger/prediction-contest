@@ -161,6 +161,67 @@ class Talk(unittest.TestCase):
         self.assertEqual(h, [{'role': 'user', 'content': 'hi\nthere'}, {'role': 'assistant', 'content': 'hello'}])
 
 
+class Posting(unittest.TestCase):
+    def setUp(self):
+        self.chans = [admin(), {'id': 'w', 'name': 'whisk3y', 'type': 0}, {'id': '777', 'name': 'general-chat', 'type': 0},
+                      {'id': '778', 'name': 'my-assistant', 'type': 0}]
+        self.main, self.n = Api(self.chans, me=MAIN), 1000
+        test = self
+
+        class Chat(Api):
+            closed = False
+
+            def __call__(self, method, path, body=None):
+                if method == 'POST' and path.endswith('/messages'):
+                    if path.split('/')[2] == '777' and self.closed and not any(c[0] == 'PUT' for c in test.main.calls):
+                        raise RuntimeError('Discord 403: Missing Permissions')
+                    test.n += 1
+                    m = {'id': str(test.n), 'author': {'id': ME}, 'content': '<@123456789012345678> ' * (path.split('/')[2] == 'w') + body['content'], 'type': 0}
+                    self.calls.append((method, path, body)); self.msgs.setdefault(path.split('/')[2], []).insert(0, m)
+                    return m
+                return super().__call__(method, path, body)
+        self.api, self.state = Chat(self.chans), {'last_id': '0', 'replies': 0}
+
+    def say(self, words, answers):
+        self.n += 1
+        self.api.msgs.setdefault('w', []).insert(0, {'id': str(self.n), 'author': {'id': OWNER}, 'content': words, 'type': 0})
+        self.state['last_id'] = str(self.n - 1)
+        real, new = self.api.msgs['w'], [self.api.msgs['w'][0]]
+        api = lambda m, p, b=None: new if m == 'GET' and '?after=' in p else self.api(m, p, b)
+        B.tick(api, {'id': 'w'}, ME, OWNER, Ctx(self.main, answers), self.state)
+
+    def public(self): return [m['content'] for m in self.api.msgs.get('777', [])]
+
+    def test_draft_then_yes_then_take_down(self):
+        self.say('tell everyone the dashboard is live', [use('draft_post', channel='general-chat', text='The dashboard is live!'), text('Have a look.')])
+        self.assertEqual(self.public(), [])
+        self.assertTrue(any('📣 Draft for <#777>:\nThe dashboard is live!' in m['content'] for m in self.api.msgs['w']))
+        self.say('post it', [use('publish_post'), text('Done.')])
+        self.assertEqual(self.public(), ['The dashboard is live!'])
+        self.say('post it again', [use('publish_post'), text('No draft.')])
+        self.assertEqual(len(self.public()), 1)
+        self.say('take it down', [use('delete_post'), text('Done.')])
+        self.assertEqual([c[:2] for c in self.api.calls if c[0] == 'DELETE'], [('DELETE', '/channels/777/messages/%s' % self.api.msgs['777'][0]['id'])])
+
+    def test_cannot_draft_and_publish_in_one_go(self):
+        self.say('announce it', [use('draft_post', channel='general-chat', text='Hi'), use('publish_post'), text('ok')])
+        self.assertEqual(self.public(), [])
+
+    def test_private_channels_are_off_limits_and_nobody_is_pinged(self):
+        self.say('x', [use('draft_post', channel='my-assistant', text='Hi'), text('no')])
+        self.assertFalse(any('Draft for' in m['content'] for m in self.api.msgs['w']))
+        self.say('y', [use('draft_post', channel='general-chat', text='@everyone hi'), text('ok')])
+        self.say('post it', [use('publish_post'), text('ok')])
+        self.assertEqual([c[2] for c in self.api.calls if c[1] == '/channels/777/messages'][0]['allowed_mentions'], {'parse': []})
+
+    def test_bot_only_channel_lets_only_barkeep_in(self):
+        self.api.closed = True
+        self.say('y', [use('draft_post', channel='general-chat', text='News'), text('ok')])
+        self.say('yes', [use('publish_post'), text('ok')])
+        self.assertEqual(self.public(), ['News'])
+        self.assertEqual([c[1] for c in self.main.calls if c[0] == 'PUT'], ['/channels/777/permissions/%s' % ME])
+
+
 class Memory(unittest.TestCase):
     def test_first_run_makes_the_memory_message_and_saves_its_id(self):
         ch = {'id': 'w', 'topic': B.TOPIC}

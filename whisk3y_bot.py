@@ -103,6 +103,7 @@ class Ctx:
         self.gh, self.fetch, self.ask = gh_call, fetch, ask
         self.gid = None
         self.memory, self.mem_id = '', None           # long-term memory: owner's decisions and preferences
+        self.me, self.owner_msg = None, None           # set by tick(): Barkeep's id and the owner message being answered
         self.save = None                              # set by main(): saves the memory message
 
 
@@ -375,6 +376,71 @@ def t_change(ctx, args):
     return 'Unknown kind.'
 
 
+DRAFT_RE = re.compile(r'^📣 Draft for <#(\d+)>:\n([\s\S]*)\n-# Say "post it" to publish')
+NO_POST = NEVER | {'mod-log', 'whisk3y'}
+
+
+def t_draft(ctx, args, api=None, ch=None):
+    """Show the owner exactly what would be posted, and where. Nothing is published here."""
+    gid, chans = W.guild(ctx.main)
+    c = find_channel(chans, args.get('channel', ''))
+    text = (args.get('text') or '').strip()
+    if not c or c.get('type') not in (0, 5):
+        return 'No single text channel by that name.'
+    if norm_channel(c['name']) in NO_POST:
+        return 'Barkeep never posts in #%s.' % c['name']
+    if not text or len(text) > 1700:
+        return 'The post needs text, at most 1,700 characters.'
+    post(api, ch, '📣 Draft for <#%s>:\n%s\n-# Say "post it" to publish, or tell me what to change.' % (c['id'], text))
+    return 'The draft is already shown in the chat; don\'t repeat it. Wait for the owner\'s answer.'
+
+
+def t_publish(ctx, args, api=None, ch=None):
+    """Publish the newest draft, word for word. Only a draft from BEFORE the owner's latest message counts, so he has seen it."""
+    seen = int(ctx.owner_msg or 0)
+    msgs = sorted(api('GET', '/channels/%s/messages?limit=50' % ch['id']) or [], key=lambda m: int(m['id']), reverse=True)
+    for m in msgs:
+        text = W.untag(m.get('content'))
+        if (m.get('author') or {}).get('id') != ctx.me or not text.startswith(('📣 Draft for', '✅ Posted in')):
+            continue
+        d = DRAFT_RE.match(text)
+        if not d:
+            break                                     # the newest draft is already published
+        if int(m['id']) >= seen:
+            return 'The owner has not seen this draft yet. Wait for the answer.'
+        cid, body = d.group(1), {'content': d.group(2), 'allowed_mentions': {'parse': []}}
+        try:
+            out = api('POST', '/channels/%s/messages' % cid, body)
+        except RuntimeError as e:
+            if '403' not in str(e):
+                raise
+            # a channel where only bots write: the Odds & Ends bot lets Barkeep in there, nobody else
+            ctx.main('PUT', '/channels/%s/permissions/%s' % (cid, ctx.me), {'type': 1, 'allow': str(TALK), 'deny': '0'})
+            out = api('POST', '/channels/%s/messages' % cid, body)
+        post(api, ch, '✅ Posted in <#%s>. Say "take it down" to delete it. (post %s)' % (cid, out['id']))
+        return 'Published and confirmed in the chat; don\'t repeat it.'
+    return 'There is no open draft. Write one with draft_post first.'
+
+
+def t_unpost(ctx, args, api=None, ch=None):
+    """Delete Barkeep's own newest post made through a draft. Never anyone else's."""
+    for m in sorted(api('GET', '/channels/%s/messages?limit=50' % ch['id']) or [], key=lambda m: int(m['id']), reverse=True):
+        text = W.untag(m.get('content'))
+        if (m.get('author') or {}).get('id') != ctx.me:
+            continue
+        if text.startswith('🗑️ Taken down'):
+            break
+        p = re.match(r'^✅ Posted in <#(\d+)>.*\(post (\d+)\)$', text, re.S)
+        if p:
+            api('DELETE', '/channels/%s/messages/%s' % p.groups())
+            post(api, ch, '🗑️ Taken down from <#%s>.' % p.group(1))
+            return 'Deleted and confirmed in the chat; don\'t repeat it.'
+    return 'No recent post of mine to take down.'
+
+
+IN_CHAT = {'draft_post': t_draft, 'publish_post': t_publish, 'delete_post': t_unpost}
+
+
 def t_job(ctx, args, api=None, ch=None):
     text = (args.get('description') or '').strip()
     if not text:
@@ -416,6 +482,15 @@ TOOLS = [
                                          'check, which runs every 2 hours and does it as a pull request.',
      'input_schema': {'type': 'object', 'properties': {'description': {'type': 'string'}}, 'required': ['description']}},
 ]
+TOOLS += [
+    {'name': 'draft_post', 'description': 'Write a post for a server channel and show it to the owner as a draft. Use it whenever the owner '
+                                          'wants something posted or announced. Nothing is published yet.',
+     'input_schema': {'type': 'object', 'properties': {'channel': {'type': 'string'}, 'text': {'type': 'string'}}, 'required': ['channel', 'text']}},
+    {'name': 'publish_post', 'description': 'Publish the newest draft exactly as shown. Only when the owner clearly says yes to it in the latest message.',
+     'input_schema': {'type': 'object', 'properties': {}}},
+    {'name': 'delete_post', 'description': 'Take down your own latest published post when the owner asks.',
+     'input_schema': {'type': 'object', 'properties': {}}},
+]
 RUN = {'health': t_health, 'runs': t_runs, 'restart': t_restart, 'server': t_server, 'read_channel': t_read,
        'results': t_results, 'change_server': t_change, 'remember': t_remember, 'forget': t_forget}
 
@@ -432,6 +507,9 @@ def system_prompt(now, memory=''):
             'request, or touch #my-assistant (the owner\'s personal assistant, kept apart). Formula or pick-rule changes and '
             'anything costing money or Odds API credits need the owner\'s clear OK. The daily Whisk3y report is answered '
             'with "do 2" / "skip 2"; those are handled automatically, you don\'t need to act on them.\n'
+            'Posting in channels: always draft_post first, then publish_post after the owner says yes. If the owner wants changes, make '
+            'a new draft. Write as Barkeep, a bot, never as the owner. No made-up results, no promises of profit, no coin calls: those '
+            'come from the scanners. You cannot ping everyone.\n'
             'Long-term memory: when the owner decides or states something lasting about the server (what stays private, how '
             'often things should post, what they like or dislike in a channel, plans), save it with remember; when they change '
             'their mind, forget the old line and remember the new one. Follow what is in memory.\n'
@@ -460,7 +538,8 @@ def tool_loop(ctx, msgs, api, ch):
         results = []
         for u in uses:
             try:
-                out = t_job(ctx, u.get('input') or {}, api, ch) if u['name'] == 'queue_job' else RUN[u['name']](ctx, u.get('input') or {})
+                out = IN_CHAT[u['name']](ctx, u.get('input') or {}, api, ch) if u['name'] in IN_CHAT else \
+                    t_job(ctx, u.get('input') or {}, api, ch) if u['name'] == 'queue_job' else RUN[u['name']](ctx, u.get('input') or {})
             except RuntimeError as e:
                 out = 'That failed: %s' % str(e)[:300]
             except Exception as e:                    # never let a traceback quote anything into the public log
@@ -550,6 +629,7 @@ def tick(api, ch, me, owner, ctx, state):
         convo = history(recent, me, owner, relays) + [{'role': 'user', 'content': text[:4000]}]
         if len(convo) > 1 and convo[-2]['role'] == 'user':          # keep roles alternating
             convo[-2:] = [{'role': 'user', 'content': convo[-2]['content'] + '\n' + text[:4000]}]
+        ctx.me, ctx.owner_msg = me, msg['id']
         reply = tool_loop(ctx, convo, api, ch)
         post(api, ch, reply, ref=msg['id'])
         state['replies'] += 1
