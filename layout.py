@@ -70,7 +70,7 @@ LAYOUT = [
         ('1575722330678894735', 'wins-and-losses'),
         ('1575722409837731900', 'suggestions'),
         ('1575722496634781697', 'off-topic'),
-        ('NAME:ask-whisk3y', 'ask-whisk3y'),
+        ('NAME:ask-barkeep', 'ask-barkeep'),
         ('NAME:league', 'league')]),
 ]
 # Private sections at the bottom (hidden from everyone; you and the bot only). Every private text channel the bot can

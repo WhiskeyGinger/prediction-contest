@@ -37,7 +37,7 @@ CT = ZoneInfo('America/Chicago')
 OWNER_GH = 'WhiskeyGinger'
 CHANNEL = 'whisk3y'
 ADMIN_SECTION = 'ADMIN'
-TOPIC = '🔒 You and the bots only. Talk to Whisk3y about the server: status, changes, restarts, jobs. Reports land here.'
+TOPIC = '🔒 You and the bots only. Talk to Barkeep about the server: status, changes, restarts, jobs. Reports land here.'
 MODEL = 'claude-sonnet-5-5'
 HISTORY = 24                                   # recent messages in this channel = Whisk3y's short memory
 VIEW, SEND, EMBED, ATTACH, HISTORY_P, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 15, 1 << 16, 1 << 6
@@ -129,7 +129,7 @@ def ensure_channel(main, me_id, owner):
 
 
 def memory_embed(text):
-    return {'title': '🧠 What Whisk3y remembers', 'color': 0xD4A017,
+    return {'title': '🧠 What Barkeep remembers', 'color': 0xD4A017,
             'description': (text or '_Nothing yet. Tell me your decisions and preferences and I\'ll keep them here._')[:4000],
             'footer': {'text': MEM_FOOTER + ' · say "forget …" to remove something'}}
 
@@ -380,7 +380,7 @@ def t_job(ctx, args, api=None, ch=None):
     if not text:
         return 'A job needs a description.'
     msgs = api('GET', '/channels/%s/messages?limit=100' % ch['id']) or []
-    n = max([int(m.group(1)) for m in (JOB_RE.match(x.get('content') or '') for x in msgs) if m] + [0]) + 1
+    n = max([int(m.group(1)) for m in (JOB_RE.match(W.untag(x.get('content'))) for x in msgs) if m] + [0]) + 1
     post(api, ch, '📝 Job #%d for Whisk3y\'s next check (within 2 hours): %s' % (n, text[:1500]))
     return 'Queued as job #%d (already posted in the channel; don\'t repeat it).' % n
 
@@ -421,7 +421,7 @@ RUN = {'health': t_health, 'runs': t_runs, 'restart': t_restart, 'server': t_ser
 
 
 def system_prompt(now, memory=''):
-    return ('You are 🥃 Whisk3y, the owner\'s assistant for running their Discord server "Odds & Ends" (scanners for Kalshi '
+    return ('You are 🥃 Barkeep (the owner and older notes may still say Whisk3y), the owner\'s assistant for running their Discord server "Odds & Ends" (scanners for Kalshi '
             'prediction markets, insider and Congress trades, sports, free games, lotteries, Solana meme coins). You talk '
             'with the owner in a private channel. They are new to prediction markets and read on a phone: answer short, '
             'plain English, most important first. Now: %s Central.\n'
@@ -471,20 +471,21 @@ def tool_loop(ctx, msgs, api, ch):
     return text or 'I ran out of steps on that one. Try asking in smaller pieces.'
 
 
-def history(msgs, me, owner):
+def history(msgs, me, owner, relays=()):
     """Recent channel messages (oldest first) as a chat: owner = user, Whisk3y = assistant. Reports become text."""
     out = []
     for m in msgs:
         a = (m.get('author') or {}).get('id')
+        kind, said = W.owner_text(m, owner, relays)
         if any(MEM_FOOTER in ((e.get('footer') or {}).get('text') or '') for e in m.get('embeds') or []):
             continue
-        text = m.get('content') or ''
+        text = said if kind else m.get('content') or ''
         for e in m.get('embeds') or []:
             text += '\n' + (e.get('description') or '') + '\n' + '\n'.join('%s: %s' % (f.get('name'), f.get('value')) for f in e.get('fields') or [])
         text = text.strip()[:2000]
-        if not text or a not in (me, owner):
+        if not text or not (kind or a == me):
             continue
-        role = 'user' if a == owner else 'assistant'
+        role = 'user' if kind else 'assistant'
         if out and out[-1]['role'] == role:
             out[-1]['content'] += '\n' + text
         else:
@@ -494,14 +495,36 @@ def history(msgs, me, owner):
     return out
 
 
+BAN = re.compile(r'^(ban|unban) (\d{17,20})$')      # sent by the owner's tap on the dashboard
+CANCEL = re.compile(r'^cancel job #?(\d+)\s*$', re.I)
+
+
 def tick(api, ch, me, owner, ctx, state):
+    relays = getattr(ctx, 'relays', ())
     new = api('GET', '/channels/%s/messages?after=%s&limit=50' % (ch['id'], state['last_id'])) or []
     for msg in sorted(new, key=lambda m: int(m['id'])):
         state['last_id'] = msg['id']
-        if (msg.get('author') or {}).get('id') != owner or msg.get('type') not in (0, 19):
+        kind, text = W.owner_text(msg, owner, relays)
+        if not kind or msg.get('type', 0) not in (0, 19):
             continue
-        text = (msg.get('content') or '').strip()
+        text = text.strip()
         log('owner message: %d characters' % len(text))   # length only: nothing you write is printed
+        if kind == 'job':                         # added on the dashboard: straight into the job list, no AI needed
+            t_job(ctx, {'description': text}, api, ch)
+            continue
+        stop = CANCEL.match(text)
+        if stop:
+            post(api, ch, '⚠️ Job #%s: cancelled by you.' % stop.group(1))
+            continue
+        ban = BAN.match(text)
+        if ban and ban.group(2) not in (me, owner):
+            path = '/guilds/%s/bans/%s' % (state.get('gid'), ban.group(2))
+            try:
+                ctx.main(*(('PUT', path, {'delete_message_seconds': 3600}) if ban.group(1) == 'ban' else ('DELETE', path)))
+                post(api, ch, '🔨 Banned <@%s>, as you asked.' % ban.group(2) if ban.group(1) == 'ban' else '♻️ Ban lifted for <@%s>.' % ban.group(2))
+            except RuntimeError as e:
+                post(api, ch, '⚠️ That did not work: %s' % str(e)[:150])
+            continue
         cmd = W.parse_cmd(text)
         if cmd:                                   # an answer to the daily report: the 2-hourly check carries it out
             nums = 'everything' if cmd[1] == 'all' else ', '.join('#%d' % n for n in cmd[1])
@@ -524,7 +547,7 @@ def tick(api, ch, me, owner, ctx, state):
         except RuntimeError:
             pass
         recent = sorted(api('GET', '/channels/%s/messages?limit=%d&before=%s' % (ch['id'], HISTORY, msg['id'])) or [], key=lambda m: int(m['id']))
-        convo = history(recent, me, owner) + [{'role': 'user', 'content': text[:4000]}]
+        convo = history(recent, me, owner, relays) + [{'role': 'user', 'content': text[:4000]}]
         if len(convo) > 1 and convo[-2]['role'] == 'user':          # keep roles alternating
             convo[-2:] = [{'role': 'user', 'content': convo[-2]['content'] + '\n' + text[:4000]}]
         reply = tool_loop(ctx, convo, api, ch)
@@ -553,6 +576,7 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
     except RuntimeError as e:
         log('Could not find or make the channel: %s' % str(e)[:200])
         return 1
+    ctx.relays = W.relay_ids(env, main_api)       # 💻 what the owner types on the dashboard arrives through this bot
     api = ping.wrap(api, [ch['id']], owner, env)   # 🔔 every new post in #whisk3y @mentions the owner
     try:
         latest = api('GET', '/channels/%s/messages?limit=30' % ch['id']) or []
@@ -561,14 +585,19 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
         return 1
     mine = [m for m in latest if (m.get('author') or {}).get('id') == me]
     if not latest:
-        post(api, ch, '🥃 **Whisk3y here.** This is our private channel. Ask me how everything is running, to show you a channel, '
+        post(api, ch, '🥃 **Barkeep here.** This is our private channel. Ask me how everything is running, to show you a channel, '
                       'to hide, move or fix a channel, or to restart a scanner. Bigger work (bug fixes, new features) I queue for '
                       'my 2-hourly check, which does it as a pull request. My daily report lands here at 1:34 PM: answer it with '
                       '`do 2`, `do 1,3`, `do all` or `skip 2`.')
         latest = api('GET', '/channels/%s/messages?limit=1' % ch['id']) or []
         mine = latest
     state = {'last_id': max((m['id'] for m in mine), key=int) if mine else max((m['id'] for m in latest), key=int, default='0'),
-             'replies': 0}
+             'replies': 0, 'gid': gid}
+    import barkeep
+    try:                                           # 🥃 name, Moderator role and access; never stops the bot
+        barkeep.setup(main_api, api, gid, me, main_api('GET', '/guilds/%s/channels' % gid) or [], env, log)
+    except Exception as e:
+        log('Barkeep setup skipped: %s' % type(e).__name__)
     try:
         ctx.mem_id, ctx.memory = load_memory(api, main_api, ch, me)
         ctx.save = lambda text: save_memory(api, ch, ctx.mem_id, text)

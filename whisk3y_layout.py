@@ -86,7 +86,7 @@ LAYOUT = [
         ('1584302097447526601', 'premium-chat', PCHAT),
         ('1575722409837731900', 'suggestions', KEEP),
         ('1579639445295075349', 'support', KEEP),
-        ('1579639443877404682', 'ask-whisk3y', KEEP),          # extras below: visible today, stay visible
+        ('1579639443877404682', 'ask-barkeep', KEEP),          # extras below: visible today, stay visible
         ('1464130009844158472', 'updates', KEEP),
         ('1581334073018683414', 'trade-discussion', KEEP),
         ('1575722248491245648', 'pick-talk', KEEP),
@@ -408,7 +408,7 @@ GUIDES = {
     'how-to-use': ('How to read WHISK3Y alerts, step by step.', 'How to use WHISK3Y',
         '**1. Know what kind of post it is**\n• **Live**: happening now (premium signals)\n• **Delayed**: an older premium alert, always labeled ({#premium-preview})\n• **Historical**: measured results ({#crypto-results}, {#weekly-performance})\n• **Research**: an observation still being tested, not a recommendation\n\n'
         '**2. Read a token card**\n• **Market cap / FDV**: the coin\'s total value at the current price\n• **Liquidity**: how much money is in the pool. Low liquidity means you may not be able to sell\n• **Volume**: how much was traded in that time\n• **Contract address**: the coin\'s only true ID. Names are copied all the time, so compare the full address\n\n'
-        '**3. Check before you act**\n"Unknown" never means safe. A spike can be manipulated or over in minutes.\n\nQuestions? {#ask-whisk3y} or {#support}.' + RISK),
+        '**3. Check before you act**\n"Unknown" never means safe. A spike can be manipulated or over in minutes.\n\nQuestions? {#ask-barkeep} or {#support}.' + RISK),
     'notification-roles': ('Choose which alerts ping you.', 'Choose your notifications',
         'Tap the server name at the top, then **Channels & Roles**, and pick the alerts you want. You can change it any time.\n\nTo quiet one channel, press and hold it and choose **Mute**.'),
     'upgrade-to-premium': ('What premium includes and how to get it.', 'WHISK3Y Premium',

@@ -11,10 +11,10 @@ for DMs. GUARD=off (repo variable) turns every action off; the checks then only 
   * 🚨 Raid lockdown: 8+ joins in 10 minutes, at least half of them accounts under 7 days old, pauses invites and
     member DMs for 1 hour (Discord's own raid tool; it lifts by itself) and gates every joiner of the burst.
   * 🌱 New-account gate: an account under 7 days old gets the 🌱 Newcomer role for its first 24 hours. Newcomers can
-    read 💬 COMMUNITY but not post there (they can still ask in #ask-whisk3y and open a ticket). Removed automatically.
+    read 💬 COMMUNITY but not post there (they can still ask in #ask-barkeep and open a ticket). Removed automatically.
   * 🚩 Alt flags: each join gets a score in #mod-log (new account, no avatar, auto-style name, joined in a burst).
   * 👋 Welcome drip: three short DMs from Whisk3y to each new member (about 1 hour, 3 days and 7 days after joining).
-    Members type "no dms" in #ask-whisk3y to stop them ("dms on" to restart).
+    Members type "no dms" in #ask-barkeep to stop them ("dms on" to restart).
 """
 import datetime as dt
 import re
@@ -29,13 +29,13 @@ NEWCOMER = ('🌱 Newcomer', 0x95A5A6)
 GATE_HOURS = 24
 # Send Messages, Embed Links, Attach Files, Create Public Threads, Send Messages in Threads
 GATE_DENY = (1 << 11) | (1 << 14) | (1 << 15) | (1 << 35) | (1 << 38)
-GATE_SKIP = {'ask-whisk3y', 'support'}
+GATE_SKIP = {'ask-barkeep', 'support'}
 AUTO_NAME = re.compile(r'^[a-z]+[._]?[a-z]*\d{4,}$', re.I)
 DRIP = [(HOUR,
          '👋 Welcome to **WHISK3Y Intelligence**! Quick start:\n• Open **#welcome** and **#how-to-use** to see what each section does.\n'
-         '• Ask me anything in **#ask-whisk3y**, like "what does liquidity mean?"\n• Need help? Write in **#support** for a private ticket.'),
+         '• Ask me anything in **#ask-barkeep**, like "what does liquidity mean?"\n• Need help? Write in **#support** for a private ticket.'),
         (3 * DAY,
-         '👀 Tip from Whisk3y: type `follow NVDA`, `follow Steelers` or `follow $PEPE` in **#ask-whisk3y** and I\'ll DM you '
+         '👀 Tip from Barkeep: type `follow NVDA`, `follow Steelers` or `follow $PEPE` in **#ask-barkeep** and I\'ll DM you '
          'when it shows up in an alert. Free results, good and bad, are in **#crypto-results** and **#weekly-performance**.'),
         (7 * DAY,
          '🏆 One week in! Every Sunday there\'s a new beginner lesson in **#learn**, and on Mondays you can vote on what we build '
@@ -210,7 +210,7 @@ class Guard:
         return self.role_id
 
     def ensure_gate(self, chans):
-        """Newcomers can't post in 💬 COMMUNITY (except #ask-whisk3y). Only adds a missing overwrite."""
+        """Newcomers can't post in 💬 COMMUNITY (except #ask-barkeep). Only adds a missing overwrite."""
         from community import COMMUNITY_SECTION
         from health import find_section, norm_channel
         rid = self.newcomer_role()
@@ -271,7 +271,7 @@ class Guard:
             try:
                 ch = self.c.whisk('POST', '/users/@me/channels', {'recipient_id': uid})
                 self.c.whisk('POST', '/channels/%s/messages' % ch['id'], {
-                    'content': text + '\n\n-# Reply "no dms" in #ask-whisk3y to stop these tips.', 'allowed_mentions': {'parse': []}})
+                    'content': text + '\n\n-# Reply "no dms" in #ask-barkeep to stop these tips.', 'allowed_mentions': {'parse': []}})
             except RuntimeError as e:
                 if '50007' in str(e) or '403' in str(e):
                     del self.s['drip'][uid]                  # DMs closed: stop trying

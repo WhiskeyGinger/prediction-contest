@@ -15,10 +15,11 @@ import os
 import re
 import sys
 
+from barkeep import SCANNER_BOT
 from contest import Discord
 from health import norm_channel
 
-NAME = '🥃 Whisk3y'
+NAME = '🥃 Barkeep'
 MARK = 'Whisk3y report'            # footer text that marks a report
 GOLD = 0xD4A017
 PRIVATE_VIEW = 1 << 10
@@ -27,6 +28,40 @@ CMD = re.compile(r'^\s*(?:<@!?\d+>\s*)?(do|skip)\s+((?:all)|#?\d+(?:\s*(?:,|and|
 DONE = re.compile(r'^(?:✅\s*)?(?:✅|⚠\ufe0f?)\s*#(\d+)')
 JOB = re.compile(r'^📝 Job #(\d+)[^:]*:\s*(.*)', re.S)
 JOB_DONE = re.compile(r'^(?:✅\s*)?(?:✅|⚠\ufe0f?)\s*Job #(\d+)')
+
+
+def untag(text):
+    """The text without the @mention ping.py puts in front: with it, no job or confirmation was recognised."""
+    return re.sub(r'^\s*<@!?\d+>\s*', '', text or '')
+
+
+RELAY = '💻 Dashboard'               # the owner typed this on the owner-only dashboard; our own bot carries it over
+RELAY_RE = re.compile(r'^💻 Dashboard( job)?: (.*)', re.S)
+
+
+def relay_ids(env, main=None):
+    """Bots whose "💻 Dashboard" messages count as the owner's: the scanner bot behind the dashboard, the Odds & Ends bot, plus
+    the variable DASHBOARD_BOT_IDS."""
+    ids = {SCANNER_BOT} | {i for i in re.findall(r'\d{15,22}', env.get('DASHBOARD_BOT_IDS') or '')}
+    if main:
+        try:
+            ids.add(str(main('GET', '/users/@me')['id']))
+        except (RuntimeError, KeyError):
+            pass
+    return ids
+
+
+def owner_text(m, owner, relays=()):
+    """(kind, text) when the owner wrote this message: 'chat', or 'job' from the dashboard. Anything else → (None, '')."""
+    a = str((m.get('author') or {}).get('id'))
+    text = m.get('content') or ''
+    if a == str(owner):
+        return 'chat', text
+    if a in relays and not m.get('webhook_id'):     # a webhook can copy the bot's name, never its id
+        r = RELAY_RE.match(text)
+        if r:
+            return 'job' if r.group(1) else 'chat', r.group(2)
+    return None, ''
 
 
 def parse_cmd(text):
@@ -180,8 +215,8 @@ def post_report(api, text, items, owner=''):
     c = report_channel(api)
     body = {'embeds': [report_embed(text, items)], 'allowed_mentions': {'users': [owner]} if owner else {'parse': []}}
     if owner:                                      # 🔔 always @mention the owner, OK needed or not
-        body['content'] = ('<@%s> Whisk3y needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
-                           if items else '<@%s> 🥃 Whisk3y\'s report is in.' % owner)
+        body['content'] = ('<@%s> Barkeep needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
+                           if items else '<@%s> 🥃 Barkeep\'s report is in.' % owner)
     api('POST', '/channels/%s/messages' % c['id'], body)
     print('report posted (%d items)' % len(items))
     return 0
@@ -191,7 +226,7 @@ def is_report(m, bot_id):
     return (m.get('author') or {}).get('id') == bot_id and any((e.get('footer') or {}).get('text') == MARK for e in m.get('embeds') or [])
 
 
-def inbox(api, owner):
+def inbox(api, owner, relays=()):
     """The owner's do/skip replies since the latest report, and the numbers already confirmed. Prints nothing else."""
     c = report_channel(api)
     bot_id = api('GET', '/users/@me')['id']
@@ -209,14 +244,15 @@ def inbox(api, owner):
     for m in msgs[start + 1:]:
         a = (m.get('author') or {}).get('id')
         text = m.get('content') or ''
-        if a == owner:
-            cmd = parse_cmd(text)
+        kind, said = owner_text(m, owner, relays)
+        if kind:
+            cmd = parse_cmd(said) if kind == 'chat' else None
             if cmd:
                 nums = set(range(1, n_items + 1)) if cmd[1] == 'all' else {n for n in cmd[1] if 1 <= n <= n_items}
                 (do if cmd[0] == 'do' else skip).update(nums)
                 (skip if cmd[0] == 'do' else do).difference_update(nums)
-        elif a == bot_id and DONE.match(text):
-            confirmed.add(int(DONE.match(text).group(1)))
+        elif a == bot_id and DONE.match(untag(text)):
+            confirmed.add(int(DONE.match(untag(text)).group(1)))
     print('INBOX_JSON ' + json.dumps({'report': msgs[start]['timestamp'], 'items': items, 'do': sorted(do - confirmed),
                                       'skip': sorted(skip), 'confirmed': sorted(confirmed), 'jobs': open_jobs(msgs, bot_id),
                                       'memory': memory(api, c)},
@@ -243,7 +279,7 @@ def open_jobs(msgs, bot_id):
     for m in msgs:
         if (m.get('author') or {}).get('id') != bot_id:
             continue
-        text = m.get('content') or ''
+        text = untag(m.get('content'))
         j, d = JOB.match(text), JOB_DONE.match(text)
         if j:
             jobs[int(j.group(1))] = j.group(2)[:1500]
@@ -304,7 +340,7 @@ def main(env=os.environ, api=None):
         gid0 = api('GET', '/users/@me/guilds')[0]['id']
         owner = str(api('GET', '/guilds/%s' % gid0).get('owner_id') or '')
     if action == 'inbox':
-        return inbox(api, owner)
+        return inbox(api, owner, relay_ids(env, Discord(env['DISCORD_BOT_TOKEN']) if who else None))
     if action == 'done':
         return done(api, env.get('TEXT') or '', '' if (env.get('OWNER_PINGS') or '').strip().lower() == 'off' else owner)
     if action == 'preview':

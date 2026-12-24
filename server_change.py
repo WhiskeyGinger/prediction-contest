@@ -55,7 +55,7 @@ from layout import Discord
 # Kalshi channels left CORE on 2026-12-20: the owner had them deleted (Kalshi on hold, focus on crypto).
 CORE = {'welcome', 'rules', 'dashboard', 'updates', 'weekly-recap',
         'insider-buys', 'congress-trades', 'crunch-time', 'live-scores', 'pickem-contest', 'free-games',
-        'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-whisk3y', 'league', 'learn',
+        'lottery-value', 'graduates', 'rug-wallets', 'smart-money', 'proven-creators', 'general-chat', 'pick-talk', 'wins-and-losses', 'suggestions', 'off-topic', 'support', 'ask-barkeep', 'league', 'learn',
         'general', 'trade-discussion', 'daily-recap', 'weekly-performance', 'system-status', 'crypto-results',
         'top-ranked-tokens', 'rising-stars', 'risk-alerts', 'pump-calls', 'whisk3y-calls',
         'general-chat', 'announcements', 'how-to-use', 'notification-roles', 'dashboard-preview', 'dashboard', 'upgrade-to-premium', 'market-overview', 'trending-tokens',

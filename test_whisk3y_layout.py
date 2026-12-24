@@ -103,7 +103,7 @@ class Layout(unittest.TestCase):
             self.assertEqual(got, [n for _, n, _ in items])
 
     def test_approved_channels_all_present(self):
-        extras = {'rules', 'learn', 'weekly-recap', 'daily-recap', 'ask-whisk3y', 'updates', 'trade-discussion', 'pick-talk',
+        extras = {'rules', 'learn', 'weekly-recap', 'daily-recap', 'ask-barkeep', 'updates', 'trade-discussion', 'pick-talk',
                   'wins-and-losses', 'off-topic', 'league', 'smart-trades', 'pump-alpha', 'whisk3y-meme-scanner'}
         names = [n for _, _, _, items in W.LAYOUT for _, n, _ in items]
         self.assertEqual(len(names), len(set(names)))
