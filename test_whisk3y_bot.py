@@ -188,7 +188,9 @@ class Posting(unittest.TestCase):
         self.state['last_id'] = str(self.n - 1)
         real, new = self.api.msgs['w'], [self.api.msgs['w'][0]]
         api = lambda m, p, b=None: new if m == 'GET' and '?after=' in p else self.api(m, p, b)
-        B.tick(api, {'id': 'w'}, ME, OWNER, Ctx(self.main, answers), self.state)
+        ctx = Ctx(self.main, answers)
+        ctx.community = getattr(self, 'community', None)
+        B.tick(api, {'id': 'w'}, ME, OWNER, ctx, self.state)
 
     def public(self): return [m['content'] for m in self.api.msgs.get('777', [])]
 
@@ -202,6 +204,21 @@ class Posting(unittest.TestCase):
         self.assertEqual(len(self.public()), 1)
         self.say('take it down', [use('delete_post'), text('Done.')])
         self.assertEqual([c[:2] for c in self.api.calls if c[0] == 'DELETE'], [('DELETE', '/channels/777/messages/%s' % self.api.msgs['777'][0]['id'])])
+
+    def test_repeating_post_is_saved_only_after_the_yes_and_can_be_ended(self):
+        import types
+        saves = []
+        self.community = types.SimpleNamespace(state={}, state_mid='5', save_state=lambda: saves.append(1))
+        self.say('welcome post every monday at 9', [use('draft_post', channel='general-chat', text='Welcome!', every='weekly', day='Monday', time='09:00'), text('ok')])
+        self.assertEqual((self.community.state, saves), ({}, []))
+        self.assertTrue(any('every Monday at 9:00 AM Central' in m['content'] for m in self.api.msgs['w']))
+        self.say('yes', [use('publish_post'), text('ok')])
+        p = self.community.state['posts'][0]
+        self.assertEqual((p['ch'], p['text'], p['when'], self.public(), len(saves)), ('777', 'Welcome!', 'weekly mon 09:00', [], 1))
+        self.say('yes', [use('publish_post'), text('ok')])
+        self.assertEqual(len(self.community.state['posts']), 1)
+        self.say('stop it', [use('scheduled_posts', stop=1), text('ok')])
+        self.assertEqual(self.community.state['posts'], [])
 
     def test_cannot_draft_and_publish_in_one_go(self):
         self.say('announce it', [use('draft_post', channel='general-chat', text='Hi'), use('publish_post'), text('ok')])
