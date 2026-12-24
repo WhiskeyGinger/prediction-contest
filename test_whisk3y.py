@@ -105,12 +105,12 @@ class Peek(unittest.TestCase):
 
 
 class Inbox(unittest.TestCase):
-    def run_inbox(self, msgs):
+    def run_inbox(self, msgs, relays=()):
         api = Api([ch('a', '🥃┃whisk3y')], {'a': msgs})
         import io, contextlib
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            W.inbox(api, 'me')
+            W.inbox(api, 'me', relays)
         line = [l for l in buf.getvalue().splitlines() if l.startswith('INBOX_JSON ')][0]
         return json.loads(line[11:])
 
@@ -127,6 +127,20 @@ class Inbox(unittest.TestCase):
         self.assertEqual((out['do'], out['skip'], out['confirmed']), ([], [3], [1]))
         self.assertNotIn('private stuff', json.dumps(out))
         self.assertEqual(len(out['items']), 3)
+
+    def test_jobs_and_confirmations_are_found_behind_the_ping(self):
+        tag = '<@123456789012345678> '
+        rep = {'id': '10', 'timestamp': 't', 'author': {'id': 'bot'}, 'embeds': [W.report_embed('hi', ['a', 'b'])]}
+        bot = lambda i, t: {'id': str(i), 'author': {'id': 'bot'}, 'content': tag + t}
+        out = self.run_inbox([rep, bot(11, "📝 Job #3 for Whisk3y's next check: fix x"), bot(12, '📝 Job #4 for: y'),
+                              bot(13, '✅ Job #4 done: z'), {'id': '14', 'author': {'id': 'me'}, 'content': 'do all'}, bot(15, '✅ #1 done: a')])
+        self.assertEqual(([j['job'] for j in out['jobs']], out['do']), ([3], [2]))
+
+    def test_answers_given_on_the_dashboard_count(self):
+        rep = {'id': '10', 'timestamp': 't', 'author': {'id': 'bot'}, 'embeds': [W.report_embed('hi', ['a', 'b'])]}
+        say = lambda i, who, t: {'id': str(i), 'author': {'id': who}, 'content': t}
+        out = self.run_inbox([rep, say(11, 'main', '💻 Dashboard: do 2'), say(12, 'x', '💻 Dashboard: do 1')], {'main'})
+        self.assertEqual(out['do'], [2])
 
     def test_no_report_yet(self):
         self.assertIsNone(self.run_inbox([{'id': '1', 'author': {'id': 'me'}, 'content': 'do 1'}])['report'])

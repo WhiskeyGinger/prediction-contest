@@ -380,7 +380,7 @@ def t_job(ctx, args, api=None, ch=None):
     if not text:
         return 'A job needs a description.'
     msgs = api('GET', '/channels/%s/messages?limit=100' % ch['id']) or []
-    n = max([int(m.group(1)) for m in (JOB_RE.match(x.get('content') or '') for x in msgs) if m] + [0]) + 1
+    n = max([int(m.group(1)) for m in (JOB_RE.match(W.untag(x.get('content'))) for x in msgs) if m] + [0]) + 1
     post(api, ch, '📝 Job #%d for Whisk3y\'s next check (within 2 hours): %s' % (n, text[:1500]))
     return 'Queued as job #%d (already posted in the channel; don\'t repeat it).' % n
 
@@ -471,20 +471,21 @@ def tool_loop(ctx, msgs, api, ch):
     return text or 'I ran out of steps on that one. Try asking in smaller pieces.'
 
 
-def history(msgs, me, owner):
+def history(msgs, me, owner, relays=()):
     """Recent channel messages (oldest first) as a chat: owner = user, Whisk3y = assistant. Reports become text."""
     out = []
     for m in msgs:
         a = (m.get('author') or {}).get('id')
+        kind, said = W.owner_text(m, owner, relays)
         if any(MEM_FOOTER in ((e.get('footer') or {}).get('text') or '') for e in m.get('embeds') or []):
             continue
-        text = m.get('content') or ''
+        text = said if kind else m.get('content') or ''
         for e in m.get('embeds') or []:
             text += '\n' + (e.get('description') or '') + '\n' + '\n'.join('%s: %s' % (f.get('name'), f.get('value')) for f in e.get('fields') or [])
         text = text.strip()[:2000]
-        if not text or a not in (me, owner):
+        if not text or not (kind or a == me):
             continue
-        role = 'user' if a == owner else 'assistant'
+        role = 'user' if kind else 'assistant'
         if out and out[-1]['role'] == role:
             out[-1]['content'] += '\n' + text
         else:
@@ -494,14 +495,26 @@ def history(msgs, me, owner):
     return out
 
 
+CANCEL = re.compile(r'^cancel job #?(\d+)\s*$', re.I)
+
+
 def tick(api, ch, me, owner, ctx, state):
+    relays = getattr(ctx, 'relays', ())
     new = api('GET', '/channels/%s/messages?after=%s&limit=50' % (ch['id'], state['last_id'])) or []
     for msg in sorted(new, key=lambda m: int(m['id'])):
         state['last_id'] = msg['id']
-        if (msg.get('author') or {}).get('id') != owner or msg.get('type') not in (0, 19):
+        kind, text = W.owner_text(msg, owner, relays)
+        if not kind or msg.get('type', 0) not in (0, 19):
             continue
-        text = (msg.get('content') or '').strip()
+        text = text.strip()
         log('owner message: %d characters' % len(text))   # length only: nothing you write is printed
+        if kind == 'job':                         # added on the dashboard: straight into the job list, no AI needed
+            t_job(ctx, {'description': text}, api, ch)
+            continue
+        stop = CANCEL.match(text)
+        if stop:
+            post(api, ch, '⚠️ Job #%s: cancelled by you.' % stop.group(1))
+            continue
         cmd = W.parse_cmd(text)
         if cmd:                                   # an answer to the daily report: the 2-hourly check carries it out
             nums = 'everything' if cmd[1] == 'all' else ', '.join('#%d' % n for n in cmd[1])
@@ -524,7 +537,7 @@ def tick(api, ch, me, owner, ctx, state):
         except RuntimeError:
             pass
         recent = sorted(api('GET', '/channels/%s/messages?limit=%d&before=%s' % (ch['id'], HISTORY, msg['id'])) or [], key=lambda m: int(m['id']))
-        convo = history(recent, me, owner) + [{'role': 'user', 'content': text[:4000]}]
+        convo = history(recent, me, owner, relays) + [{'role': 'user', 'content': text[:4000]}]
         if len(convo) > 1 and convo[-2]['role'] == 'user':          # keep roles alternating
             convo[-2:] = [{'role': 'user', 'content': convo[-2]['content'] + '\n' + text[:4000]}]
         reply = tool_loop(ctx, convo, api, ch)
@@ -553,6 +566,7 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
     except RuntimeError as e:
         log('Could not find or make the channel: %s' % str(e)[:200])
         return 1
+    ctx.relays = W.relay_ids(env, main_api)       # 💻 what the owner types on the dashboard arrives through this bot
     api = ping.wrap(api, [ch['id']], owner, env)   # 🔔 every new post in #whisk3y @mentions the owner
     try:
         latest = api('GET', '/channels/%s/messages?limit=30' % ch['id']) or []

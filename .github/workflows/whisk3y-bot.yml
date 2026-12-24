@@ -25,6 +25,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           OWNER_ID: ${{ vars.STATUS_PING_USER_ID }}
           OWNER_PINGS: ${{ vars.OWNER_PINGS }}
+          DASHBOARD_BOT_IDS: ${{ vars.DASHBOARD_BOT_IDS }}
           WHISK3Y_MODEL: ${{ vars.WHISK3Y_MODEL }}
           ASK_DAILY_MAX: ${{ vars.ASK_DAILY_MAX }}
           GUARD: ${{ vars.GUARD }}
