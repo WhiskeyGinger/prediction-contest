@@ -6,7 +6,7 @@ import whisk3y as W
 
 class Fake:
     def __init__(self):
-        self.calls, self.nick = [], None
+        self.calls, self.nick, self.refuse = [], None, False
         self.roles = [{'id': 'prem', 'name': 'Premium Member', 'position': 5, 'permissions': '0'},
                       {'id': 'admin', 'name': 'Admin', 'position': 7, 'permissions': '8'},
                       {'id': 'mainrole', 'name': 'Odds & Ends', 'position': 9, 'permissions': '8', 'managed': True}]
@@ -18,7 +18,10 @@ class Fake:
             self.calls.append((method, path, body))
         p = path.split('/')
         if path == '/users/@me': return {'id': 'main'}
-        if path.endswith('/members/@me'): self.nick = body['nick']; return {}
+        if path.endswith('/members/@me'): raise RuntimeError('Discord 403: Missing Permissions')
+        if path.endswith('/members/me') and method == 'PATCH':
+            if self.refuse: raise RuntimeError('Discord 403')
+            self.nick = body['nick']; return {}
         if '/roles/' in path and method == 'PUT': self.members[p[4]].append(p[6]); return {}
         if path.endswith('/roles'):
             if method == 'POST': r = dict(body, id='r%d' % len(self.roles), position=1); self.roles.append(r); return r
@@ -36,7 +39,7 @@ class Barkeep(unittest.TestCase):
         f, lines = Fake(), []
         K.setup(f, f, 'g', 'me', f.chans, {}, lines.append)
         self.assertEqual(f.nick, 'Barkeep')
-        self.assertTrue(f.calls[0][2]['avatar'].startswith('data:image/png;base64,iVBOR'))
+        self.assertTrue(f.calls[1][2]['avatar'].startswith('data:image/png;base64,iVBOR'))
         by = {r['name']: r for r in f.roles}
         self.assertEqual((by['Moderator']['permissions'], by['Moderator']['hoist']), ('0', True))
         self.assertEqual(int(by['Barkeep tools']['permissions']), (1 << 13) | (1 << 40))      # no ban, no kick, no manage roles
@@ -46,6 +49,12 @@ class Barkeep(unittest.TestCase):
         f.calls.clear()
         K.setup(f, f, 'g', 'me', f.chans, {}, lines.append)
         self.assertEqual(f.calls, [])
+
+    def test_a_refused_name_never_repeats_the_picture(self):
+        f = Fake()
+        f.refuse = True
+        K.setup(f, f, 'g', 'me', f.chans, {}, lambda *a: None)
+        self.assertFalse(any(c[1] == '/users/@me' for c in f.calls))
 
     def test_never_takes_over_a_role_with_other_powers(self):
         f, lines = Fake(), []

@@ -41,12 +41,13 @@ def setup(main, api, gid, me, chans, env, log=print):
     def nickname():
         if main('GET', '/guilds/%s/members/%s' % (gid, me)).get('nick') == name(env):
             return False                          # the nickname also marks the picture as done
+        # The Odds & Ends bot sets it: the Whisk3y bot may not rename itself. A refusal stops here, so the picture is never sent again and again.
+        main('PATCH', '/guilds/%s/members/%s' % (gid, me), {'nick': name(env)})
         try:
             with open(AVATAR, 'rb') as f:
                 api('PATCH', '/users/@me', {'avatar': 'data:image/png;base64,' + base64.b64encode(f.read()).decode()})
         except (RuntimeError, OSError) as e:
             log('Barkeep: picture not set: %s' % type(e).__name__)
-        api('PATCH', '/guilds/%s/members/@me' % gid, {'nick': name(env)})
         return True
 
     def give(spec, uid, lift=False):
