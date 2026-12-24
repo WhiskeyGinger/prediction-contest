@@ -164,9 +164,9 @@ Added 2026-12-17. `guard.py` runs inside the Whisk3y bot's community loop (about
 - **Anti-nuke:** anyone but the owner, our bots and `GUARD_TRUSTED` who deletes 3+ channels/roles, bans/kicks 4+
   members or makes 3+ webhooks in 10 minutes loses their roles (a bot is kicked) and their new webhooks are deleted.
 - **Raid lockdown:** 8+ joins in 10 minutes, mostly accounts under 7 days old, pauses invites and DMs for 1 hour.
-- **🌱 Newcomer gate:** accounts under 7 days old can read but not post in 💬 COMMUNITY for 24 hours (#ask-whisk3y and
+- **🌱 Newcomer gate:** accounts under 7 days old can read but not post in 💬 COMMUNITY for 24 hours (#ask-barkeep and
   #support still work). **🚩 Alt flags** in #mod-log.
-- **👋 Welcome drip:** three tip DMs (about 1 hour, 3 days, 7 days after joining). "no dms" in #ask-whisk3y stops them.
+- **👋 Welcome drip:** three tip DMs (about 1 hour, 3 days, 7 days after joining). "no dms" in #ask-barkeep stops them.
 - Repo variable `GUARD=off` turns every action off (it then only reports). Joins need the bot's Server Members Intent.
 
 `perm_audit.py` runs after the restore check every Monday ~7:52 AM (started by the starter) and posts a 🔐 report to

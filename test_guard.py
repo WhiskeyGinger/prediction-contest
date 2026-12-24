@@ -120,7 +120,7 @@ class Joins(unittest.TestCase):
         k = kit(main)
         chans = [{'id': 'sec', 'type': 4, 'name': '━━ 💬 COMMUNITY ━━'},
                  {'id': 'gen', 'type': 0, 'name': '💬┃general', 'parent_id': 'sec'},
-                 {'id': 'ask', 'type': 0, 'name': '❓┃ask-whisk3y', 'parent_id': 'sec'},
+                 {'id': 'ask', 'type': 0, 'name': '❓┃ask-barkeep', 'parent_id': 'sec'},
                  {'id': 'oth', 'type': 0, 'name': 'free-games', 'parent_id': 'x'}]
         self.assertEqual(k.guard.ensure_gate(chans), 1)
         self.assertIn(('PUT', '/channels/gen/permissions/nr', {'type': 0, 'allow': '0', 'deny': str(GD.GATE_DENY)}), main.calls)

@@ -15,10 +15,11 @@ import os
 import re
 import sys
 
+from barkeep import SCANNER_BOT
 from contest import Discord
 from health import norm_channel
 
-NAME = '🥃 Whisk3y'
+NAME = '🥃 Barkeep'
 MARK = 'Whisk3y report'            # footer text that marks a report
 GOLD = 0xD4A017
 PRIVATE_VIEW = 1 << 10
@@ -39,8 +40,9 @@ RELAY_RE = re.compile(r'^💻 Dashboard( job)?: (.*)', re.S)
 
 
 def relay_ids(env, main=None):
-    """Bots whose "💻 Dashboard" messages count as the owner's: the Odds & Ends bot, plus the variable DASHBOARD_BOT_IDS."""
-    ids = {i for i in re.findall(r'\d{15,22}', env.get('DASHBOARD_BOT_IDS') or '')}
+    """Bots whose "💻 Dashboard" messages count as the owner's: the scanner bot behind the dashboard, the Odds & Ends bot, plus
+    the variable DASHBOARD_BOT_IDS."""
+    ids = {SCANNER_BOT} | {i for i in re.findall(r'\d{15,22}', env.get('DASHBOARD_BOT_IDS') or '')}
     if main:
         try:
             ids.add(str(main('GET', '/users/@me')['id']))
@@ -213,8 +215,8 @@ def post_report(api, text, items, owner=''):
     c = report_channel(api)
     body = {'embeds': [report_embed(text, items)], 'allowed_mentions': {'users': [owner]} if owner else {'parse': []}}
     if owner:                                      # 🔔 always @mention the owner, OK needed or not
-        body['content'] = ('<@%s> Whisk3y needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
-                           if items else '<@%s> 🥃 Whisk3y\'s report is in.' % owner)
+        body['content'] = ('<@%s> Barkeep needs your OK on %d thing%s.' % (owner, len(items), '' if len(items) == 1 else 's')
+                           if items else '<@%s> 🥃 Barkeep\'s report is in.' % owner)
     api('POST', '/channels/%s/messages' % c['id'], body)
     print('report posted (%d items)' % len(items))
     return 0

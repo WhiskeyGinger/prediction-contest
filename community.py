@@ -4,7 +4,7 @@
     bans, timeouts, role and channel changes, new webhooks and bots — anything not done by the owner or our bot.
     Joins and leaves need the Odds & Ends bot's **Server Members Intent**. (Deleted or edited messages can't be logged:
     that needs an always-online bot.) Discord's own AutoMod alerts land in #mod-log by themselves (protect.py).
-  * ❓ Ask Whisk3y (every few seconds) → #❓┃ask-whisk3y: any member asks, Whisk3y answers in plain English with
+  * ❓ Ask Barkeep (every few seconds) → #❓┃ask-barkeep: any member asks, Whisk3y answers in plain English with
     read-only lookups (what a channel does, how picks and paper trades work, current results). Never advice, never
     changes anything, never mentions private channels. Capped per day (ASK_DAILY_MAX, default 40; 5 per member) since
     each answer uses the Claude API key.
@@ -15,14 +15,14 @@
   * 🔗 Invite rewards (every 5 min): counts whose invite links bring people in; roles 🥉 Recruiter (3),
     🥈 Ambassador (10), 🥇 Top Recruiter (25) with a shout-out in #general. (Members need Create Invite: Server
     change action=invites turns it on.)
-  * 👀 Watchlists (commands every few seconds, matching every 2 min): in #❓┃ask-whisk3y a member types
+  * 👀 Watchlists (commands every few seconds, matching every 2 min): in #❓┃ask-barkeep a member types
     "follow NVDA", "follow Steelers", "follow $PEPE" or a coin/wallet address ("unfollow …", "my list"). When it shows
     up in an alert (stocks: insider and Congress buys; teams: Kalshi picks, crunch time, live scores; coins and wallets:
     the 🐸 CRYPTO channels), Whisk3y DMs them a link. Free (no AI), up to 20 items and 30 DMs a day per member.
   * 🏁 Paper league (every 2 min): the bot puts a 🎯 under each Kalshi pick post and each 🎓 graduate alert. A member
     who taps 🎯 in time (1 hour for Kalshi, 10 minutes for graduates, so nobody joins after the result is clear)
     follows those picks with $10 paper each; their profit is the scanner's own result. A leaderboard is kept in
-    #🏁┃league (top member gets 🏁 League Leader); "my league" in #❓┃ask-whisk3y shows your own record.
+    #🏁┃league (top member gets 🏁 League Leader); "my league" in #❓┃ask-barkeep shows your own record.
   * 📚 Weekly lesson (Sundays from 10 AM Central) → #📚┃learn: one short beginner lesson a week (what Kalshi is, how
     to read a pick, limit orders, paper trading, meme coin risks, rug pulls, insider buys…), in order, then repeats.
   * 📸 Weekly share card (Sundays from 6 PM Central) → 🥃┃whisk3y: a picture card of the week's results plus a ready-made
@@ -52,8 +52,9 @@ STATE_FILE = 'community-state.json'
 STATE_RE = re.compile(r'state (\d+)')
 VIEW, SEND, EMBED, HISTORY, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 16, 1 << 6
 START_HERE, COMMUNITY_SECTION = 'START HERE', 'COMMUNITY'   # no emojis in names (owner, 2026-12-18)
-ASK = ('ask-whisk3y', 'ask-whisk3y', COMMUNITY_SECTION,
-       '❓ Ask Whisk3y anything about this server: what a channel does, how picks and paper trades work, what a term means. '
+OLD_NAMES = {'ask-barkeep': 'ask-whisk3y'}
+ASK = ('ask-barkeep', 'ask-barkeep', COMMUNITY_SECTION,
+       '❓ Ask Barkeep anything about this server: what a channel does, how picks and paper trades work, what a term means. '
        '👀 Type "follow NVDA", "follow Steelers" or "follow $PEPE" to get a DM when it shows up in an alert. Not financial advice.')
 SUPPORT = ('support', 'support', START_HERE,
            '🎫 Need help or want to report something? Write here: a private ticket opens with just you and the owner.')
@@ -65,7 +66,7 @@ XP_GAP = 60                                          # seconds: at most one XP p
 ASK_DAILY, ASK_PER_MEMBER, ASK_WINDOW = 40, 5, 1800  # answers a day, per member a day, seconds a question stays answerable
 WATCH_MAX, DM_MAX = 20, 30
 LEARN = ('learn', 'learn', START_HERE,
-         'One short lesson a week for beginners: reading token cards, liquidity, rug pulls, paper trading. Ask follow-ups in #ask-whisk3y.')
+         'One short lesson a week for beginners: reading token cards, liquidity, rug pulls, paper trading. Ask follow-ups in #ask-barkeep.')
 LESSONS = [
     ('How to read a token card', '**Market cap** is the coin\'s total value at the current price. **Liquidity** is the money in its trading pool. '
      '**Volume** is how much was traded in that time. Look at all three together, never at the price alone.',
@@ -95,7 +96,7 @@ LESSONS = [
      'coin makers whose coins keep doing well. Both are data we collect to make the scanners smarter over time.',
      'Following one wallet blindly is risky; patterns across many are what count.'),
     ('Our rules for every alert', 'Everything here is **research and paper-tracked, never financial advice**. We show losses, explain '
-     'every pick, and say when something is still a test (🧪).', 'Questions? Ask in #❓┃ask-whisk3y. Problems? #🎫┃support.'),
+     'every pick, and say when something is still a test (🧪).', 'Questions? Ask in #❓┃ask-barkeep. Problems? #🎫┃support.'),
 ]
 TARGET = '🎯'
 LEAGUE_WINDOW = {'kalshi-picks': 60, 'graduates': 10}          # minutes after posting that 🎯 still counts
@@ -271,6 +272,14 @@ class Community:
     def ensure(self, chans, spec, slow, intro=None, read_only=False):
         key, name, section, topic = spec
         c = next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == key), None)
+        old = None if c else next((c for c in chans if c.get('type') == 0 and norm_channel(c['name']) == OLD_NAMES.get(key)), None)
+        if old:                                          # renamed 2026-12-23: same channel, id and history
+            try:
+                self.main('PATCH', '/channels/%s' % old['id'], {'name': name, 'topic': topic})
+                self.log('renamed #%s' % key)
+            except RuntimeError as e:
+                self.log('could not rename #%s: %s' % (key, str(e)[:80]))
+            return dict(old, topic=topic)
         if c:
             return c
         cat = find_section(chans, section)
@@ -510,7 +519,7 @@ class Community:
                                  '🏁 **No players yet: be the first!** Tap 🎯 under the next graduate alert.')) + (
                      '\n\n%d more member%s waiting on their first result.' % (waiting, '' if waiting == 1 else 's') if waiting else ''),
                  'fields': [{'name': 'How to play', 'value': 'Tap 🎯 under a graduate alert (within 10 minutes) to '
-                             'follow it with $10 paper. Your result is the pick\'s real result. Type `my league` in #❓┃ask-whisk3y for yours.'}],
+                             'follow it with $10 paper. Your result is the pick\'s real result. Type `my league` in #❓┃ask-barkeep for yours.'}],
                  'footer': {'text': 'Paper only · not real money · not advice · updates every 10 minutes'}}
         body = {'embeds': [embed], 'allowed_mentions': {'parse': []}}
         mid = self.state.get('board_msg')
@@ -597,8 +606,10 @@ class Community:
     def answer(self, question):
         import whisk3y_bot as B
         ctx = self.ctx
-        system = ('You are 🥃 Whisk3y, the friendly helper of the Discord server WHISK3Y Intelligence, answering a MEMBER in the public '
-                  '#ask-whisk3y channel. The server posts automated Solana and Pump.fun research around the clock. Free: news and X posts, '
+        import barkeep
+        system = ('You are 🥃 ' + barkeep.name(self.env) + ', the friendly helper and moderator bot of the Discord server WHISK3Y Intelligence. You are an AI '
+                  'bot, not the owner and not a person: say so when asked, and never speak for the owner. You are answering a MEMBER in the public '
+                  '#ask-barkeep channel. The server posts automated Solana and Pump.fun research around the clock. Free: news and X posts, '
                   'new launches, near graduation, graduates (paper trades), trending tokens, market overview, delayed premium examples, '
                   'and results. Premium (free for every member during early access; everyone who joins before charging starts keeps it): '
                   'volume spikes, breakouts, proven caller alerts, ultimate meme, top ranked tokens, rising stars, smart money, wallet '

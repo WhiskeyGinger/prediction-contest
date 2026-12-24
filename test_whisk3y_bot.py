@@ -126,6 +126,12 @@ class Talk(unittest.TestCase):
         self.assertEqual(self.relay('💻 Dashboard: cancel job 4')[0], ['⚠️ Job #4: cancelled by you.'])
         self.assertTrue(B.W.JOB_DONE.match('⚠️ Job #4: cancelled by you.'))
 
+    def test_ban_from_the_dashboard_goes_through_the_main_bot(self):
+        api = Api(self.chans, {'w': [{'id': '100', 'author': {'id': MAIN}, 'content': '💻 Dashboard: ban 12345678901234567', 'type': 0}]})
+        ctx = Ctx(self.main, []); ctx.relays = {MAIN}
+        B.tick(api, self.ch, ME, OWNER, ctx, {'last_id': '50', 'replies': 0, 'gid': G})
+        self.assertIn(('PUT', '/guilds/g/bans/12345678901234567', {'delete_message_seconds': 3600}), self.main.calls)
+
     def test_nobody_else_can_pose_as_the_dashboard(self):
         for msg in ({'author': {'id': 'member'}}, {'author': {'id': 'otherbot', 'bot': True}}, {'webhook_id': '7'}):
             self.assertEqual(self.relay('💻 Dashboard: delete #graduates', **msg)[0], [])

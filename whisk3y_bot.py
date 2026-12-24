@@ -37,7 +37,7 @@ CT = ZoneInfo('America/Chicago')
 OWNER_GH = 'WhiskeyGinger'
 CHANNEL = 'whisk3y'
 ADMIN_SECTION = 'ADMIN'
-TOPIC = '🔒 You and the bots only. Talk to Whisk3y about the server: status, changes, restarts, jobs. Reports land here.'
+TOPIC = '🔒 You and the bots only. Talk to Barkeep about the server: status, changes, restarts, jobs. Reports land here.'
 MODEL = 'claude-sonnet-5-5'
 HISTORY = 24                                   # recent messages in this channel = Whisk3y's short memory
 VIEW, SEND, EMBED, ATTACH, HISTORY_P, REACT = 1 << 10, 1 << 11, 1 << 14, 1 << 15, 1 << 16, 1 << 6
@@ -129,7 +129,7 @@ def ensure_channel(main, me_id, owner):
 
 
 def memory_embed(text):
-    return {'title': '🧠 What Whisk3y remembers', 'color': 0xD4A017,
+    return {'title': '🧠 What Barkeep remembers', 'color': 0xD4A017,
             'description': (text or '_Nothing yet. Tell me your decisions and preferences and I\'ll keep them here._')[:4000],
             'footer': {'text': MEM_FOOTER + ' · say "forget …" to remove something'}}
 
@@ -421,7 +421,7 @@ RUN = {'health': t_health, 'runs': t_runs, 'restart': t_restart, 'server': t_ser
 
 
 def system_prompt(now, memory=''):
-    return ('You are 🥃 Whisk3y, the owner\'s assistant for running their Discord server "Odds & Ends" (scanners for Kalshi '
+    return ('You are 🥃 Barkeep (the owner and older notes may still say Whisk3y), the owner\'s assistant for running their Discord server "Odds & Ends" (scanners for Kalshi '
             'prediction markets, insider and Congress trades, sports, free games, lotteries, Solana meme coins). You talk '
             'with the owner in a private channel. They are new to prediction markets and read on a phone: answer short, '
             'plain English, most important first. Now: %s Central.\n'
@@ -495,6 +495,7 @@ def history(msgs, me, owner, relays=()):
     return out
 
 
+BAN = re.compile(r'^(ban|unban) (\d{17,20})$')      # sent by the owner's tap on the dashboard
 CANCEL = re.compile(r'^cancel job #?(\d+)\s*$', re.I)
 
 
@@ -514,6 +515,15 @@ def tick(api, ch, me, owner, ctx, state):
         stop = CANCEL.match(text)
         if stop:
             post(api, ch, '⚠️ Job #%s: cancelled by you.' % stop.group(1))
+            continue
+        ban = BAN.match(text)
+        if ban and ban.group(2) not in (me, owner):
+            path = '/guilds/%s/bans/%s' % (state.get('gid'), ban.group(2))
+            try:
+                ctx.main(*(('PUT', path, {'delete_message_seconds': 3600}) if ban.group(1) == 'ban' else ('DELETE', path)))
+                post(api, ch, '🔨 Banned <@%s>, as you asked.' % ban.group(2) if ban.group(1) == 'ban' else '♻️ Ban lifted for <@%s>.' % ban.group(2))
+            except RuntimeError as e:
+                post(api, ch, '⚠️ That did not work: %s' % str(e)[:150])
             continue
         cmd = W.parse_cmd(text)
         if cmd:                                   # an answer to the daily report: the 2-hourly check carries it out
@@ -575,14 +585,19 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
         return 1
     mine = [m for m in latest if (m.get('author') or {}).get('id') == me]
     if not latest:
-        post(api, ch, '🥃 **Whisk3y here.** This is our private channel. Ask me how everything is running, to show you a channel, '
+        post(api, ch, '🥃 **Barkeep here.** This is our private channel. Ask me how everything is running, to show you a channel, '
                       'to hide, move or fix a channel, or to restart a scanner. Bigger work (bug fixes, new features) I queue for '
                       'my 2-hourly check, which does it as a pull request. My daily report lands here at 1:34 PM: answer it with '
                       '`do 2`, `do 1,3`, `do all` or `skip 2`.')
         latest = api('GET', '/channels/%s/messages?limit=1' % ch['id']) or []
         mine = latest
     state = {'last_id': max((m['id'] for m in mine), key=int) if mine else max((m['id'] for m in latest), key=int, default='0'),
-             'replies': 0}
+             'replies': 0, 'gid': gid}
+    import barkeep
+    try:                                           # 🥃 name, Moderator role and access; never stops the bot
+        barkeep.setup(main_api, api, gid, me, main_api('GET', '/guilds/%s/channels' % gid) or [], env, log)
+    except Exception as e:
+        log('Barkeep setup skipped: %s' % type(e).__name__)
     try:
         ctx.mem_id, ctx.memory = load_memory(api, main_api, ch, me)
         ctx.save = lambda text: save_memory(api, ch, ctx.mem_id, text)
