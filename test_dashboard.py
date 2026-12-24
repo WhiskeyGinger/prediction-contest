@@ -9,18 +9,6 @@ REAL_BOARDS_CHANNEL = D.BOARDS_CHANNEL
 import health
 from test_health import FakeHttp, NOW, iso
 
-TRADES = [{'label': 'Illinois to LOSE', 'kind': 'game', 'price': .02, 'status': 'lost', 'pnl': -9.99, 'cost': 9.99,
-           'opened_at': '2026-11-27T04:41:00+00:00'},                                   # before the record starts
-          {'label': 'Bills wins by over 12.5', 'kind': 'lines', 'price': .59, 'status': 'open',
-           'opened_at': '2026-12-02T04:43:00+00:00'},
-          {'label': 'Magic wins by over 1.5', 'kind': 'lines', 'price': .57, 'status': 'won', 'pnl': 7.51, 'cost': 9.99,
-           'opened_at': '2026-12-02T04:40:00+00:00', 'clv': {'status': 'ok', 'cents': .02}},
-          {'label': 'Wolves wins by over 1.5', 'kind': 'lines', 'price': .64, 'status': 'lost', 'pnl': -9.85,
-           'cost': 9.85, 'opened_at': '2026-12-02T02:52:00+00:00', 'clv': {'status': 'ok', 'cents': -.01}},
-          {'label': 'Lakers to win', 'kind': 'game', 'price': .55, 'status': 'won', 'pnl': 8.0, 'cost': 9.9,
-           'opened_at': '2026-12-03T01:00:00+00:00'}]
-WHALES = {'whales': [{'dollars': 10281, 'team': 'Kansas City', 'price': .55, 'matchup': 'Kansas City vs Los Angeles R',
-                      'at': iso(NOW - dt.timedelta(hours=2))}, {'dollars': 1200, 'team': 'Tinybuyer', 'price': .5, 'at': iso(NOW)}]}
 MEME = {'version': 'v2', 'version_text': 'bought right after the BUY post',
         'scoreboard': {'trades': 3, 'closed': 2, 'open': 1, 'wins': 1, 'losses': 1, 'avg_return': .05, 'pnl': 1.0},
         'graduate_scoreboard': {'trades': 0},
@@ -35,8 +23,7 @@ class Dash(FakeHttp):
         self.msgs = {}
 
     def __call__(self, url, method='GET', body=None, headers=None, auth=None, timeout=20):
-        if '/contents/paper_trades.json' in url: return 200, json.dumps(TRADES).encode(), {}
-        if '/contents/reports/whales-report.json' in url: return 200, json.dumps(WHALES).encode(), {}
+        if 'Kalshi-Formula-6' in url: raise AssertionError('the boards must not read Kalshi data')
         if 'meme-radar/radar-data/summary.json' in url: return 200, json.dumps(MEME).encode(), {}
         if '/contents/track.json' in url: return 200, json.dumps(TRACK).encode(), {}
         if url.startswith(health.DISCORD_API + '/channels/'):
@@ -61,27 +48,47 @@ class Dashboard(unittest.TestCase):
         D.main(now=NOW, env={'DISCORD_BOT_TOKEN': 'b', 'STARTER_TOKEN': 't'}, http=h, state_path=self.state, health_path=self.hstate)
         return h
 
-    def test_posts_five_boards_then_edits(self):
+    def test_posts_three_boards_then_edits(self):
+        self.addCleanup(setattr, health, 'PAUSED', health.PAUSED)
+        health.PAUSED = {'Kalshi-Formula-6': 'on hold'}                 # as in production: its scans stay off the status board
         h = self.go(Dash())
-        self.assertEqual([p[0] for p in h.posts], ['POST'] * 5)
+        self.assertEqual([p[0] for p in h.posts], ['POST'] * 3)
         text = json.dumps([p[2] for p in h.posts], ensure_ascii=False)
         self.assertIn('All systems running', text)
-        self.assertIn('**Record:** 2–1 · 67% wins · 1 open', text)   # only picks since RECORD_SINCE
-        self.assertIn('**Paper P&L:** +$5.66', text)
-        self.assertIn('**Closing price:** +0.5¢ per pick on average (2 checked)', text)
-        self.assertIn('1–1 · 50% wins · 1 open', text)                  # spreads & totals row
-        self.assertIn('Game winners (paused)', text); self.assertNotIn('Weather', text)
-        self.assertNotIn('Illinois', text)                              # older pick left out
-        self.assertLess(text.index('Lakers'), text.index('Bills'))      # newest first
-        self.assertIn('❌ Wolves wins by over 1.5 @ 64¢ · −$9.85', text)
-        self.assertIn('10.3K', text); self.assertNotIn('Tinybuyer', text)
+        self.assertNotIn('kalshi', text.lower())                        # removed from the server (owner, Dec 20)
         self.assertIn('beat it 1 of 2', text)
         self.assertIn('🐸 Meme radar · paper results (v2)', text)
         self.assertIn('1–1 · 50% wins · 1 open', text); self.assertIn('Avg +5.0% per trade · +$1.00', text)
         self.assertNotIn('Graduates', text); self.assertNotIn('−$0.89', text)   # empty board and near-misses left out
         self.assertIn('Earlier version (v1): alerts 1–4 (−$15.55)', text)
         h = self.go(Dash())
+        self.assertEqual([p[0] for p in h.posts], ['PATCH'] * 3)
+
+    def old_state(self):
+        self.go(Dash())                                                 # learns the channel id and the three boards
+        st = json.loads(self.state.read_text()); st['ids'].update(kalshi='m91', whales='m92')
+        self.state.write_text(json.dumps(st))
+
+    def test_old_kalshi_boards_are_retired_once_and_never_deleted(self):
+        self.old_state()
+        h = self.go(Dash())
         self.assertEqual([p[0] for p in h.posts], ['PATCH'] * 5)
+        self.assertEqual([p[1].rsplit('/', 1)[1] for p in h.posts[:2]], ['m91', 'm92'])
+        self.assertTrue(all(p[2]['embeds'] == [D.RETIRED_NOTE] for p in h.posts[:2]))
+        self.assertNotIn('kalshi', json.dumps(h.posts[0][2]).lower())
+        self.assertEqual([p[0] for p in self.go(Dash()).posts], ['PATCH'] * 3)   # the next hour: only the live boards
+
+    def test_a_failed_retire_is_tried_again_and_a_repost_leaves_it_alone(self):
+        class Busy(Dash):
+            def __call__(self, url, method='GET', *a, **k):
+                if method == 'PATCH':
+                    self.posts.append((method, url, None)); return 500, b'', {}
+                return super().__call__(url, method, *a, **k)
+        self.old_state()
+        h = self.go(Busy())                                             # every edit fails: the live boards are reposted
+        self.assertFalse([p for p in h.posts if p[0] == 'DELETE' and p[1].endswith(('/m91', '/m92'))])
+        self.assertEqual(json.loads(self.state.read_text())['ids']['kalshi'], 'm91')
+        self.assertEqual([p[0] for p in self.go(Dash()).posts], ['PATCH'] * 5)
 
     def test_never_posts_into_the_web_dashboard_channel(self):
         self.assertEqual(REAL_BOARDS_CHANNEL, 'live-boards')
@@ -110,22 +117,9 @@ class Dashboard(unittest.TestCase):
         self.assertIn('All scanners running', json.dumps(h.posts[0][2], ensure_ascii=False))
         self.assertTrue(health.PRIVATE_CHECKS <= {c[0] for c in health.CHECKS})
 
-    def test_no_picks_yet(self):
-        emb = D.kalshi_embed(TRADES[:1], None)
-        self.assertIn('No picks yet since Dec 2', emb['description'])
-        self.assertIn('loading', D.kalshi_embed(None, None)['description'])
-
     def test_record_and_win_rate(self):
         self.assertEqual(D.record({'won': 0, 'lost': 0, 'open': 6}), '0–0 · 6 open')   # no win % before anything settles
         self.assertEqual(D.record({'won': 2, 'lost': 1}), '2–1 · 67% wins')
-
-    def test_latest_picks_fit_the_field(self):
-        many = [{'label': 'Team %d wins by over 10.5 points in a long market name' % i, 'price': .5, 'status': 'open',
-                 'kind': 'lines', 'opened_at': '2026-12-%02dT01:00:00+00:00' % (i % 28 + 2)} for i in range(40)]
-        emb = D.kalshi_embed(many, None)
-        latest = emb['fields'][-1]['value']
-        self.assertLessEqual(len(latest), 1024)
-        self.assertIn('earlier picks', latest)
 
     def test_meme_board_without_data(self):
         self.assertIn('loading', D.meme_embed(None)['description'])
