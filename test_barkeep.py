@@ -36,6 +36,7 @@ class Barkeep(unittest.TestCase):
         f, lines = Fake(), []
         K.setup(f, f, 'g', 'me', f.chans, {}, lines.append)
         self.assertEqual(f.nick, 'Barkeep')
+        self.assertTrue(f.calls[0][2]['avatar'].startswith('data:image/png;base64,iVBOR'))
         by = {r['name']: r for r in f.roles}
         self.assertEqual((by['Moderator']['permissions'], by['Moderator']['hoist']), ('0', True))
         self.assertEqual(int(by['Barkeep tools']['permissions']), (1 << 13) | (1 << 40))      # no ban, no kick, no manage roles

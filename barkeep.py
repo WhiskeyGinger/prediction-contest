@@ -2,16 +2,21 @@
 
 Run at the start of every whisk3y_bot.py session; each step changes something only when it isn't right yet:
   * nickname: the Whisk3y bot shows as Barkeep (variable AGENT_NAME for another name). The owner's own dashboard posts stay "Whisk3y";
+  * picture (assets/barkeep-avatar.png): set once, together with the nickname;
   * "Moderator" role, shown separately in the member list, given to Barkeep. It carries NO powers: Barkeep's server work goes
     through the Odds & Ends bot;
   * "Barkeep tools" role for the scanner bot (the dashboard's agent reads the chats with it): Manage Messages and Timeout only.
     Bans go through the Odds & Ends bot, so the anti-nuke guard keeps watching the scanner bot;
   * the scanner bot may read and write in the private #whisk3y and #mod-log channels.
 """
+import base64
+import os
+
 from health import norm_channel
 
 SCANNER_BOT = '1581237807731581030'            # "Whisk3y Intelligence" (whisk3y_layout.BOTS): the bot behind the dashboard
 NAME = 'Barkeep'
+AVATAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'barkeep-avatar.png')
 MOD = {'name': 'Moderator', 'permissions': '0', 'color': 0xD4A017, 'hoist': True, 'mentionable': False}
 TOOLS = {'name': 'Barkeep tools', 'permissions': str((1 << 13) | (1 << 40)), 'color': 0, 'hoist': False, 'mentionable': False}
 TALK = (1 << 10) | (1 << 11) | (1 << 14) | (1 << 16)
@@ -35,7 +40,12 @@ def setup(main, api, gid, me, chans, env, log=print):
 
     def nickname():
         if main('GET', '/guilds/%s/members/%s' % (gid, me)).get('nick') == name(env):
-            return False
+            return False                          # the nickname also marks the picture as done
+        try:
+            with open(AVATAR, 'rb') as f:
+                api('PATCH', '/users/@me', {'avatar': 'data:image/png;base64,' + base64.b64encode(f.read()).decode()})
+        except (RuntimeError, OSError) as e:
+            log('Barkeep: picture not set: %s' % type(e).__name__)
         api('PATCH', '/guilds/%s/members/@me' % gid, {'nick': name(env)})
         return True
 
