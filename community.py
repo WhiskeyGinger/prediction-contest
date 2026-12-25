@@ -96,14 +96,14 @@ LESSONS = [
      'coin makers whose coins keep doing well. Both are data we collect to make the scanners smarter over time.',
      'Following one wallet blindly is risky; patterns across many are what count.'),
     ('Our rules for every alert', 'Everything here is **research and paper-tracked, never financial advice**. We show losses, explain '
-     'every pick, and say when something is still a test (🧪).', 'Questions? Ask in #❓┃ask-barkeep. Problems? #🎫┃support.'),
+     'every pick, and say when something is still a test (🧪).', 'Questions? Ask in #ask-barkeep. Problems? #support.'),
 ]
 TARGET = '🎯'
 LEAGUE_WINDOW = {'kalshi-picks': 60, 'graduates': 10}          # minutes after posting that 🎯 still counts
 LEAGUE = ('league', 'league', COMMUNITY_SECTION,
           '🏁 Paper league: tap 🎯 under a graduate alert (within 10 minutes) to follow it with $10 '
           'paper. Leaderboard below, updated automatically. Not real money, not advice.')
-BOARD_V = 2                                          # raise when the empty board's text changes: it is then edited once
+BOARD_V = 3                                          # raise when the empty board's text changes: it is then edited once
 LEADER_ROLE = ('🏁 League Leader', 0x3BA55C)
 MY_LEAGUE = re.compile(r'^\s*(my\s+league|league|my\s+record)\s*\??\s*$', re.I)
 PICK_LINE = re.compile(r'\*\*(?:Not: )?(.+?) — (YES|NO) at (\d+)¢\*\*')
@@ -519,7 +519,7 @@ class Community:
                                  '🏁 **No players yet: be the first!** Tap 🎯 under the next graduate alert.')) + (
                      '\n\n%d more member%s waiting on their first result.' % (waiting, '' if waiting == 1 else 's') if waiting else ''),
                  'fields': [{'name': 'How to play', 'value': 'Tap 🎯 under a graduate alert (within 10 minutes) to '
-                             'follow it with $10 paper. Your result is the pick\'s real result. Type `my league` in #❓┃ask-barkeep for yours.'}],
+                             'follow it with $10 paper. Your result is the pick\'s real result. Type `my league` in #ask-barkeep for yours.'}],
                  'footer': {'text': 'Paper only · not real money · not advice · updates every 10 minutes'}}
         body = {'embeds': [embed], 'allowed_mentions': {'parse': []}}
         mid = self.state.get('board_msg')
@@ -620,7 +620,7 @@ class Community:
                   'in at most 120 words, friendly. Use the tools to look things up rather than guess. Rules: never give financial '
                   'advice or tell anyone to buy or sell (say research only, not advice); never discuss private channels, the owner\'s '
                   'personal life, other members or how the bots are built; you can\'t change anything; if something needs the owner, '
-                  'point them to #🎫┃support.')
+                  'point them to #support.')
         tools = [t for t in B.TOOLS if t['name'] in ('server', 'read_channel', 'results')]
         msgs = [{'role': 'user', 'content': question[:1500]}]
         for _ in range(4):
