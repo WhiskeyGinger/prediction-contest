@@ -3,7 +3,7 @@
 
 Sources (read-only): Kalshi-Formula-6 research-data paper_summary.json + shadow_summary.json (STARTER_TOKEN);
 meme-radar radar-data summary.json (posted signals, practice tests, strategy lab, filters, smart money, bot dry run),
-mitch-data / cult-data summary.json and replay-data replay.json (public).
+mitch-data / cult-data / breakout-data / chartfilter-data / bonddip-data summary.json and replay-data replay.json (public).
 """
 import json
 import urllib.error
@@ -75,7 +75,37 @@ def lab_lines(rep, label):
     return out
 
 
-def meme_lines(s, mitch, cult):
+def finished(d, name, status='🧪'):
+    """A {finished, wins, pnl, avg_return, open} record (Bonded Dip's results)."""
+    d = d or {}
+    n, w = d.get('finished') or 0, d.get('wins') or 0
+    return line(name, w, n - w, d.get('pnl') if n else None, d.get('avg_return') if n else None,
+                ('%d open' % d['open']) if d.get('open') else '', status)
+
+
+def other_lines(s, others):
+    """Meme tests with their own workflow and data branch (added Dec 8-23), plus the copy-bot dry run."""
+    others = others or {}
+    out = []
+    bo = others.get('breakout') or {}
+    if bo:
+        b = bo.get('scoreboard') or {}
+        out.append(board(b, '📈 Volume Breakout', '🧪', ('%d left out (bad price)' % b['bad_prices']) if b.get('bad_prices') else ''))
+    cf = others.get('chartfilter') or {}
+    if cf:
+        out.append(board(cf.get('scoreboard'), '📊 Chart Filter', '🧪'))
+    bd = (others.get('bonddip') or {}).get('results') or {}
+    if bd:
+        out.append(finished(bd.get('golden_zone'), '🪙 Bonded Dip (golden zone)'))
+        out.append(finished(bd.get('fixed_rules'), '🪙 Bonded Dip, same coins on +50%/−30%/30 min'))
+    cb = s.get('copy_bot') or {}
+    if cb.get('finished'):
+        out.append(line('🪞 Copy bot (dry run)', cb.get('wins'), cb['finished'] - (cb.get('wins') or 0), cb.get('pnl'),
+                        cb.get('avg_return'), ('%d open' % cb['open']) if cb.get('open') else '', '🧪'))
+    return out
+
+
+def meme_lines(s, mitch, cult, others=None):
     posted = [board(s.get('graduate_scoreboard'), '🎓 Graduates (posted to members)', '🟢'),
               board(s.get('scoreboard'), '🐸 Radar (your private alerts)', '🟢')]
     practice = [board(s.get('graduate_practice_v2_scoreboard'), '🎓 Overnight graduates (same rules, not posted)', '🧪'),
@@ -83,7 +113,7 @@ def meme_lines(s, mitch, cult):
                 board(s.get('creator_practice_scoreboard'), '🏅 Proven creators', '🧪'),
                 board((mitch or {}).get('scoreboard'), "🔭 Mitch's" + (' (retired %s)' % (mitch or {})['retired'] if (mitch or {}).get('retired') else ''),
                       '⚪' if (mitch or {}).get('retired') else '🧪'),
-                board((cult or {}).get('scoreboard'), '🗿 Cult coins', '🧪')]
+                board((cult or {}).get('scoreboard'), '🗿 Cult coins', '🧪')] + other_lines(s, others)
     bot = s.get('bot_dry_run') or {}
     if bot.get('finished'):
         practice.append(line('🤖 Buying bot (dry run)', bot.get('wins'), bot['finished'] - (bot.get('wins') or 0), bot.get('bot_pnl'),
@@ -136,7 +166,8 @@ def gather(get_raw, kalshi_json):
             return {}
     s = pub('radar-data', 'summary.json')
     paper, shadow = kalshi_json('paper_summary.json'), kalshi_json('shadow_summary.json')
-    return (kalshi_lines(paper, shadow), meme_lines(s, pub('mitch-data', 'summary.json'), pub('cult-data', 'summary.json')),
+    others = {k: pub(k + '-data', 'summary.json') for k in ('breakout', 'chartfilter', 'bonddip')}
+    return (kalshi_lines(paper, shadow), meme_lines(s, pub('mitch-data', 'summary.json'), pub('cult-data', 'summary.json'), others),
             lab_lines(s.get('strategy_lab'), 'live'), lab_lines(pub('replay-data', 'replay.json'), 'replay'))
 
 

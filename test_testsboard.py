@@ -50,3 +50,24 @@ class MitchRetired(unittest.TestCase):
         _, practice, _ = TB.meme_lines({}, {'scoreboard': {'wins': 0, 'closed': 21, 'pnl': -147.04, 'avg_return': -0.70}, 'retired': '2026-12-13'}, {})
         row = next(l for l in practice if 'Mitch' in l)
         self.assertTrue(row.startswith('⚪')); self.assertIn('retired 2026-12-13', row)
+
+
+class OwnWorkflowTests(unittest.TestCase):
+    def test_breakout_chartfilter_bonddip_and_copy_bot_are_listed(self):   # tests added Dec 8-23 with their own data branches
+        others = {'breakout': {'scoreboard': {'closed': 213, 'wins': 89, 'pnl': -194.37, 'avg_return': -0.0913, 'open': 1,
+                                              'bad_prices': 40}},
+                  'chartfilter': {'scoreboard': {'closed': 0, 'wins': 0}},
+                  'bonddip': {'results': {'golden_zone': {'finished': 1, 'wins': 1, 'pnl': 3.01, 'avg_return': 0.30},
+                                          'fixed_rules': {'finished': 1, 'wins': 1, 'pnl': 1.7, 'avg_return': 0.17}}}}
+        s = {'copy_bot': {'finished': 111, 'wins': 36, 'pnl': -49.59, 'avg_return': -0.0447, 'open': 0}}
+        _, practice, _ = TB.meme_lines(s, {}, {}, others)
+        text = '\n'.join(practice)
+        self.assertIn('**📈 Volume Breakout** · 89–124 · **42% won**', text)
+        self.assertIn('40 left out (bad price)', text)
+        self.assertIn('📊 Chart Filter · no finished trades yet', text)
+        self.assertIn('**🪙 Bonded Dip (golden zone)** · 1–0 · **100% won**', text)
+        self.assertIn('**🪞 Copy bot (dry run)** · 36–75 · **32% won**', text)
+
+    def test_missing_branches_add_nothing(self):
+        _, practice, _ = TB.meme_lines({}, {}, {}, {})
+        self.assertFalse(any('Breakout' in l or 'Bonded' in l or 'Copy bot' in l for l in practice))
