@@ -407,5 +407,16 @@ class Protect(unittest.TestCase):
         self.assertEqual(P.bot_only(chans, G), ['a'])
 
 
+class ChannelNames(unittest.TestCase):
+    def test_member_text_uses_todays_plain_channel_names(self):
+        # channels lost their emojis on Dec 18 and #ask-whisk3y became #ask-barkeep: text members read must match
+        import inspect
+        src = inspect.getsource(C.Community.league_board) + json.dumps(C.LESSONS, ensure_ascii=False)
+        self.assertNotIn('┃', src)
+        self.assertNotIn('ask-whisk3y', src)
+        self.assertIn('#ask-barkeep', src)
+        self.assertGreaterEqual(C.BOARD_V, 3)          # the empty league board is edited once with the new text
+
+
 if __name__ == '__main__':
     unittest.main()
