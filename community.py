@@ -234,7 +234,7 @@ def league_table(league, names, kalshi_trades, meme_rows):
 def blank():
     return {'audit_last': None, 'members': None, 'xp': {}, 'chan_last': {}, 'poll_week': None, 'poll_msg': None,
             'invites': None, 'recruits': {}, 'card_week': None, 'watch': {}, 'alert_last': {}, 'dms': {},
-            'league': {}, 'names': {}, 'board_msg': None, 'leader': None, 'lesson_week': None, 'lesson_no': 0}
+            'league': {}, 'names': {}, 'board_msg': None, 'leader': None, 'lesson_week': None, 'lesson_no': 0, 'posts': [], 'posts_no': 0}
 
 
 class Community:

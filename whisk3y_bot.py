@@ -27,6 +27,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 import ping
+import scheduled as S
 import whisk3y as W
 from assistant import WEB_SEARCH, ask_claude, chunks
 from contest import Discord
@@ -103,6 +104,7 @@ class Ctx:
         self.gh, self.fetch, self.ask = gh_call, fetch, ask
         self.gid = None
         self.memory, self.mem_id = '', None           # long-term memory: owner's decisions and preferences
+        self.community = None                         # set by main(): holds the scheduled posts
         self.me, self.owner_msg = None, None           # set by tick(): Barkeep's id and the owner message being answered
         self.save = None                              # set by main(): saves the memory message
 
@@ -376,7 +378,7 @@ def t_change(ctx, args):
     return 'Unknown kind.'
 
 
-DRAFT_RE = re.compile(r'^📣 Draft for <#(\d+)>:\n([\s\S]*)\n-# Say "post it" to publish')
+DRAFT_RE = re.compile(r'^📣 Draft for <#(\d+)>(?: \([^()]*· ((?:daily|weekly|monthly) \S+ \d\d:\d\d)\))?:\n([\s\S]*)\n-# Say "post it" to publish')
 NO_POST = NEVER | {'mod-log', 'whisk3y'}
 
 
@@ -391,8 +393,39 @@ def t_draft(ctx, args, api=None, ch=None):
         return 'Barkeep never posts in #%s.' % c['name']
     if not text or len(text) > 1700:
         return 'The post needs text, at most 1,700 characters.'
-    post(api, ch, '📣 Draft for <#%s>:\n%s\n-# Say "post it" to publish, or tell me what to change.' % (c['id'], text))
+    when = ''
+    if args.get('every'):
+        plan = S.parse(args['every'], args.get('day'), args.get('time'))
+        if not plan:
+            return 'Unclear schedule. every = daily, weekly (day = Monday to Sunday) or monthly (day = 1 to 28), time = HH:MM, 24-hour, Central.'
+        when = ' (%s · %s)' % (S.label(plan), plan)
+    post(api, ch, '📣 Draft for <#%s>%s:\n%s\n-# Say "post it" to publish, or tell me what to change.' % (c['id'], when, text))
     return 'The draft is already shown in the chat; don\'t repeat it. Wait for the owner\'s answer.'
+
+
+def put_post(ctx, api, cid, text):
+    body = {'content': text, 'allowed_mentions': {'parse': []}}
+    try:
+        return api('POST', '/channels/%s/messages' % cid, body)
+    except RuntimeError as e:
+        if '403' not in str(e):
+            raise
+        # a channel where only bots write: the Odds & Ends bot lets Barkeep in there, nobody else
+        ctx.main('PUT', '/channels/%s/permissions/%s' % (cid, ctx.me), {'type': 1, 'allow': str(TALK), 'deny': '0'})
+        return api('POST', '/channels/%s/messages' % cid, body)
+
+
+def t_scheduled(ctx, args, api=None, ch=None):
+    """List the scheduled posts, or end one."""
+    posts = (ctx.community.state.get('posts') or []) if ctx.community else []
+    if args.get('stop'):
+        gone = [p for p in posts if p['id'] == int(args['stop'])]
+        if not gone:
+            return 'No scheduled post with that number.'
+        posts.remove(gone[0])
+        ctx.community.save_state()
+        return 'Ended #%d.' % gone[0]['id']
+    return '\n'.join('#%d in <#%s>, %s: %s' % (p['id'], p['ch'], S.label(p['when']), p['text'][:150]) for p in posts) or 'No scheduled posts.'
 
 
 def t_publish(ctx, args, api=None, ch=None):
@@ -401,22 +434,24 @@ def t_publish(ctx, args, api=None, ch=None):
     msgs = sorted(api('GET', '/channels/%s/messages?limit=50' % ch['id']) or [], key=lambda m: int(m['id']), reverse=True)
     for m in msgs:
         text = W.untag(m.get('content'))
-        if (m.get('author') or {}).get('id') != ctx.me or not text.startswith(('📣 Draft for', '✅ Posted in')):
+        if (m.get('author') or {}).get('id') != ctx.me or not text.startswith(('📣 Draft for', '✅ Posted in', '✅ Scheduled')):
             continue
         d = DRAFT_RE.match(text)
         if not d:
             break                                     # the newest draft is already published
         if int(m['id']) >= seen:
             return 'The owner has not seen this draft yet. Wait for the answer.'
-        cid, body = d.group(1), {'content': d.group(2), 'allowed_mentions': {'parse': []}}
-        try:
-            out = api('POST', '/channels/%s/messages' % cid, body)
-        except RuntimeError as e:
-            if '403' not in str(e):
-                raise
-            # a channel where only bots write: the Odds & Ends bot lets Barkeep in there, nobody else
-            ctx.main('PUT', '/channels/%s/permissions/%s' % (cid, ctx.me), {'type': 1, 'allow': str(TALK), 'deny': '0'})
-            out = api('POST', '/channels/%s/messages' % cid, body)
+        cid, plan, text = d.groups()
+        if plan:
+            if not ctx.community or not ctx.community.state_mid:
+                return 'Scheduled posts are not available right now (the state file in #mod-log could not be opened).'
+            n = S.add(ctx.community.state, cid, text, plan, dt.datetime.now(CT))
+            if not n:
+                return 'There are already %d scheduled posts. Remove one first.' % S.MAX
+            ctx.community.save_state()
+            post(api, ch, '✅ Scheduled #%d in <#%s>, %s. Say "stop scheduled post %d" to end it.' % (n, cid, S.label(plan), n))
+            return 'Scheduled and confirmed in the chat; don\'t repeat it.'
+        out = put_post(ctx, api, cid, text)
         post(api, ch, '✅ Posted in <#%s>. Say "take it down" to delete it. (post %s)' % (cid, out['id']))
         return 'Published and confirmed in the chat; don\'t repeat it.'
     return 'There is no open draft. Write one with draft_post first.'
@@ -438,7 +473,7 @@ def t_unpost(ctx, args, api=None, ch=None):
     return 'No recent post of mine to take down.'
 
 
-IN_CHAT = {'draft_post': t_draft, 'publish_post': t_publish, 'delete_post': t_unpost}
+IN_CHAT = {'draft_post': t_draft, 'publish_post': t_publish, 'delete_post': t_unpost, 'scheduled_posts': t_scheduled}
 
 
 def t_job(ctx, args, api=None, ch=None):
@@ -484,10 +519,16 @@ TOOLS = [
 ]
 TOOLS += [
     {'name': 'draft_post', 'description': 'Write a post for a server channel and show it to the owner as a draft. Use it whenever the owner '
-                                          'wants something posted or announced. Nothing is published yet.',
-     'input_schema': {'type': 'object', 'properties': {'channel': {'type': 'string'}, 'text': {'type': 'string'}}, 'required': ['channel', 'text']}},
+                                          'wants something posted or announced. For a repeating post add every, day and time (Central). The same text is '
+                                          'posted each time. Nothing is published yet.',
+     'input_schema': {'type': 'object', 'properties': {'channel': {'type': 'string'}, 'text': {'type': 'string'},
+                                                       'every': {'type': 'string', 'enum': ['daily', 'weekly', 'monthly']},
+                                                       'day': {'type': 'string', 'description': 'weekly: Monday to Sunday; monthly: 1 to 28'},
+                                                       'time': {'type': 'string', 'description': 'HH:MM, 24-hour, Central time'}}, 'required': ['channel', 'text']}},
     {'name': 'publish_post', 'description': 'Publish the newest draft exactly as shown. Only when the owner clearly says yes to it in the latest message.',
      'input_schema': {'type': 'object', 'properties': {}}},
+    {'name': 'scheduled_posts', 'description': 'List the repeating posts. stop = number of the one to end when the owner asks for that.',
+     'input_schema': {'type': 'object', 'properties': {'stop': {'type': 'integer'}}}},
     {'name': 'delete_post', 'description': 'Take down your own latest published post when the owner asks.',
      'input_schema': {'type': 'object', 'properties': {}}},
 ]
@@ -691,6 +732,7 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
         from assistant import Discord as FileDiscord
         community = C.Community(FileDiscord(env['DISCORD_BOT_TOKEN']), api, owner, me, gid, ctx, log, env=env)
         community.setup(main_api('GET', '/guilds/%s/channels' % gid) or [], ch)
+        ctx.me, ctx.community = me, community
     except RuntimeError as e:
         log('Community kit off this run: %s' % str(e)[:150])
         community = None
@@ -705,6 +747,11 @@ def main(env=os.environ, api=None, main_api=None, sleep=time.sleep, ctx=None):
             log('Check failed:', str(e)[:120])
         except Exception as e:
             log('Check failed: %s' % type(e).__name__)
+        if ctx.community and ctx.community.state_mid:
+            try:                                       # 📅 posts the owner approved with a schedule
+                S.tick(ctx.community.state, dt.datetime.now(CT), lambda cid, text: put_post(ctx, api, cid, text), ctx.community.save_state, log)
+            except Exception as e:
+                log('Scheduled posts failed: %s' % type(e).__name__)
         if community:
             for job in (community.fast, community.slow):
                 try:
