@@ -380,9 +380,16 @@ def run(env=os.environ, now=None, fetch=get_json, api=None, state_path=STATE, lo
 
     ch = None
     if out:
-        ch = find_channel(api, (env.get('NFL_PICKEM_CHANNEL') or 'my-teams').strip().lower(), log)
+        # Remember the channel id: listing the servers is Discord's most rate-limited call, and at :37 it kept answering 429
+        # even after retries (2026-12-22). A remembered id that Discord refuses is forgotten and looked up again next run.
+        name = (env.get('NFL_PICKEM_CHANNEL') or 'my-teams').strip().lower()
+        known = st.get('channel') or {}
+        ch = known.get('id') if known.get('name') == name else None
         if not ch:
-            log('No #%s channel the bot can see: nothing posted' % (env.get('NFL_PICKEM_CHANNEL') or 'my-teams')); return 1
+            ch = find_channel(api, name, log)
+            if not ch:
+                log('No #%s channel the bot can see: nothing posted' % name); return 1
+            st['channel'] = {'name': name, 'id': ch}
     for kind, e, p in out:
         if kind == 'sheet':
             fp = json.dumps({'f': e['fields'], 'd': e['description']}, sort_keys=True)
@@ -400,6 +407,8 @@ def run(env=os.environ, now=None, fetch=get_json, api=None, state_path=STATE, lo
         else:
             stc, _ = api('POST', '/channels/%s/messages' % ch, message(e, p))
             log('%s: Discord %s' % (e['title'], stc))
+        if stc in (403, 404):
+            st.pop('channel', None)                   # channel gone or bot shut out: find it again next run
     Path(state_path).parent.mkdir(parents=True, exist_ok=True)
     Path(state_path).write_text(json.dumps(st))
     return 0

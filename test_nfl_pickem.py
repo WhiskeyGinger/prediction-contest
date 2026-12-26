@@ -148,6 +148,38 @@ class BusyDiscord(unittest.TestCase):
         bot = P.Bot('t', opener=opener, sleep=lambda s: None)
         self.assertEqual(bot('GET', '/x'), (404, None)); self.assertEqual(len(seen), 1)
 
+    def test_channel_id_is_remembered_so_busy_server_list_does_not_go_red(self):
+        d = tempfile.mkdtemp(); state = Path(d) / 's.json'
+        now = dt.datetime(2026, 12, 22, 17, 0, tzinfo=UTC)
+        api = FakeApi(); fetch = lambda url: WEEK
+        self.assertEqual(P.run({'MODE': 'run'}, now=now, fetch=fetch, api=api, state_path=state, log=lambda m: None), 0)
+        flipped = board([ev('1', '2026-12-24T01:15Z', 'Buffalo Bills', 'Chicago Bears', ml=('+150', '-170'), ou=56.5)] + WEEK['events'][1:])
+
+        class Busy(FakeApi):
+            def __call__(self, method, path, body=None):
+                if path.startswith('/users') or path.startswith('/guilds'):
+                    self.calls.append((method, path, body)); return 429, None
+                return FakeApi.__call__(self, method, path, body)
+        busy = Busy()
+        self.assertEqual(P.run({'MODE': 'run'}, now=now + dt.timedelta(hours=2), fetch=lambda u: flipped, api=busy, state_path=state, log=lambda m: None), 0)
+        self.assertFalse([c for c in busy.calls if c[1].startswith('/users')])
+        self.assertTrue([c for c in busy.calls if c[1] == '/channels/77/messages'])
+
+    def test_refused_channel_is_forgotten(self):
+        d = tempfile.mkdtemp(); state = Path(d) / 's.json'
+        state.write_text(json.dumps({'channel': {'name': 'my-teams', 'id': '99'}}))
+
+        class Gone(FakeApi):
+            def __call__(self, method, path, body=None):
+                if path.startswith('/channels/99'):
+                    self.calls.append((method, path, body)); return 404, None
+                return FakeApi.__call__(self, method, path, body)
+        P.run({'MODE': 'run'}, now=dt.datetime(2026, 12, 22, 17, 0, tzinfo=UTC), fetch=lambda u: WEEK, api=Gone(), state_path=state, log=lambda m: None)
+        self.assertNotIn('channel', json.loads(state.read_text()))
+        api = FakeApi()
+        P.run({'MODE': 'run'}, now=dt.datetime(2026, 12, 22, 18, 0, tzinfo=UTC), fetch=lambda u: WEEK, api=api, state_path=state, log=lambda m: None)
+        self.assertEqual(json.loads(state.read_text())['channel'], {'name': 'my-teams', 'id': '77'})
+
     def test_find_channel_logs_when_discord_is_down(self):
         logs = []
         self.assertIsNone(P.find_channel(lambda m, p, b=None: (429, None), 'my-teams', logs.append))
