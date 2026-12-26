@@ -380,3 +380,36 @@ class CleanOld(unittest.TestCase):
         api, calls = self.fake({})
         self.assertEqual(S.main(dict(self.env('apply'), CHANNELS='welcome, general'), api), 1)
         self.assertFalse([c for c in calls if c[0] == 'DELETE'])
+
+
+class DeleteSpam(unittest.TestCase):
+    MSGS = [{'id': 'ad', 'author': {'id': 'x'}, 'timestamp': '2026-11-28T07:13:00Z', 'content': 'Hey,\n@everyone\nWelcome to Infinite Options'},
+            {'id': 'hi', 'author': {'id': 'y'}, 'timestamp': '2026-12-23T02:36:00Z', 'content': 'Hey everyone'},
+            {'id': 'own', 'author': {'id': 'own'}, 'timestamp': '2026-12-01T00:00:00Z', 'content': '@everyone big news'},
+            {'id': 'bot', 'author': {'id': 'b2', 'bot': True}, 'timestamp': '2026-12-01T00:00:00Z', 'content': '@here poll'},
+            {'id': 'hook', 'author': {'id': 'h'}, 'webhook_id': 'w', 'timestamp': '2026-12-01T00:00:00Z', 'content': '@everyone'}]
+
+    def fake(self):
+        calls = []
+        chans = [{'id': 'P', 'type': 0, 'name': 'pick-talk'}, {'id': 'O', 'type': 0, 'name': 'off-topic'}]
+        def api(method, path, body=None):
+            calls.append((method, path, body))
+            if path == '/users/@me/guilds': return [{'id': 'G'}]
+            if path == '/guilds/G/channels': return chans
+            if path == '/guilds/G': return {'owner_id': 'own'}
+            if path == '/users/@me': return {'id': 'bot'}
+            if path.startswith('/channels/'): return self.MSGS
+            return {}
+        return api, calls
+
+    def test_only_member_everyone_pings(self):
+        self.assertEqual([m['id'] for m in S.spam_posts(self.MSGS, 'bot', 'own')], ['ad'])
+
+    def test_plan_deletes_nothing_and_apply_deletes_ads(self):
+        api, calls = self.fake()
+        env = {'DISCORD_BOT_TOKEN': 't', 'MODE': 'plan', 'ACTION': 'delete-spam', 'CHANNELS': 'pick-talk, off-topic, nope'}
+        self.assertEqual(S.main(env, api), 0)
+        self.assertFalse([c for c in calls if c[0] == 'DELETE'])
+        api, calls = self.fake()
+        self.assertEqual(S.main(dict(env, MODE='apply'), api), 0)
+        self.assertEqual(sorted(c[1] for c in calls if c[0] == 'DELETE'), ['/channels/O/messages/ad', '/channels/P/messages/ad'])
