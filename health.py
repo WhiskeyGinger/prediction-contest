@@ -20,6 +20,7 @@ Variables (optional): STATUS_PING_USER_ID (your Discord user id), STATUS_MINUTES
 STATUS_AUTO_RESTART (default on). State lives in .state/health.json (Actions cache).
 """
 import datetime as dt
+import http.client
 import json
 import math
 import os
@@ -210,9 +211,13 @@ class Http:
             with self.opener(req, timeout=timeout) as r:
                 data, hdrs, status = r.read(), dict(r.headers), r.status
         except urllib.error.HTTPError as e:
-            data, hdrs, status = e.read() if hasattr(e, 'read') else b'', dict(e.headers or {}), e.code
-        except (urllib.error.URLError, OSError, ValueError):
-            return None, b'', {}
+            try:
+                data = e.read() if hasattr(e, 'read') else b''
+            except (http.client.HTTPException, OSError, ValueError):
+                data = b''
+            hdrs, status = dict(e.headers or {}), e.code
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
+            return None, b'', {}   # HTTPException: a reply cut off mid-body (IncompleteRead) is "no answer" too
         exp = {k.lower(): v for k, v in hdrs.items()}.get('github-authentication-token-expiration')
         if exp and url.startswith(GH):
             self.token_expiry = exp
