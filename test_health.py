@@ -115,6 +115,13 @@ class FakeHttp:
 
 
 class Judge(unittest.TestCase):
+    def test_private_paper_tests_watched_but_hidden(self):
+        for name, wf in (('📉 Bonded Dip test', 'bonddip.yml'), ('📊 Chart Filter test', 'chartfilter.yml')):
+            c = check(name)
+            self.assertEqual((c[1], c[2], c[7]), ('meme-radar', wf, True))
+            self.assertTrue(c[6])                       # long runner: a run in progress counts as healthy
+            self.assertIn(name, health.PRIVATE_CHECKS)  # never on the members' dashboard
+
     def test_fresh_run_ok(self):
         self.assertEqual(health.judge(check('📈 Kalshi main scan'), [run(1)], NOW)[0], 'ok')
 
