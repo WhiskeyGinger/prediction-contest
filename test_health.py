@@ -573,3 +573,18 @@ class Paused(unittest.TestCase):
         self.assertEqual(health.minutes_paused(('ok', 'fine')), ('ok', 'fine'))
         health.PAUSED.clear()
         self.assertEqual(health.minutes_paused(bad), bad)   # not paused: still red
+
+
+class HttpNeverRaises(unittest.TestCase):
+    def test_cut_off_reply_is_no_answer(self):
+        import http.client
+
+        class Cut:
+            status, headers = 200, {}
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): raise http.client.IncompleteRead(b'{"wor', 100)
+
+        h = health.Http(token='t', opener=lambda req, timeout=20: Cut())
+        self.assertEqual(h('https://api.github.com/x'), (None, b'', {}))
+        self.assertEqual(h.gh('/x'), (None, {}))
