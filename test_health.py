@@ -122,6 +122,12 @@ class Judge(unittest.TestCase):
             self.assertTrue(c[6])                       # long runner: a run in progress counts as healthy
             self.assertIn(name, health.PRIVATE_CHECKS)  # never on the members' dashboard
 
+    def test_replay_and_burner_tracer_watched_but_hidden(self):
+        for name, wf in (('🧪 Strategy lab replay', 'replay.yml'), ('🕵️ Burner tracer', 'burners.yml')):
+            c = check(name)
+            self.assertEqual((c[1], c[2]), ('meme-radar', wf))
+            self.assertIn(name, health.PRIVATE_CHECKS)
+
     def test_fresh_run_ok(self):
         self.assertEqual(health.judge(check('📈 Kalshi main scan'), [run(1)], NOW)[0], 'ok')
 
