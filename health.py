@@ -62,6 +62,12 @@ CHECKS = [
     ('🕵️ Rug intel', 'meme-radar', 'wallets.yml', ALL, (0, 24), 2.5, False, True),
     ("🔭 Mitch's trench test", 'meme-radar', 'mitch.yml', ALL, (0, 24), 2.5, True, True),
     ('🗿 Cult coins', 'meme-radar', 'cult.yml', ALL, (0, 24), 26, False, True),
+    # Private paper tests (added 2026-12-28): start with each hourly radar run and stay on ~1 h.
+    ('📉 Bonded Dip test', 'meme-radar', 'bonddip.yml', ALL, (0, 24), 2.5, True, True),
+    ('📊 Chart Filter test', 'meme-radar', 'chartfilter.yml', ALL, (0, 24), 2.5, True, True),
+    # Added 2026-12-29: the lab replay (daily, 3:37 AM Central) and the Burner tracer (starts with each radar run).
+    ('🧪 Strategy lab replay', 'meme-radar', 'replay.yml', ALL, (0, 24), 26, False, True),
+    ('🕵️ Burner tracer', 'meme-radar', 'burners.yml', ALL, (0, 24), 2.5, False, True),
     # Owner's private assistant (added 2026-12-06): started in every slot, each run stays on ~13.5 min.
     ('🤖 Personal assistant', 'prediction-contest', 'assistant.yml', ALL, (0, 24), 0.75, True, True),
     # 🥃 Whisk3y bot (added 2026-12-07, private): started in every slot, each run stays on ~13.5 min.
@@ -109,7 +115,8 @@ SERVICES = [
 ]
 # Private test scanners: on the owner's 🩺 board, but never counted on the members' 📊 Live dashboard.
 PRIVATE_CHECKS = {"🏈 NFL pick'em", '🧠 Smart money', '🕵️ Rug intel', "🔭 Mitch's trench test", '🗿 Cult coins', '🤖 Personal assistant',
-                  '🏈 Fantasy football', '🥃 Whisk3y bot', '📒 Track record'}
+                  '🏈 Fantasy football', '🥃 Whisk3y bot', '📒 Track record',
+                  '📉 Bonded Dip test', '📊 Chart Filter test', '🧪 Strategy lab replay', '🕵️ Burner tracer'}
 STATUS_PAGES = [('GitHub', 'https://www.githubstatus.com/api/v2/status.json'),
                 ('Discord', 'https://discordstatus.com/api/v2/status.json')]
 
