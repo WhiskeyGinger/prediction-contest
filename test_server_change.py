@@ -350,6 +350,18 @@ class AppOnly(unittest.TestCase):
         self.assertEqual(self.go(0, mode='plan'), (0, []))
 
 
+class AppShape(unittest.TestCase):
+    def test_tells_the_build_but_no_text(self):
+        i = '2000000000000000001'
+        m = {'author': {'bot': True, 'id': 'H', 'username': 'SecretName'}, 'webhook_id': 'H', 'application_id': 'APP', 'content': 'SecretText',
+             'embeds': [{'url': 'https://x.com/SecretName/status/' + i, 'title': 'SecretText'}],
+             'components': [{'components': [{'url': 'https://x.com/SecretName/status/' + i}, {'url': 'https://secret.test/a'}]}]}
+        s = S.message_shape(m, 'APP')
+        self.assertEqual((s['webhook'], s['app owns it'], s['author is the app'], s['different posts']), (True, True, False, 1))
+        self.assertNotIn('Secret', str(s))
+        self.assertNotIn(i, str(s))
+
+
 class HideFromJoinMenu(unittest.TestCase):
     def test_removes_channel_from_defaults_and_options(self):
         board = {'enabled': True, 'mode': 0, 'default_channel_ids': ['1', '2', '3'],

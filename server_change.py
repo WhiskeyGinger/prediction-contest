@@ -29,6 +29,8 @@ ACTION=bot-access  CHANNELS="live intelligence"  let the bot itself post in thos
                  ones the bot already has server-wide. For channels where members are read-only, so the bot was blocked too.
 ACTION=app-only  CHANNELS="x-provider-phanes"  ROLE="bot ID"  an outside bot works in that one hidden channel (view, send, embed,
                  attach, history, manage webhooks there only) and cannot see any other. Add the bot without permissions first.
+ACTION=app-shape  CHANNELS="x-provider-phanes"  ROLE="bot ID"  read only: how the last 10 posts are built (webhook, owner, embeds,
+                 kinds of links). Never prints text, names or full links.
 ACTION=move  CHANNELS="a, b"  NEW_NAME="SECTION"  move channels into a section; each keeps its own permissions.
 ACTION=create  CHANNELS="premium-chat"  NEW_NAME="PREMIUM INTELLIGENCE"  TEXT="topic"   make one new text channel in a section,
                  with the same permissions as that section (copied), then let the bot post there. Stops if the name is taken.
@@ -780,6 +782,45 @@ def app_only(api, gid, chans, names, app, mode):
     return 1 if failed else 0
 
 
+def message_shape(m, app):
+    """How one message is built, without any of its text or full links (the logs are public). Pure."""
+    where = {'content': [m.get('content')], 'embeds': [], 'components': []}
+    for e in m.get('embeds') or []:
+        where['embeds'] += [e.get('url'), e.get('title'), e.get('description'), (e.get('author') or {}).get('url')] + [x.get('value') for x in e.get('fields') or []]
+
+    def walk(items):
+        for c in items or []:
+            where['components'] += [c.get('content'), c.get('url')]
+            walk(c.get('components'))
+            walk([c['accessory']] if c.get('accessory') else [])
+    walk(m.get('components'))
+    posts, links = set(), []
+    for k, parts in where.items():
+        for raw in parts:
+            for host, path in re.findall(r'https://([^/\s<>()\[\]]+)(/[^\s<>()\[\]]*)?', str(raw or '')):
+                hit = re.match(r'/[A-Za-z0-9_]{1,15}/status/(\d{17,20})', path or '')
+                if hit:
+                    posts.add(hit.group(1))
+                links.append('%s: %s%s' % (k, host, '/<name>/status/<id>' if hit else ' (other)'))
+    a = m.get('author') or {}
+    return {'bot': bool(a.get('bot')), 'author is the app': a.get('id') == app, 'webhook': bool(m.get('webhook_id')),
+            'app owns it': m.get('application_id') == app, 'edited': bool(m.get('edited_timestamp')), 'type': m.get('type'),
+            'embeds': len(m.get('embeds') or []), 'embed parts': sorted({k for e in m.get('embeds') or [] for k in e}),
+            'components': len(m.get('components') or []), 'different posts': len(posts), 'links': sorted(set(links))}
+
+
+def app_shape(api, chans, names, app):
+    found = [c for c in chans if c.get('type') == TEXT and len(names) == 1 and norm_channel(c['name']) == norm_channel(names[0])]
+    if len(found) != 1:
+        print('Stopped: name exactly one channel.')
+        return 1
+    msgs = api('GET', '/channels/%s/messages?limit=10' % found[0]['id'])
+    print('%d messages in #%s' % (len(msgs), found[0]['name']))
+    for m in msgs:
+        print('  %s %s' % (m['timestamp'][:19], message_shape(m, app)))
+    return 0
+
+
 def main(env=os.environ, api=None):
     token = env.get('DISCORD_BOT_TOKEN', '')
     mode = (env.get('MODE') or 'plan').lower()
@@ -838,6 +879,8 @@ def main(env=os.environ, api=None):
         return 0
     if action == 'create':                             # ➕ one new text channel in a section, same permissions as the section
         return create(api, gid, chans, names, env.get('NEW_NAME', '').strip(), env.get('TEXT', ''), mode)
+    if action == 'app-shape':                          # 🔎 read only: how an outside bot's posts are built, never what they say
+        return app_shape(api, chans, names, (env.get('ROLE') or '').strip())
     if action == 'app-only':                           # 🔒 an outside bot: one hidden channel, nothing else
         return app_only(api, gid, chans, names, (env.get('ROLE') or '').strip(), mode)
     if action == 'bot-access':                         # the bot's own posting access
