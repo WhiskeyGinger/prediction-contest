@@ -306,6 +306,62 @@ class CreateChannel(unittest.TestCase):
         self.assertEqual(writes, [])
 
 
+class AppOnly(unittest.TestCase):
+    APP = '1338396395136221184'
+    V = 1 << 10
+
+    def chans(self, **home):
+        hide = [{'id': 'G', 'type': 0, 'allow': '0', 'deny': str(self.V)}]
+        return [{'id': '1', 'name': 'START', 'type': 4}, {'id': '2', 'name': 'general', 'type': 0, 'permission_overwrites': []},
+                {'id': '3', 'name': 'premium', 'type': 0, 'permission_overwrites': hide},
+                dict({'id': '9', 'name': 'x-provider-phanes', 'type': 0, 'permission_overwrites': hide}, **home)]
+
+    def test_one_channel_and_nothing_else(self):
+        p = S.app_only_plan(self.chans(), 'G', ['x-provider-phanes'], self.APP)
+        self.assertEqual([(c['id'], a, d) for c, a, d, _ in p], [('9', S.APP_WANT, 0), ('1', 0, self.V), ('2', 0, self.V)])
+        self.assertFalse(S.APP_WANT & ((1 << 3) | (1 << 4) | (1 << 5) | (1 << 13) | (1 << 28)))
+
+    def test_refuses_an_open_channel_or_a_bad_id(self):
+        for ch, app in ((self.chans(permission_overwrites=[]), self.APP), (self.chans(), 'Phanes')):
+            with self.assertRaises(ValueError):
+                S.app_only_plan(ch, 'G', ['x-provider-phanes'], app)
+
+    def go(self, roles, member=True, mode='apply'):
+        calls = []
+
+        def api(m, p, body=None):
+            if m == 'PUT':
+                return calls.append((p, body))
+            if '/members/' in p:
+                if not member:
+                    raise RuntimeError('404')
+                return {'user': {'bot': True, 'username': 'Phanes'}, 'roles': ['R']}
+            return [{'id': 'R', 'permissions': str(roles)}]
+        return S.app_only(api, 'G', self.chans(), ['x-provider-phanes'], self.APP, mode), calls
+
+    def test_locks_first_its_channel_last(self):
+        code, calls = self.go(0)
+        self.assertEqual(code, 0)
+        self.assertEqual([p.split('/')[2] for p, _ in calls], ['1', '2', '9'])
+
+    def test_stops_on_admin_or_when_missing_and_plan_writes_nothing(self):
+        self.assertEqual(self.go(8), (1, []))
+        self.assertEqual(self.go(0, member=False), (1, []))
+        self.assertEqual(self.go(0, mode='plan'), (0, []))
+
+
+class AppShape(unittest.TestCase):
+    def test_tells_the_build_but_no_text(self):
+        i = '2000000000000000001'
+        m = {'author': {'bot': True, 'id': 'H', 'username': 'SecretName'}, 'webhook_id': 'H', 'application_id': 'APP', 'content': 'SecretText',
+             'embeds': [{'url': 'https://x.com/SecretName/status/' + i, 'title': 'SecretText'}],
+             'components': [{'components': [{'url': 'https://x.com/SecretName/status/' + i}, {'url': 'https://secret.test/a'}]}]}
+        s = S.message_shape(m, 'APP')
+        self.assertEqual((s['webhook'], s['app owns it'], s['author is the app'], s['different posts']), (True, True, False, 1))
+        self.assertNotIn('Secret', str(s))
+        self.assertNotIn(i, str(s))
+
+
 class HideFromJoinMenu(unittest.TestCase):
     def test_removes_channel_from_defaults_and_options(self):
         board = {'enabled': True, 'mode': 0, 'default_channel_ids': ['1', '2', '3'],
