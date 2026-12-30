@@ -27,6 +27,8 @@ ACTION=description  TEXT="..."   set the server description (Discovery / invite 
 ACTION=bot-access  CHANNELS="live intelligence"  let the bot itself post in those channels or sections (a section covers
                  its channels): View, Send, Embed Links, Attach Files, Read History, Manage Webhooks and Pin Messages, only the
                  ones the bot already has server-wide. For channels where members are read-only, so the bot was blocked too.
+ACTION=app-only  CHANNELS="x-provider-phanes"  ROLE="bot ID"  an outside bot works in that one hidden channel (view, send, embed,
+                 attach, history, manage webhooks there only) and cannot see any other. Add the bot without permissions first.
 ACTION=move  CHANNELS="a, b"  NEW_NAME="SECTION"  move channels into a section; each keeps its own permissions.
 ACTION=create  CHANNELS="premium-chat"  NEW_NAME="PREMIUM INTELLIGENCE"  TEXT="topic"   make one new text channel in a section,
                  with the same permissions as that section (copied), then let the bot post there. Stops if the name is taken.
@@ -701,6 +703,83 @@ def clean_old(api, gid, chans, names, mode):
     return 0
 
 
+APP_WANT = (1 << 10) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 16) | (1 << 29)   # view, send, embed, attach, history, manage webhooks
+
+
+def app_only_plan(chans, gid, names, app):
+    """[(channel, allow, deny, line)]: one outside bot works in one channel and sees nothing else. Pure.
+    Only channels and sections that everyone can see need a lock; a hidden one is closed to the bot already."""
+    if len(names) != 1:
+        raise ValueError('app-only takes exactly one channel')
+    if not re.fullmatch(r'\d{17,20}', app or ''):
+        raise ValueError("ROLE must be the bot's ID")
+    found = [c for c in chans if c.get('type') == TEXT and norm_channel(c['name']) == norm_channel(names[0])]
+    if len(found) != 1:
+        raise ValueError('"%s" matches %d channels' % (names[0], len(found)))
+    home, view, out = found[0], 1 << 10, []
+    everyone = next((o for o in home.get('permission_overwrites') or [] if o.get('id') == gid), None)
+    if not everyone or not int(everyone.get('deny', 0)) & view:
+        raise ValueError('#%s is not hidden from members' % home['name'])
+
+    def mine(c):
+        o = next((o for o in c.get('permission_overwrites') or [] if o.get('id') == app), None)
+        return (int(o['allow']), int(o['deny'])) if o else None
+    if mine(home) != (APP_WANT, 0):
+        out.append((home, APP_WANT, 0, 'works in #%s' % home['name']))
+    for c in chans:
+        if c['id'] == home['id'] or mine(c) == (0, view):
+            continue
+        ev = next((o for o in c.get('permission_overwrites') or [] if o.get('id') == gid), None)
+        if mine(c) is None and ev and int(ev.get('deny', 0)) & view:
+            continue
+        out.append((c, 0, view, 'cannot see %s%s' % ('' if c.get('type') == CATEGORY else '#', c['name'])))
+    return out
+
+
+def app_only(api, gid, chans, names, app, mode):
+    try:
+        steps = app_only_plan(chans, gid, names, app)
+    except ValueError as e:
+        print('Stopped: %s. Nothing was changed.' % e)
+        return 1
+    try:
+        m = api('GET', '/guilds/%s/members/%s' % (gid, app))
+    except RuntimeError:
+        m = None
+    if m and not (m.get('user') or {}).get('bot'):
+        print('Stopped: that ID is not a bot. Nothing was changed.')
+        return 1
+    if m:
+        perms = 0
+        for r in api('GET', '/guilds/%s/roles' % gid):
+            if r['id'] in (m.get('roles') or []):
+                perms |= int(r['permissions'])
+        print('Bot: %s, server-wide permissions of its own: %s' % (m['user'].get('username'), perms or 'none'))
+        if perms & (1 << 3):
+            print('Stopped: it has Administrator, so a channel lock would do nothing. Remove it and add it again without permissions.')
+            return 1
+    else:
+        print('The bot is not in the server yet.')
+    print('Plan:' if steps else 'Nothing to change: it is already locked to that channel.')
+    for _, _, _, line in steps:
+        print('  ' + line)
+    if not steps or mode != 'apply':
+        print('\nPlan only. Run again with mode = apply to do it.' if steps else '')
+        return 0
+    if not m:
+        print('Stopped: add the bot first. Nothing was changed.')
+        return 1
+    failed = 0
+    for c, allow, deny, line in sorted(steps, key=lambda s: s[1] != 0):      # the locks first, its own channel last
+        try:
+            api('PUT', '/channels/%s/permissions/%s' % (c['id'], app), {'type': 1, 'allow': str(allow), 'deny': str(deny)})
+        except RuntimeError as e:
+            failed += 1
+            print('  FAILED %s: %s' % (line, str(e)[:120]))
+    print('Done: %d of %d.' % (len(steps) - failed, len(steps)))
+    return 1 if failed else 0
+
+
 def main(env=os.environ, api=None):
     token = env.get('DISCORD_BOT_TOKEN', '')
     mode = (env.get('MODE') or 'plan').lower()
@@ -759,6 +838,8 @@ def main(env=os.environ, api=None):
         return 0
     if action == 'create':                             # ➕ one new text channel in a section, same permissions as the section
         return create(api, gid, chans, names, env.get('NEW_NAME', '').strip(), env.get('TEXT', ''), mode)
+    if action == 'app-only':                           # 🔒 an outside bot: one hidden channel, nothing else
+        return app_only(api, gid, chans, names, (env.get('ROLE') or '').strip(), mode)
     if action == 'bot-access':                         # the bot's own posting access
         return bot_access(api, gid, chans, names, mode)
     if action == 'access':                             # 👀 members' access (read-only / chat) to channels or sections
