@@ -142,6 +142,19 @@ class Inbox(unittest.TestCase):
         out = self.run_inbox([rep, say(11, 'main', '💻 Dashboard: do 2'), say(12, 'x', '💻 Dashboard: do 1')], {'main'})
         self.assertEqual(out['do'], [2])
 
+    def test_a_long_report_keeps_every_item(self):
+        items = ['Merge repo PR #%d: a fix with a fairly long description of what members will notice after it' % n
+                 for n in range(1, 16)]
+        e = W.report_embed('x' * 3900, items)
+        self.assertGreater(len([f for f in e['fields'] if f['name'] == 'Need your OK']), 1)
+        self.assertTrue(all(len(f['value']) <= 1024 for f in e['fields']))
+        size = len(e['description']) + len(e['author']['name']) + len(e['footer']['text']) + \
+            sum(len(f['name']) + len(f['value']) for f in e['fields'])
+        self.assertLessEqual(size, 6000)
+        out = self.run_inbox([{'id': '10', 'timestamp': 't', 'author': {'id': 'bot'}, 'embeds': [e]}])
+        self.assertEqual(len(out['items']), 15)
+        self.assertTrue(out['items'][-1].startswith('**#15** ') and out['items'][-1].endswith('after it'))
+
     def test_no_report_yet(self):
         self.assertIsNone(self.run_inbox([{'id': '1', 'author': {'id': 'me'}, 'content': 'do 1'}])['report'])
 

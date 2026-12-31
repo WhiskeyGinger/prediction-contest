@@ -201,13 +201,34 @@ def report_channel(api):
     return c
 
 
+ITEM_MAX, FIELD_MAX, EMBED_MAX = 300, 1024, 6000   # Discord: 1024 characters a field, 6000 an embed
+
+
+def item_fields(items):
+    """The numbered items, spread over as many 'Need your OK' fields as they need, so none is cut off. (Before
+    2026-12-31 they shared one 1024-character field, and items 7+ of a long report were lost, for the owner and inbox.)"""
+    fields, lines = [], []
+    for i, t in enumerate(items):
+        t = ' '.join(str(t).split())
+        line = '**#%d** %s' % (i + 1, t if len(t) <= ITEM_MAX else t[:ITEM_MAX - 1] + '…')
+        if lines and len('\n'.join(lines + [line])) > FIELD_MAX:
+            fields.append(lines)
+            lines = []
+        lines.append(line)
+    if lines:
+        fields.append(lines)
+    return [{'name': 'Need your OK', 'value': '\n'.join(f), 'inline': False} for f in fields]
+
+
 def report_embed(text, items):
-    fields = [{'name': 'Need your OK', 'value': '\n'.join('**#%d** %s' % (i + 1, t[:180]) for i, t in enumerate(items))[:1024],
-               'inline': False}] if items else []
+    fields = item_fields(items)
     if items:
         fields.append({'name': 'How to answer', 'value': 'Reply here: `do 2`, `do 1,3`, `do all` or `skip 2`. '
                        'I pick it up within 2 hours and confirm here.', 'inline': False})
-    return {'author': {'name': NAME}, 'color': GOLD, 'description': text[:4000], 'fields': fields,
+    used = len(NAME) + len(MARK) + sum(len(f['name']) + len(f['value']) for f in fields)
+    room = min(4000, EMBED_MAX - used - 10)
+    desc = text if len(text) <= room else text[:room - 1] + '…'
+    return {'author': {'name': NAME}, 'color': GOLD, 'description': desc, 'fields': fields,
             'footer': {'text': MARK}}
 
 
