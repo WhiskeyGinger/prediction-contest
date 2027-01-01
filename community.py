@@ -91,12 +91,12 @@ LESSONS = [
      'a few go up 10x or more. On Solana, thousands launch every day on Pump.fun.', 'Only ever use money you can lose completely.'),
     ('Rug pulls and how we spot them', 'A **rug pull** is when the people behind a coin dump it on buyers. Warning signs: a few wallets '
      'holding most of the supply, groups of linked wallets, unlocked liquidity, wallets with a history of rugs.',
-     'That\'s what 🕵️ rug-wallets tracks, and why our 🎓 graduate alerts run safety checks first.'),
+     'That\'s why our 🎓 graduate alerts run safety checks first, and why ⚠️ risk alerts warn when a coin turns bad.'),
     ('Smart money and proven creators', '🧠 **Smart money** = wallets that keep buying coins early before they run. 🏅 **Proven creators** = '
      'coin makers whose coins keep doing well. Both are data we collect to make the scanners smarter over time.',
      'Following one wallet blindly is risky; patterns across many are what count.'),
     ('Our rules for every alert', 'Everything here is **research and paper-tracked, never financial advice**. We show losses, explain '
-     'every pick, and say when something is still a test (🧪).', 'Questions? Ask in #❓┃ask-barkeep. Problems? #🎫┃support.'),
+     'every pick, and say when something is still a test (🧪).', 'Questions? Ask in #ask-barkeep. Problems? #support.'),
 ]
 TARGET = '🎯'
 LEAGUE_WINDOW = {'kalshi-picks': 60, 'graduates': 10}          # minutes after posting that 🎯 still counts
