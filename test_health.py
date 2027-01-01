@@ -218,6 +218,11 @@ class Pieces(unittest.TestCase):
         self.assertEqual(health.services_rows(h, state)[0], 'ok')
         st, line = health.services_rows(h, state)
         self.assertEqual(st, 'bad'); self.assertIn('ESPN', line)
+        self.assertIn('no answer', line)                      # says why it counts as down
+
+    def test_gamerpower_probe_matches_the_scanner(self):
+        url = next(s[1] for s in health.SERVICES if s[0] == 'GamerPower')
+        self.assertIn('platform=steam', url); self.assertIn('type=game', url)
 
     def test_discord_permissions(self):
         self.assertEqual(health.discord_row(FakeHttp(), 'tok')[0], 'ok')

@@ -101,7 +101,9 @@ SERVICES = [
     ('SEC EDGAR', 'https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&count=1&output=atom', 'Insider buys'),
     ('House disclosures', 'https://disclosures-clerk.house.gov/', 'Congress trades'),
     ('Yahoo Finance', 'https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=1d&interval=1d', 'Insider buys, Congress trades'),
-    ('GamerPower', 'https://www.gamerpower.com/api/giveaways?platform=pc', 'Free games'),
+    # Same request the free-games scanner makes (steam games only): the old platform=pc list was much bigger and
+    # timed out here while the scanner itself was reading GamerPower fine (Jan 1).
+    ('GamerPower', 'https://www.gamerpower.com/api/giveaways?platform=steam&type=game', 'Free games'),
     ('Epic Games', 'https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions', 'Free games'),
     ('Mega Millions', 'https://www.megamillions.com/', 'Lottery value'),
     ('Claude API', 'https://api.anthropic.com/v1/models', 'Your personal assistant'),
@@ -508,7 +510,8 @@ def services_rows(http, state):
         if status is None or status >= 500:
             fails[name] = fails.get(name, 0) + 1
             if fails[name] >= 2:
-                down.append('%s (%s)' % (name, feeds))
+                why = 'HTTP %d' % status if status else ('no answer in %ds' % round(took) if took >= 11 else 'no answer')
+                down.append('%s (%s; %s)' % (name, feeds, why))
         else:
             fails[name] = 0
             if took > 8:
