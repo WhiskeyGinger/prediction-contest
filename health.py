@@ -699,11 +699,11 @@ def permissions(perms_base, overwrites, everyone_id, role_ids, member_id):
 KALSHI_CHANNELS = {'kalshi-picks', 'paper-trades', 'whale-buys'}
 
 
-def discord_row(http, bot_token):
+def discord_row(http, bot_token, sleep=time.sleep):
     if not bot_token:
         return 'off', 'DISCORD_BOT_TOKEN not available'
     def api(path):
-        status, body, _ = http(DISCORD_API + path, auth='Bot ' + bot_token)
+        status, body = discord_get(http, path, bot_token, sleep=sleep)
         if status != 200:
             raise RuntimeError('Discord %s on %s' % (status, path.split('/')[1]))
         return json.loads(body.decode())

@@ -325,6 +325,13 @@ class CloudAndQuiet(unittest.TestCase):
         self.assertEqual(health.quiet_row(self.busy(2), 'b', NOW, sleep=waits.append)[0], 'ok')
         self.assertEqual(waits, [1.75, 1.75])
 
+    def test_discord_server_check_retries_when_busy(self):
+        waits = []
+        self.assertEqual(health.discord_row(self.busy(2), 'b', sleep=waits.append)[0], 'ok')
+        self.assertEqual(waits, [1.75, 1.75])
+        st, line = health.discord_row(self.busy(99), 'b', sleep=waits.append)
+        self.assertEqual(st, 'bad'); self.assertIn('429', line)
+
     def test_discord_busy_for_long_gives_up(self):
         waits = []
         st, line = health.quiet_row(self.busy(99, b'<html>'), 'b', NOW, sleep=waits.append)
