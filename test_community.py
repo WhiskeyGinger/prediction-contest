@@ -391,6 +391,12 @@ class Lessons(unittest.TestCase):
         self.assertIn('Lesson 2', [c[2] for c in main.calls if c[1] == '/channels/ln/messages'][1]['embeds'][0]['title'])
         self.assertTrue(all(len(b) <= 4000 and len(t) <= 1024 for _, b, t in C.LESSONS))
 
+    def test_lessons_only_name_channels_members_can_open(self):
+        # channel names are plain since Dec 18, and the scanner channels (e.g. #rug-wallets) are private
+        text = ' '.join(' '.join(x) for x in C.LESSONS)
+        self.assertNotIn('┃', text)
+        self.assertNotIn('rug-wallets', text)
+
 
 class Protect(unittest.TestCase):
     def test_plan_makes_missing_rules_and_skips_kinds_discord_limits(self):
